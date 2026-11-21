@@ -12,6 +12,6 @@ Derived from UI/UX Pro Max searches (color, typography, landing, ux domains), ad
 
 ## Panel (student cabinet and admin), Supabase Studio inspired
 - Scoped `.studio` tokens in `src/index.css`: neutral light and dark surfaces, green accent, tighter radii, flat cards. Contrast checked: light brand #14754c (5.71:1 on white), dark brand #3ecf8e (8.54:1 on #1c1c1c).
-- `src/layouts/AppShell.tsx`: icon rail on desktop that expands on hover or keyboard focus, slim top bar with breadcrumb, bottom menu on mobile (first four items plus a "Menyu" sheet with the rest, badges included).
-- Chat button and toasts move above the bottom menu on mobile.
+- `src/layouts/AppShell.tsx`: floating pill dock (Supabase style round icon buttons, tooltips on desktop) on every screen size: first 4 items on mobile, 6 on wider screens, plus a "Menyu" popover with the rest, account and logout. Slim top bar with breadcrumb.
+- Chat button (mobile) and toasts sit above the dock.
 - No Supabase, routing, auth, data or business logic was changed.

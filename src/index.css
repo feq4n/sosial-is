@@ -123,10 +123,11 @@
 .studio .shadow-card { box-shadow: none; }
 body:has(.studio) { background: #fcfcfc; }
 .dark body:has(.studio) { background: #171717; }
+/* Üzən dock-un üstündə qalsın: söhbət düyməsi və bildirişlər dock-la üst-üstə düşməsin. */
+body:has(.studio-bottom-nav) .toast-stack { bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 5.25rem); }
 @media (max-width: 1023px) {
-  body:has(.studio-bottom-nav) .chat-fab { bottom: calc(env(safe-area-inset-bottom, 0px) + 4.5rem); }
-  body:has(.studio-bottom-nav) .chat-pop { bottom: calc(env(safe-area-inset-bottom, 0px) + 9rem); }
-  body:has(.studio-bottom-nav) .toast-stack { bottom: calc(env(safe-area-inset-bottom, 0px) + 4.5rem); }
+  body:has(.studio-bottom-nav) .chat-fab { bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 5.25rem); }
+  body:has(.studio-bottom-nav) .chat-pop { bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 10rem); }
 }
 
 html { scroll-behavior: smooth; }
