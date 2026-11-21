@@ -24,19 +24,88 @@ export interface Lesson {
   room: string | null;
   pending: boolean;
 }
-interface Timetable {
+export interface TimetableData {
   meta: { academicYear: string; semester: string; source: string };
   specialties: Specialty[];
   groups: Group[];
   lessons: Lesson[];
 }
 
-export const timetable = raw as unknown as Timetable;
-export const specialties = timetable.specialties;
-export const groups = timetable.groups;
-export const lessons = timetable.lessons;
+/** Saytın içinə qurulmuş ilkin cədvəl (scripts/import-timetable.py yaradır). Supabase-də dərc olunmuş cədvəl yoxdursa bu işlədilir. */
+export const bundledTimetable = raw as unknown as TimetableData;
 
-export const shifts = [...new Set(groups.map((g) => g.shift))].sort((a, b) => a - b);
+/**
+ * Aktiv cədvəl. Admin paneli yeni cədvəl dərc edəndə `applyTimetable` ilə dəyişir; ES modul “canlı bağlama” (live binding)
+ * olduğu üçün bu adları import edən kod həmişə cari dəyəri oxuyur. React komponentləri yenidən çəkilsin deyə
+ * `useTimetable()` (src/services/timetable.ts) kökdə çağırılır.
+ */
+export let timetable: TimetableData = bundledTimetable;
+export let specialties: Specialty[] = [];
+export let groups: Group[] = [];
+export let lessons: Lesson[] = [];
+export let shifts: number[] = [];
+
+let groupIndex = new Map<string, Group>();
+let lessonIndex = new Map<string, Lesson[]>();
+
+function build(data: TimetableData) {
+  timetable = data;
+  specialties = data.specialties;
+  groups = data.groups;
+  lessons = data.lessons;
+  shifts = [...new Set(groups.map((g) => g.shift))].sort((a, b) => a - b);
+  groupIndex = new Map(groups.map((g) => [g.code, g]));
+  lessonIndex = new Map<string, Lesson[]>();
+  for (const l of [...lessons].sort((a, b) => a.day - b.day || a.lesson - b.lesson)) {
+    const list = lessonIndex.get(l.group);
+    if (list) list.push(l); else lessonIndex.set(l.group, [l]);
+  }
+}
+build(bundledTimetable);
+
+let version = 0;
+const listeners = new Set<() => void>();
+export const timetableVersion = () => version;
+export const subscribeTimetable = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+
+const HHMM = /^\d{2}:\d{2}$/;
+const isStr = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
+/** Supabase-dən gələn məlumat saytı sındırmasın deyə strukturu yoxlayır (yanlış olarsa ilkin cədvəl qalır). */
+export function isTimetableData(v: unknown): v is TimetableData {
+  if (typeof v !== 'object' || v === null) return false;
+  const d = v as Record<string, unknown>;
+  const meta = d.meta as Record<string, unknown> | undefined;
+  if (!meta || !isStr(meta.academicYear) || !isStr(meta.semester) || typeof meta.source !== 'string') return false;
+  if (!Array.isArray(d.specialties) || !Array.isArray(d.groups) || !Array.isArray(d.lessons)) return false;
+  if (!d.specialties.every((s) => typeof s === 'object' && s !== null && isStr((s as Specialty).code))) return false;
+  const codes = new Set<string>();
+  for (const g of d.groups as Group[]) {
+    if (typeof g !== 'object' || g === null || !isStr(g.code) || !isStr(g.specialty) || (g.shift !== 1 && g.shift !== 2)) return false;
+    codes.add(g.code);
+  }
+  return (d.lessons as Lesson[]).every((l) => typeof l === 'object' && l !== null
+    && codes.has(l.group) && Number.isInteger(l.day) && l.day >= 1 && l.day <= 5 && Number.isInteger(l.lesson) && l.lesson >= 1 && l.lesson <= 8
+    && HHMM.test(l.start) && HHMM.test(l.end) && (l.week === 'all' || l.week === 'upper' || l.week === 'lower')
+    && (l.subgroup === null || l.subgroup === 1 || l.subgroup === 2) && isStr(l.subject)
+    && (l.kind === null || l.kind === 'Mühazirə' || l.kind === 'Seminar' || l.kind === 'Praktika')
+    && (l.teacher === null || typeof l.teacher === 'string') && (l.room === null || typeof l.room === 'string') && typeof l.pending === 'boolean');
+}
+
+/** Yeni cədvəli aktiv edir və dinləyiciləri xəbərdar edir. Məlumat etibarsızdırsa heç nə dəyişmir və `false` qaytarır. */
+export function applyTimetable(data: unknown): boolean {
+  if (!isTimetableData(data)) return false;
+  build(data);
+  version += 1;
+  listeners.forEach((l) => l());
+  return true;
+}
+
+/** Saytın içindəki ilkin cədvələ qayıdır (Supabase-də dərc olunmuş cədvəl yoxdursa). */
+export function resetTimetable() {
+  build(bundledTimetable);
+  version += 1;
+  listeners.forEach((l) => l());
+}
 
 export const timetableDays = [
   { no: 1, label: 'I gün', weekday: 'Bazar ertəsi' },
@@ -52,13 +121,6 @@ export const dayHeading = (no: number) => {
 };
 
 export const dayFromJsDate = (jsDay: number): number | null => (jsDay >= 1 && jsDay <= 5 ? jsDay : null);
-
-const groupIndex = new Map(groups.map((g) => [g.code, g]));
-const lessonIndex = new Map<string, Lesson[]>();
-for (const l of [...lessons].sort((a, b) => a.day - b.day || a.lesson - b.lesson)) {
-  const list = lessonIndex.get(l.group);
-  if (list) list.push(l); else lessonIndex.set(l.group, [l]);
-}
 
 export const findGroup = (code: string | undefined | null) => (code ? groupIndex.get(code) : undefined);
 export const groupsOfSpecialty = (code: string) => groups.filter((g) => g.specialty === code);

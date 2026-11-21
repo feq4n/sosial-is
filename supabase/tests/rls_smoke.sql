@@ -915,6 +915,93 @@ delete from public.materials where id = '00000000-0000-0000-0000-0000000000c1';
 select t.ok('material silinəndə parçaları da silinir (cascade)', (select count(*) from public.material_chunks) = 0);
 delete from public.materials where id = '00000000-0000-0000-0000-0000000000c2';
 
+-- ---------- Dərs cədvəli versiyaları (20261012000001_timetable_versions.sql)
+create or replace function t.tt(codes text[], spec text default 'Sİ') returns jsonb language sql as $$
+  select jsonb_build_object(
+    'meta', jsonb_build_object('academicYear', '2027/2028', 'semester', 'payız', 'source', 't.xlsx'),
+    'specialties', jsonb_build_array(jsonb_build_object('code', spec)),
+    'groups', (select jsonb_agg(jsonb_build_object('code', c, 'specialty', spec, 'shift', 1)) from unnest(codes) c),
+    'lessons', (select jsonb_agg(jsonb_build_object('group', c, 'day', 1, 'lesson', 1, 'start', '09:00', 'end', '10:20', 'week', 'all',
+      'subgroup', null::text, 'subject', 'Test', 'kind', null::text, 'teacher', null::text, 'room', null::text, 'pending', false)) from unnest(codes) c)
+  );
+$$;
+grant execute on function t.tt(text[], text) to public;
+
+select t.ok('başlanğıcda aktiv cədvəl versiyası yoxdur (sayt timetable.json ilə işləyir)', (select count(*) from public.timetable_versions) = 0);
+
+select t.as_user('00000000-0000-0000-0000-00000000000a');
+select t.throws_msg('tələbə cədvəl dərc edə bilmir', $q$select public.publish_timetable(t.tt(array['Sİ26/01SB']))$q$, 'forbidden');
+select t.throws('tələbə cədvəl versiyasına birbaşa yaza bilmir',
+  $q$insert into public.timetable_versions (academic_year, semester, group_count, lesson_count, data) values ('x', 'y', 0, 0, '{}')$q$, '42501');
+select t.back();
+select t.as_user('00000000-0000-0000-0000-00000000000e');
+select t.throws_msg('redaktor cədvəl dərc edə bilmir (yalnız admin)', $q$select public.publish_timetable(t.tt(array['Sİ26/01SB']))$q$, 'forbidden');
+select t.back();
+select t.as_user(null);
+select t.throws('anon cədvəl dərc edə bilmir', $q$select public.publish_timetable(t.tt(array['Sİ26/01SB']))$q$, '42501');
+select t.back();
+
+select t.as_user('00000000-0000-0000-0000-00000000000c');
+select t.throws_msg('etibarsız struktur rədd edilir', $q$select public.publish_timetable('{"meta":{},"groups":[],"lessons":[]}'::jsonb)$q$, 'invalid-timetable');
+select t.throws_msg('bazada olmayan ixtisas rədd edilir', $q$select public.publish_timetable(t.tt(array['XYZ26/01SB'], 'XYZ'))$q$, 'unknown-specialty');
+select t.throws_msg('qrupu olmayan dərs rədd edilir',
+  $q$select public.publish_timetable(jsonb_set(t.tt(array['Sİ26/01SB']), '{lessons,0,group}', '"yoxdur"'))$q$, 'invalid-timetable');
+select t.throws_msg('yanlış gün rədd edilir',
+  $q$select public.publish_timetable(jsonb_set(t.tt(array['Sİ26/01SB']), '{lessons,0,day}', '7'))$q$, 'invalid-timetable');
+select t.throws_msg('çatışmayan sahə (subgroup) rədd edilir',
+  $q$select public.publish_timetable((t.tt(array['Sİ26/01SB']) #- '{lessons,0,subgroup}'))$q$, 'invalid-timetable');
+select t.ok('rədd edilən cədvəllər versiya yaratmır', (select count(*) from public.timetable_versions) = 0);
+
+-- Tələbə a (Sİ26/01SB) qrupu yeni cədvəldə olmasa, deaktiv olur, profil isə qalır.
+create temp table t_res as select public.publish_timetable(t.tt(array['Sİ26/02SB', 'Sİ27/01SB']), 'ilk.xlsx', 'sınaq') as r;
+select t.ok('admin cədvəl dərc edir: 1 aktiv versiya', (select count(*) from public.timetable_versions where is_active) = 1);
+select t.ok('versiyada say və mənbə düzgün saxlanır',
+  (select group_count = 2 and lesson_count = 2 and source_name = 'ilk.xlsx' and note = 'sınaq' and created_by = '00000000-0000-0000-0000-00000000000c' from public.timetable_versions where is_active));
+select t.ok('yeni qrup groups cədvəlinə əlavə olunur', (select active from public.groups where code = 'Sİ27/01SB'));
+select t.ok('cədvəldə olmayan qruplar active=false olur, silinmir',
+  (select count(*) from public.groups where active) = 2 and (select count(*) from public.groups) = 30);
+select t.ok('nəticə təsirlənən profil sayını verir (tələbə a daxil)',
+  (select (r ->> 'affected_profiles')::int >= 1
+      and (r ->> 'affected_profiles')::int = (select count(*) from public.profiles p join public.groups g on g.code = p.group_name where not g.active)
+      and (r -> 'deactivated_groups') ? 'Sİ26/01SB' from t_res));
+select t.ok('təsirlənən tələbənin profili silinmir', (select group_name = 'Sİ26/01SB' from public.profiles where id = '00000000-0000-0000-0000-00000000000a'));
+select t.back();
+
+select t.as_user(null);
+select t.ok('anon aktiv cədvəli oxuyur', (select count(*) from public.timetable_versions) = 1 and (select jsonb_array_length(data -> 'lessons') from public.timetable_versions where is_active) = 2);
+select t.throws('anon cədvəli dəyişə bilmir', $q$update public.timetable_versions set note = 'hack'$q$, '42501');
+select t.back();
+
+select t.as_user('00000000-0000-0000-0000-00000000000c');
+create temp table t_res2 as select public.publish_timetable(t.tt(array['Sİ26/01SB', 'Sİ26/02SB'])) as r;
+select t.ok('ikinci dərc: yalnız bir aktiv versiya, köhnə tarixçədə qalır',
+  (select count(*) from public.timetable_versions where is_active) = 1 and (select count(*) from public.timetable_versions) = 2);
+select t.ok('Sİ26/01SB yenidən aktivdir, Sİ27/01SB deaktiv', (select active from public.groups where code = 'Sİ26/01SB') and not (select active from public.groups where code = 'Sİ27/01SB'));
+select t.back();
+
+select t.as_user('00000000-0000-0000-0000-00000000000a');
+select t.ok('tələbə tarixçəni görmür (yalnız aktiv versiya)', (select count(*) from public.timetable_versions) = 1);
+select t.throws_msg('tələbə versiya bərpa edə bilmir',
+  $q$select public.activate_timetable_version((select id from public.timetable_versions limit 1))$q$, 'forbidden');
+select t.back();
+
+select t.as_user('00000000-0000-0000-0000-00000000000c');
+select t.ok('admin bütün tarixçəni görür', (select count(*) from public.timetable_versions) = 2);
+select public.activate_timetable_version((select id from public.timetable_versions where source_name = 'ilk.xlsx'));
+select t.ok('köhnə versiya bərpa olunur və qruplar sinxronlaşır',
+  (select source_name from public.timetable_versions where is_active) = 'ilk.xlsx'
+  and (select active from public.groups where code = 'Sİ27/01SB') and not (select active from public.groups where code = 'Sİ26/01SB'));
+select t.throws_msg('mövcud olmayan versiya bərpa olunmur', $q$select public.activate_timetable_version(gen_random_uuid())$q$, 'version-not-found');
+select t.throws('admin də cədvələ birbaşa yaza bilmir', $q$delete from public.timetable_versions$q$, '42501');
+-- Tarixçə 15 ilə məhdudlaşır (aktiv daxil olmaqla ən çox 16 sətir qala bilər)
+do $$ begin for i in 1..18 loop perform public.publish_timetable(t.tt(array['Sİ26/01SB']), 'n' || i); end loop; end $$;
+select t.ok('tarixçə məhdudlaşdırılır', (select count(*) from public.timetable_versions) <= 16 and (select count(*) from public.timetable_versions where is_active) = 1);
+select t.back();
+-- sonrakı testlər üçün qrupları əvvəlki vəziyyətə qaytar
+update public.groups set active = true;
+delete from public.timetable_versions;
+drop table t_res; drop table t_res2;
+
 -- ---------- Cascade
 delete from auth.users where id = '00000000-0000-0000-0000-00000000000a';
 select t.ok('istifadəçi silinəndə profil və şəxsi məlumatlar cascade ilə silinir',

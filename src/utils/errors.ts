@@ -22,6 +22,10 @@ const FORM_ERRORS: Record<string, string> = {
   'invalid-sender-group': 'Qrupu düzgün daxil edin.',
   'guest-no-reply': 'Bu mesajı hesabsız istifadəçi göndərib, ona cavab vermək mümkün deyil.',
   'reply-not-allowed': 'Bu mesaja cavab vermək icazəniz yoxdur.',
+  // Dərs cədvəli versiyaları (supabase/migrations/20261012000001_timetable_versions.sql)
+  'invalid-timetable': 'Cədvəl strukturu düzgün deyil. Faylı yenidən yoxlayın.',
+  'unknown-specialty': 'Cədvəldəki ixtisas kodlarından biri bazada yoxdur. Əvvəlcə ixtisası əlavə edin.',
+  'version-not-found': 'Cədvəl versiyası tapılmadı.',
 };
 
 /** İstifadəçiyə texniki detalları göstərmədən, Azərbaycan dilində aydın mesaj qaytarır. */

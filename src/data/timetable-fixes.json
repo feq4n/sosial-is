@@ -1,0 +1,20 @@
+{
+ "_comment": "Mənbə Excel-dəki aşkar yazılış səhvləri. Yalnız burada sadalananlar avtomatik düzəldilir. Həm scripts/import-timetable.py, həm də admin panelindəki Excel yükləmə bu faylı oxuyur.",
+ "subjects": {
+  "Phyton proqramlaşdırma dili": "Python proqramlaşdırma dili",
+  "Sosial iş təcübəsində etik prinsiplər": "Sosial iş təcrübəsində etik prinsiplər",
+  "İnformasiya texonologiyaları": "İnformasiya texnologiyaları",
+  "Kompüter arxiyekturası": "Kompüter arxitekturası",
+  "Kompüterin arxitekturası": "Kompüter arxitekturası",
+  "Kompüterlərin arxitekturası": "Kompüter arxitekturası",
+  "Fizili tərbiyə": "Fiziki tərbiyə"
+ },
+ "teachers": {
+  "Xatirə Xəlilli": "Xatirə Xəlilova",
+  "Nazilə Qəhrəmaniva": "Nazilə Qəhrəmanova",
+  "Murad MƏmmədli": "Murad Məmmədli",
+  "Dürdanə Əlbabayeva": "Dürdanə Əlibabayeva",
+  "Gülər Rüsməmova": "Gülər Rüstəmova",
+  "Aida Zamanova": "Aidə Zamanova"
+ }
+}

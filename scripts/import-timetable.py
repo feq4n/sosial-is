@@ -85,7 +85,7 @@ def parse(ws):
             raise SystemExit(f"{where}: həftə tanınmadı: {week!r}")
         if sub not in SUBGROUPS:
             raise SystemExit(f"{where}: yarımqrup tanınmadı: {sub!r}")
-        if kind not in KINDS:
+        if kind is not None and kind not in KINDS:
             raise SystemExit(f"{where}: dərs növü tanınmadı: {kind!r}")
         if not subject:
             raise SystemExit(f"{where}: fənn boşdur")
@@ -118,24 +118,11 @@ ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4}
 FIRST_DAY_COL, GRID_FIRST_ROW = 6, 10
 GRID_TIME_RE = re.compile(r"(\d{1,2}):(\d{2})\D+(\d{1,2}):(\d{2})")
 WEEK_MARK_RE = re.compile(r"\b(ÜST|ALT)\b")
-# Mənbədəki aşkar yazılış səhvləri. Yalnız burada sadalananlar düzəldilir; hər düzəliş çap olunur.
-SUBJECT_FIXES = {
-    "Phyton proqramlaşdırma dili": "Python proqramlaşdırma dili",
-    "Sosial iş təcübəsində etik prinsiplər": "Sosial iş təcrübəsində etik prinsiplər",
-    "İnformasiya texonologiyaları": "İnformasiya texnologiyaları",
-    "Kompüter arxiyekturası": "Kompüter arxitekturası",
-    "Kompüterin arxitekturası": "Kompüter arxitekturası",
-    "Kompüterlərin arxitekturası": "Kompüter arxitekturası",
-    "Fizili tərbiyə": "Fiziki tərbiyə",
-}
-TEACHER_FIXES = {
-    "Xatirə Xəlilli": "Xatirə Xəlilova",
-    "Nazilə Qəhrəmaniva": "Nazilə Qəhrəmanova",
-    "Murad MƏmmədli": "Murad Məmmədli",
-    "Dürdanə Əlbabayeva": "Dürdanə Əlibabayeva",
-    "Gülər Rüsməmova": "Gülər Rüstəmova",
-    "Aida Zamanova": "Aidə Zamanova",
-}
+# Mənbədəki aşkar yazılış səhvləri src/data/timetable-fixes.json faylındadır (admin paneli də onu oxuyur).
+# Yalnız orada sadalananlar düzəldilir; hər düzəliş çap olunur.
+_FIXES = json.loads((ROOT / "src" / "data" / "timetable-fixes.json").read_text(encoding="utf-8"))
+SUBJECT_FIXES = _FIXES["subjects"]
+TEACHER_FIXES = _FIXES["teachers"]
 APPLIED_FIXES = Counter()
 GRID_NOTES = []
 
