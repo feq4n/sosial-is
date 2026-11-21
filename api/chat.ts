@@ -33,8 +33,9 @@ const RETRIEVAL_TIMEOUT_MS = 4_000;
 const MATCH_COUNT = 6;
 const MAX_EXCERPT_CHARS = 900;
 
-const RATE_PER_MINUTE = 8;
-const RATE_PER_HOUR = 60;
+interface RateLimits { perMinute: number; perHour: number }
+const RATE_AUTHENTICATED: RateLimits = { perMinute: 8, perHour: 60 };
+const RATE_ANONYMOUS: RateLimits = { perMinute: 3, perHour: 15 };
 
 type Role = 'user' | 'assistant';
 interface ChatMessage { role: Role; content: string }
@@ -69,10 +70,8 @@ function fail(code: ErrCode, extra: Record<string, string> = {}) {
   return json(status, { error: { code, message } }, extra);
 }
 
-// ---------------------------------------------------------------------------
-// Rate limit (IP üzrə, sürüşən pəncərə)
-// ---------------------------------------------------------------------------
-const hits = new Map<string, number[]>();
+const authenticatedHits = new Map<string, number[]>();
+const anonymousHits = new Map<string, number[]>();
 
 function clientIp(req: Request): string {
   const h = req.headers;
@@ -80,15 +79,14 @@ function clientIp(req: Request): string {
   return raw.split(',')[0].trim().slice(0, 64) || 'unknown';
 }
 
-/** Limit aşılıbsa gözləmə müddətini (saniyə), əks halda 0 qaytarır; aşılmayıbsa sorğunu sayır. */
-function checkRate(ip: string, now = Date.now()): number {
-  const hour = (hits.get(ip) ?? []).filter((t) => now - t < 3_600_000);
+function checkRate(store: Map<string, number[]>, key: string, limits: RateLimits, now = Date.now()): number {
+  const hour = (store.get(key) ?? []).filter((t) => now - t < 3_600_000);
   const inMinute = hour.filter((t) => now - t < 60_000);
-  if (inMinute.length >= RATE_PER_MINUTE) return Math.max(1, Math.ceil((60_000 - (now - inMinute[0])) / 1000));
-  if (hour.length >= RATE_PER_HOUR) return Math.max(1, Math.ceil((3_600_000 - (now - hour[0])) / 1000));
+  if (inMinute.length >= limits.perMinute) return Math.max(1, Math.ceil((60_000 - (now - inMinute[0])) / 1000));
+  if (hour.length >= limits.perHour) return Math.max(1, Math.ceil((3_600_000 - (now - hour[0])) / 1000));
   hour.push(now);
-  hits.set(ip, hour);
-  if (hits.size > 5000) for (const [k, v] of hits) if (!v.some((t) => now - t < 3_600_000)) hits.delete(k);
+  store.set(key, hour);
+  if (store.size > 5000) for (const [k, v] of store) if (!v.some((t) => now - t < 3_600_000)) store.delete(k);
   return 0;
 }
 
@@ -247,28 +245,30 @@ function bearerToken(req: Request): string | null {
   return m ? m[1] : null;
 }
 
+interface Identity { id: string; staff: boolean }
+
 /**
  * Token Supabase Auth ilə yoxlanılır (/auth/v1/user), rol isə istifadəçinin öz tokeni ilə profiles cədvəlindən oxunur
  * (RLS yalnız öz sətrinə icazə verir). Müştərinin göndərdiyi rol/e-poçt heç vaxt nəzərə alınmır.
  */
-async function isStaff(token: string): Promise<boolean> {
+async function authenticate(token: string): Promise<Identity | null> {
   const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
   const key = process.env.SUPABASE_ANON_KEY ?? process.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? process.env.VITE_SUPABASE_ANON_KEY;
-  if (!url || !key) return false; // konfiqurasiya yoxdursa bağlı qalır
+  if (!url || !key) return null;
   const base = url.replace(/\/$/, '');
   const headers = { apikey: key, Authorization: `Bearer ${token}`, Accept: 'application/json' };
   try {
     const u = await fetch(`${base}/auth/v1/user`, { headers, signal: AbortSignal.timeout(RETRIEVAL_TIMEOUT_MS) });
-    if (!u.ok) return false;
+    if (!u.ok) return null;
     const id = ((await u.json()) as { id?: unknown } | null)?.id;
-    if (typeof id !== 'string' || !UUID_RE.test(id)) return false;
+    if (typeof id !== 'string' || !UUID_RE.test(id)) return null;
     const p = await fetch(`${base}/rest/v1/profiles?select=role,is_super_admin&id=eq.${id}`, { headers, signal: AbortSignal.timeout(RETRIEVAL_TIMEOUT_MS) });
-    if (!p.ok) return false;
+    if (!p.ok) return { id, staff: false };
     const rows: unknown = await p.json();
     const row = Array.isArray(rows) ? (rows[0] as { role?: unknown; is_super_admin?: unknown } | undefined) : undefined;
-    return !!row && (row.role === 'admin' || row.is_super_admin === true);
+    return { id, staff: !!row && (row.role === 'admin' || row.is_super_admin === true) };
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -282,13 +282,18 @@ export async function POST(request: Request): Promise<Response> {
   const declared = Number(request.headers.get('content-length') ?? 0);
   if (declared > MAX_BODY_BYTES) return fail('payload_too_large');
 
-  const wait = checkRate(clientIp(request));
-  if (wait) return fail('rate_limited', { 'Retry-After': String(wait) });
+  const isPublic = process.env.CHAT_PUBLIC === 'true';
+  const token = bearerToken(request);
+  const identity = token ? await authenticate(token) : null;
 
-  if (process.env.CHAT_PUBLIC !== 'true') {
-    const token = bearerToken(request);
-    if (!token || !(await isStaff(token))) return fail('coming_soon');
+  let wait: number;
+  if (identity && (identity.staff || isPublic)) {
+    wait = checkRate(authenticatedHits, `u:${identity.id}`, RATE_AUTHENTICATED);
+  } else {
+    wait = checkRate(anonymousHits, `ip:${clientIp(request)}`, RATE_ANONYMOUS);
+    if (!wait && !isPublic) return fail('coming_soon');
   }
+  if (wait) return fail('rate_limited', { 'Retry-After': String(wait) });
 
   let text: string;
   try { text = await request.text(); } catch { return fail('invalid_request'); }

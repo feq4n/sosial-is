@@ -5,6 +5,8 @@ import { useAuth } from '@/context/AuthContext';
 import { useSeo } from '@/hooks/useSeo';
 import { Button, ErrorBanner, SuccessBanner, TextField } from '@/components/ui';
 import { hasPlacementErrors, PlacementFields, validatePlacement, type Placement, type PlacementErrors } from '@/components/PlacementFields';
+import { ALLOWED_EMAIL_DOMAINS } from '@/config/site';
+import { isEmailDomainAllowed } from '@/lib/emailDomain';
 import { friendlyError } from '@/utils/errors';
 import { AuthLayout } from './AuthLayout';
 
@@ -43,7 +45,7 @@ export default function Register() {
           <TextField label="Ad" autoComplete="given-name" error={errors.firstName?.message} {...register('firstName', { required: 'Adı yazın', maxLength: { value: 60, message: 'Ən çox 60 simvol' } })} />
           <TextField label="Soyad" autoComplete="family-name" error={errors.lastName?.message} {...register('lastName', { required: 'Soyadı yazın', maxLength: { value: 60, message: 'Ən çox 60 simvol' } })} />
         </div>
-        <TextField label="E-poçt ünvanı" type="email" autoComplete="email" error={errors.email?.message} {...register('email', { required: 'E-poçt ünvanını yazın', pattern: { value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, message: 'E-poçt ünvanı düzgün deyil' } })} />
+        <TextField label="E-poçt ünvanı" type="email" autoComplete="email" error={errors.email?.message} {...register('email', { required: 'E-poçt ünvanını yazın', pattern: { value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, message: 'E-poçt ünvanı düzgün deyil' }, validate: (e) => isEmailDomainAllowed(e, ALLOWED_EMAIL_DOMAINS) || `Qeydiyyat yalnız bu e-poçt domenləri üçün açıqdır: ${ALLOWED_EMAIL_DOMAINS.join(', ')}` })} />
         <PlacementFields value={placement} errors={placementErrors} onChange={(v) => { setPlacement(v); setPlacementErrors({}); }} />
         <TextField label="Şifrə" type="password" autoComplete="new-password" hint="Ən azı 8 simvol, hərf və rəqəm" error={errors.password?.message}
           {...register('password', { required: 'Şifrəni yazın', minLength: { value: 8, message: 'Şifrə ən azı 8 simvol olmalıdır' }, validate: (p) => (/[A-Za-zƏəİıÖöÜüŞşÇçĞğ]/.test(p) && /\d/.test(p)) || 'Şifrədə hərf və rəqəm olmalıdır' })} />

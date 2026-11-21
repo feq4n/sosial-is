@@ -29,6 +29,7 @@ export function StaffMessageForm({ target, recipients = [], onSent, onCancel, on
   const [message, setMessage] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [serverError, setServerError] = useState('');
+  const [website, setWebsite] = useState('');
 
   const profileName = profile ? `${profile.firstName} ${profile.lastName}`.trim() : '';
   const nameLocked = !!profileName;
@@ -50,7 +51,7 @@ export function StaffMessageForm({ target, recipients = [], onSent, onCancel, on
     if (Object.keys(validateStaffMessageFields(fields)).length) return;
     setBusy(true);
     try {
-      await sendStaffMessage(fields);
+      await sendStaffMessage({ ...fields, website });
       toast.success('Mesajınız göndərildi.');
       setSubject('');
       setMessage('');
@@ -64,7 +65,7 @@ export function StaffMessageForm({ target, recipients = [], onSent, onCancel, on
   };
 
   return (
-    <form onSubmit={submit} noValidate className="grid gap-4">
+    <form onSubmit={submit} noValidate className="relative grid gap-4">
       {target
         ? <TextField label="Kimə" value={label(target)} readOnly />
         : (
@@ -77,6 +78,10 @@ export function StaffMessageForm({ target, recipients = [], onSent, onCancel, on
         autoComplete="name" disabled={busy} error={errors.senderName} />
       <TextField label="Qrup" value={senderGroup} onChange={(e) => setGuestGroup(e.target.value)} readOnly={groupLocked} maxLength={SENDER_GROUP_MAX}
         autoComplete="off" disabled={busy} error={errors.senderGroup} />
+      {!profile && <p className="text-sm text-muted" data-testid="guest-unverified-note">Hesabsız göndərdiyiniz mesajda yazdığınız ad və qrup təsdiqlənmir; əməkdaş onu «təsdiqlənməmiş» kimi görəcək.</p>}
+      <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
+        <label>Bu sahəni boş buraxın<input type="text" name="website" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} data-testid="honeypot" /></label>
+      </div>
       <TextField label="Mövzu" value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={SUBJECT_MAX} autoComplete="off" disabled={busy}
         error={errors.subject} hint={`${subject.length} / ${SUBJECT_MAX}`} />
       <TextArea label="Mesaj" rows={6} value={message} onChange={(e) => setMessage(e.target.value)} maxLength={MESSAGE_MAX} disabled={busy}

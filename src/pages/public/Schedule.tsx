@@ -51,7 +51,7 @@ export default function Schedule() {
 
   const groupOptions = useMemo(() => groups.filter((g) =>
     (!filters.specialty || g.specialty === filters.specialty)
-    && (!filters.shift || String(g.shift) === filters.shift)), [filters.specialty, filters.shift, groups]);
+    && (!filters.shift || String(g.shift) === filters.shift)), [filters.specialty, filters.shift]);
   const matched = groupOptions.filter((g) => !filters.group || g.code === filters.group);
   const days = filters.day ? [Number(filters.day)] : timetableDays.map((d) => d.no);
   const today = dayFromJsDate(new Date().getDay());

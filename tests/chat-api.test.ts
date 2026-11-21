@@ -5,7 +5,9 @@ import { GET, POST } from '../api/chat';
 const SECRET_KEY = 'gsk_TEST_SECRET_KEY_NOT_REAL';
 const ORIGIN = 'https://sosial-is.test';
 const TOKEN = 'header.payload.signature-test-token';
-const UID = '22222222-2222-4222-8222-222222222222';
+let uidCounter = 0;
+const nextUid = () => `22222222-2222-4222-8222-${String(++uidCounter).padStart(12, '0')}`;
+let UID = nextUid();
 
 let ipCounter = 0;
 const nextIp = () => `203.0.113.${++ipCounter}`;
@@ -34,6 +36,7 @@ const groqOk = (text: string) => new Response(JSON.stringify({ choices: [{ messa
 
 beforeEach(() => {
   calls = [];
+  UID = nextUid();
   process.env.GROQ_API_KEY = SECRET_KEY;
   delete process.env.GROQ_MODEL;
   delete process.env.CHAT_ALLOWED_ORIGINS;
@@ -243,14 +246,42 @@ describe('POST /api/chat: xətalar və limitlər', () => {
     expect((await POST(req({ messages: [user('salam')] }))).status).toBe(502);
   });
 
-  it('rate limit: eyni IP-dən dəqiqədə 8 sorğudan sonra 429, başqa IP təsirlənmir', async () => {
-    const ip = '198.51.100.7';
-    for (let i = 0; i < 8; i++) expect((await POST(req({ messages: [user('salam')] }, { ip }))).status).toBe(200);
-    const limited = await POST(req({ messages: [user('salam')] }, { ip }));
+  it('rate limit: eyni doğrulanmış istifadəçi dəqiqədə 8 sorğudan sonra 429 alır; IP dəyişmək kömək etmir, başqa istifadəçi təsirlənmir', async () => {
+    for (let i = 0; i < 8; i++) expect((await POST(req({ messages: [user('salam')] }))).status).toBe(200);
+    const limited = await POST(req({ messages: [user('salam')] }));
     expect(limited.status).toBe(429);
     expect(Number(limited.headers.get('retry-after'))).toBeGreaterThan(0);
     expect((await limited.json()).error.code).toBe('rate_limited');
-    expect((await POST(req({ messages: [user('salam')] }, { ip: '198.51.100.8' }))).status).toBe(200);
+    UID = nextUid();
+    expect((await POST(req({ messages: [user('salam')] }))).status).toBe(200);
+  });
+
+  it('rate limit açarı IP deyil, serverdə doğrulanmış istifadəçi id-sidir: eyni IP-dən iki admin ayrı kvota işlədir', async () => {
+    const ip = '198.51.100.7';
+    const adminA = nextUid();
+    const adminB = nextUid();
+    authResponse = () => new Response(JSON.stringify({ id: adminA }), { status: 200 });
+    for (let i = 0; i < 8; i++) expect((await POST(req({ messages: [user('salam')] }, { ip }))).status).toBe(200);
+    expect((await POST(req({ messages: [user('salam')] }, { ip }))).status).toBe(429);
+    authResponse = () => new Response(JSON.stringify({ id: adminB }), { status: 200 });
+    expect((await POST(req({ messages: [user('salam')] }, { ip }))).status).toBe(200);
+  });
+
+  it('rate limit auth yoxlamasından sonra işləyir: tokensiz sorğular adminin kvotasını yemir', async () => {
+    const ip = '198.51.100.20';
+    for (let i = 0; i < 12; i++) await POST(req({ messages: [user('salam')] }, { ip, headers: { authorization: '' } }));
+    for (let i = 0; i < 8; i++) expect((await POST(req({ messages: [user('salam')] }, { ip }))).status).toBe(200);
+  });
+
+  it('etibarsız tokenlə sorğular admin kvotasını yemir, Groq-a getmir və ayrı sərt sayğacla məhdudlaşır', async () => {
+    const ip = '198.51.100.21';
+    authResponse = () => new Response('{}', { status: 401 });
+    const statuses: number[] = [];
+    for (let i = 0; i < 5; i++) statuses.push((await POST(req({ messages: [user('salam')] }, { ip }))).status);
+    expect(statuses).toEqual([403, 403, 403, 429, 429]);
+    expect(groqCall()).toBeUndefined();
+    authResponse = () => new Response(JSON.stringify({ id: UID }), { status: 200 });
+    for (let i = 0; i < 8; i++) expect((await POST(req({ messages: [user('salam')] }, { ip }))).status).toBe(200);
   });
 });
 
@@ -309,5 +340,41 @@ describe('POST /api/chat: hələlik yalnız admin və super admin', () => {
   it('CHAT_PUBLIC=true olduqda token tələb olunmur', async () => {
     process.env.CHAT_PUBLIC = 'true';
     expect((await ask({ headers: { authorization: '' } })).status).toBe(200);
+  });
+
+  it('CHAT_PUBLIC=true: anonim sorğular IP üzrə dəqiqədə 3 ilə məhdudlaşır, başqa IP təsirlənmir', async () => {
+    process.env.CHAT_PUBLIC = 'true';
+    const ip = '198.51.100.30';
+    for (let i = 0; i < 3; i++) expect((await ask({ ip, headers: { authorization: '' } })).status).toBe(200);
+    const limited = await ask({ ip, headers: { authorization: '' } });
+    expect(limited.status).toBe(429);
+    expect((await limited.json()).error.code).toBe('rate_limited');
+    expect((await ask({ ip: '198.51.100.31', headers: { authorization: '' } })).status).toBe(200);
+  });
+
+  it('CHAT_PUBLIC=true: anonim sayğac dolsa da eyni IP-dən doğrulanmış istifadəçi öz kvotasından işləyir', async () => {
+    process.env.CHAT_PUBLIC = 'true';
+    const ip = '198.51.100.32';
+    for (let i = 0; i < 4; i++) await ask({ ip, headers: { authorization: '' } });
+    expect((await ask({ ip, headers: { authorization: '' } })).status).toBe(429);
+    for (let i = 0; i < 8; i++) expect((await ask({ ip })).status).toBe(200);
+    expect((await ask({ ip })).status).toBe(429);
+  });
+
+  it('CHAT_PUBLIC=true: doğrulanmış tələbə də istifadə edə bilir və kvotası istifadəçi id-si üzrədir', async () => {
+    process.env.CHAT_PUBLIC = 'true';
+    profileResponse = () => new Response(JSON.stringify([{ role: 'student', is_super_admin: false }]), { status: 200 });
+    for (let i = 0; i < 8; i++) expect((await ask()).status).toBe(200);
+    expect((await ask()).status).toBe(429);
+  });
+
+  it('admin olmayan doğrulanmış istifadəçi qapalı rejimdə anonim sayğaca düşür və admin kvotasını yemir', async () => {
+    const ip = '198.51.100.33';
+    profileResponse = () => new Response(JSON.stringify([{ role: 'student', is_super_admin: false }]), { status: 200 });
+    const statuses: number[] = [];
+    for (let i = 0; i < 5; i++) statuses.push((await ask({ ip })).status);
+    expect(statuses).toEqual([403, 403, 403, 429, 429]);
+    profileResponse = () => new Response(JSON.stringify([{ role: 'admin', is_super_admin: false }]), { status: 200 });
+    expect((await ask({ ip })).status).toBe(200);
   });
 });

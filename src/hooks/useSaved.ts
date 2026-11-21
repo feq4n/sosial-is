@@ -21,7 +21,8 @@ export function useSaved() {
     if (!user) return;
     const has = ids.has(id);
     const next = new Set(ids);
-    has ? next.delete(id) : next.add(id);
+    if (has) next.delete(id);
+    else next.add(id);
     setIds(next); // optimistik
     try {
       if (has) await unsaveMaterial(user.uid, id); else await saveMaterial(user.uid, id);

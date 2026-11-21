@@ -1,11 +1,11 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, BookOpen, CalendarCheck, CalendarDays, Clock, Megaphone } from 'lucide-react';
+import { ArrowRight, Clock } from 'lucide-react';
 import { useAsync } from '@/hooks/useAsync';
 import { useSeo } from '@/hooks/useSeo';
 import { announcementsApi, eventsApi, isSampleMode, materialsApi } from '@/services/content';
 import { useAuth } from '@/context/AuthContext';
 import { dayFromJsDate, dayHeading, findGroup, lessonsOfGroup, lessonView, variantLabel } from '@/data/timetable';
-import { ADPK_NAME, AdpkLogo } from '@/components/Logo';
+import { ADPK_NAME } from '@/components/Logo';
 import { AnnouncementCard, EventCard, MaterialCard } from '@/components/cards';
 import { ButtonLink, Card, EmptyState, ErrorState, ListSkeleton, SampleNotice } from '@/components/ui';
 import { useSiteSettings } from '@/services/site';
@@ -47,34 +47,11 @@ function TodayPanel() {
   );
 }
 
-const quickLinks = [
-  { to: '/schedule', title: 'Dərs cədvəli', text: 'Qrupunuzun həftəlik cədvəli', icon: CalendarDays },
-  { to: '/announcements', title: 'Elanlar', text: 'Rəsmi elanlar və xəbərlər', icon: Megaphone },
-  { to: '/materials', title: 'Materiallar', text: 'Mühazirə və tədris materialları', icon: BookOpen },
-  { to: '/events', title: 'Tədbirlər', text: 'Yaxın tədbirlər və qeydiyyat', icon: CalendarCheck },
-];
-
-function QuickAccess() {
-  return (
-    <nav aria-label="Sürətli keçidlər" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      {quickLinks.map(({ to, title, text, icon: Icon }) => (
-        <Link key={to} to={to} className="group flex min-h-24 flex-col justify-between gap-3 rounded-2xl border border-line bg-surface p-4 shadow-card transition hover:-translate-y-0.5 hover:border-brand/50 hover:shadow-pop">
-          <span className="grid size-10 place-items-center rounded-xl bg-brand-soft text-brand transition group-hover:bg-brand group-hover:text-brand-ink"><Icon className="size-5" aria-hidden /></span>
-          <span>
-            <span className="block text-base font-bold leading-tight">{title}</span>
-            <span className="mt-0.5 block text-xs text-muted sm:text-sm">{text}</span>
-          </span>
-        </Link>
-      ))}
-    </nav>
-  );
-}
-
 function SectionHead({ id, title, to, linkText = 'Hamısı' }: { id: string; title: string; to: string; linkText?: string }) {
   return (
-    <div className="mb-5 flex items-end justify-between gap-4 border-b border-line pb-3">
+    <div className="mb-4 flex items-end justify-between gap-4">
       <h2 id={id} className="text-2xl font-extrabold sm:text-3xl">{title}</h2>
-      <Link to={to} className="-mb-1 inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-brand hover:underline">{linkText}<ArrowRight className="size-4" aria-hidden /></Link>
+      <Link to={to} className="shrink-0 text-sm font-semibold text-brand hover:underline">{linkText}</Link>
     </div>
   );
 }
@@ -90,26 +67,21 @@ export default function Home() {
   const mat = useAsync(() => materialsApi.list(), []);
   const now = new Date().toISOString();
   const upcoming = (ev.data ?? []).filter((e) => e.startsAt >= now).slice(0, 3);
-  const stats = [
-    { value: isSampleMode ? 0 : mat.data?.length ?? 0, label: 'Material' },
-    { value: isSampleMode ? 0 : upcoming.length, label: 'Yaxın tədbir' },
-  ].filter((x) => x.value > 0);
 
   return (
     <>
-      <section className="relative overflow-hidden border-b border-line bg-gradient-to-b from-brand-soft/60 to-bg">
-        <div aria-hidden className="hero-pattern pointer-events-none absolute inset-0" />
-        <div className="relative mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:px-6 sm:py-16 lg:grid-cols-[1.25fr_1fr] lg:items-center">
-          <div className="rise">
-            <div className="inline-flex items-center gap-2.5 rounded-full border border-line bg-surface py-1.5 pl-1.5 pr-4 shadow-card">
-              <AdpkLogo className="size-8" />
-              <span className="text-sm font-semibold text-brand-dark dark:text-brand">{ADPK_NAME}</span>
-            </div>
-            <h1 className="mt-5 max-w-2xl text-3xl font-extrabold leading-[1.1] sm:text-5xl">{site.homeTitle}</h1>
-            <p className="mt-4 max-w-xl text-base text-muted sm:text-lg">{site.homeText}</p>
-            <div className="mt-7 flex flex-wrap gap-3">
+      <section className="border-b border-line bg-gradient-to-b from-brand-soft/50 to-bg">
+        <div className="mx-auto grid max-w-7xl gap-6 px-4 py-8 sm:px-6 sm:py-12 lg:grid-cols-[1.2fr_1fr] lg:items-center">
+          <div>
+            <p className="text-sm font-semibold text-brand">{ADPK_NAME}</p>
+            <h1 className="mt-2 max-w-2xl text-3xl font-extrabold leading-[1.1] sm:text-5xl">{site.homeTitle}</h1>
+            <p className="mt-3 max-w-xl text-base text-muted sm:text-lg">{site.homeText}</p>
+            <div className="mt-6 flex flex-wrap gap-3">
               {user ? (
-                <ButtonLink to="/dashboard" size="lg">Kabinet</ButtonLink>
+                <>
+                  <ButtonLink to="/dashboard" size="lg">Kabinet</ButtonLink>
+                  <ButtonLink to="/dashboard/forms" variant="secondary" size="lg">Form cavablarım</ButtonLink>
+                </>
               ) : (
                 <>
                   <ButtonLink to="/register" size="lg">Qeydiyyatdan keç</ButtonLink>
@@ -117,25 +89,13 @@ export default function Home() {
                 </>
               )}
             </div>
-            {stats.length > 0 && (
-              <dl className="mt-8 flex flex-wrap gap-x-8 gap-y-4 border-t border-line pt-5">
-                {stats.map((x) => (
-                  <div key={x.label} className="flex flex-col-reverse">
-                    <dt className="mt-1 text-sm text-muted">{x.label}</dt>
-                    <dd className="tabular font-display text-3xl font-extrabold leading-none text-brand">{x.value}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
           </div>
-          <div className="rise rise-2"><TodayPanel /></div>
+          <TodayPanel />
         </div>
       </section>
 
       <div className="mx-auto max-w-7xl space-y-12 px-4 pt-10 sm:px-6">
         {isSampleMode && <SampleNotice />}
-
-        <QuickAccess />
 
         <section aria-labelledby="spec-h">
           <SectionHead id="spec-h" title="İxtisaslar" to="/about" linkText="Hamısı" />

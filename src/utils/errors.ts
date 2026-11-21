@@ -20,12 +20,9 @@ const FORM_ERRORS: Record<string, string> = {
   'invalid-message': 'Ad, qrup, mövzu və mesaj düzgün doldurulmalıdır.',
   'invalid-sender-name': 'Ad və soyadı düzgün daxil edin.',
   'invalid-sender-group': 'Qrupu düzgün daxil edin.',
+  'email-domain-not-allowed': 'Qeydiyyat yalnız icazə verilmiş e-poçt domenləri üçün açıqdır.',
   'guest-no-reply': 'Bu mesajı hesabsız istifadəçi göndərib, ona cavab vermək mümkün deyil.',
   'reply-not-allowed': 'Bu mesaja cavab vermək icazəniz yoxdur.',
-  // Dərs cədvəli versiyaları (supabase/migrations/20261012000001_timetable_versions.sql)
-  'invalid-timetable': 'Cədvəl strukturu düzgün deyil. Faylı yenidən yoxlayın.',
-  'unknown-specialty': 'Cədvəldəki ixtisas kodlarından biri bazada yoxdur. Əvvəlcə ixtisası əlavə edin.',
-  'version-not-found': 'Cədvəl versiyası tapılmadı.',
 };
 
 /** İstifadəçiyə texniki detalları göstərmədən, Azərbaycan dilində aydın mesaj qaytarır. */

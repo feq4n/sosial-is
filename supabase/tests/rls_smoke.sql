@@ -58,6 +58,14 @@ begin
   raise exception 'FAIL: % (xəta gözlənilirdi, amma icra olundu)', label;
 end $$;
 
+create or replace function t.as_service() returns void language plpgsql as $$
+begin set local role service_role; end $$;
+
+create or replace function t.guest_send(r uuid, subj text, msg text, nm text, grp text, ip text default 'default') returns uuid language plpgsql as $$
+begin
+  return public.send_guest_staff_message(r, subj, msg, nm, grp, 'ip:' || md5(ip));
+end $$;
+
 grant execute on all functions in schema t to public;
 
 begin;
@@ -115,14 +123,32 @@ select t.throws('anon elan yarada bilmir', $q$insert into public.announcements (
 select t.throws('anon material silə bilmir', 'delete from public.materials', '42501');
 select t.throws('anon qeydiyyat yarada bilmir',
   $q$insert into public.event_registrations (event_id, user_id, name, email) values ('30000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-00000000000a','x','x@x.az')$q$, '42501');
-insert into public.contact_messages (name, email, subject, message) values ('Qonaq', 'q@test.az', 'Mövzu', 'Bu bir sınaq mesajıdır.');
-select t.ok('anon əlaqə mesajı göndərə bilir', true);
-select t.throws('anon mesajın statusunu özü təyin edə bilmir (sütun icazəsi)',
+select t.throws('anon əlaqə mesajını cədvələ birbaşa yaza bilmir (insert grant-ı ləğv edilib)',
+  $q$insert into public.contact_messages (name, email, subject, message) values ('Qonaq', 'q@test.az', 'Mövzu', 'Bu bir sınaq mesajıdır.')$q$, '42501');
+select t.throws('anon submit_contact_message RPC-sini birbaşa çağıra bilmir',
+  $q$select public.submit_contact_message('Qonaq', 'q@test.az', 'Mövzu', 'Bu bir sınaq mesajıdır.', 'ip:00000000000000000000000000000000')$q$, '42501');
+select t.throws('anon mesajın statusunu özü təyin edə bilmir',
   $q$insert into public.contact_messages (name, email, subject, message, status) values ('Q2', 'q@test.az', 'Mövzu', 'Bu bir sınaq mesajıdır.', 'read')$q$, '42501');
 select t.throws('anon mesajları oxuya bilmir', 'select * from public.contact_messages', '42501');
-select t.throws('pis e-poçtlu mesaj rədd edilir',
-  $q$insert into public.contact_messages (name, email, subject, message) values ('Qonaq', 'yanlis', 'Mövzu', 'Bu bir sınaq mesajıdır.')$q$, '23514');
 select t.back();
+select t.as_service();
+select public.submit_contact_message('  Qonaq ', ' q@test.az ', ' Mövzu ', ' Bu bir sınaq mesajıdır. ', 'ip:' || md5('contact-a'));
+select t.throws('pis e-poçtlu mesaj rədd edilir',
+  $q$select public.submit_contact_message('Qonaq', 'yanlis', 'Mövzu', 'Bu bir sınaq mesajıdır.', 'ip:' || md5('contact-b'))$q$, '23514');
+select t.throws_msg('client_key olmadan əlaqə mesajı qəbul edilmir',
+  $q$select public.submit_contact_message('Qonaq', 'q@test.az', 'Mövzu', 'Bu bir sınaq mesajıdır.', 'ad-soyad')$q$, 'client-key-required');
+select public.submit_contact_message('Qonaq', 'q@test.az', 'Mövzu 2', 'Bu bir sınaq mesajıdır.', 'ip:' || md5('contact-a'));
+select public.submit_contact_message('Qonaq', 'q@test.az', 'Mövzu 3', 'Bu bir sınaq mesajıdır.', 'ip:' || md5('contact-a'));
+select t.throws_msg('eyni IP saatda 3-dən çox əlaqə mesajı göndərə bilmir',
+  $q$select public.submit_contact_message('Başqa Ad', 'x@test.az', 'Mövzu 4', 'Bu bir sınaq mesajıdır.', 'ip:' || md5('contact-a'))$q$, 'message-rate-limit');
+select public.submit_contact_message('Digər', 'd@test.az', 'Mövzu', 'Başqa IP-dən mesaj burada.', 'ip:' || md5('contact-c'));
+select t.back();
+
+select t.back();
+select t.ok('əlaqə mesajı yalnız uğurlu cəhdlərdə yazılır, boşluqlar kəsilir, client_key saxlanır',
+  (select count(*) from public.contact_messages where client_key is not null) = 4
+  and exists (select 1 from public.contact_messages where name = 'Qonaq' and email = 'q@test.az' and subject = 'Mövzu' and status = 'new'));
+delete from public.contact_messages where subject in ('Mövzu 2', 'Mövzu 3') or name = 'Digər';
 
 -- ---------- Tələbə A
 select t.as_user('00000000-0000-0000-0000-00000000000a');
@@ -300,6 +326,9 @@ select t.ok('updated_at yenilənib', (select updated_at is not null from public.
 update public.specialties set active = true where code = 'KŞŞİ';
 
 -- ---------- Super Admin (feqangerayli@gmail.com)
+select t.ok('app.super_admin_email təyin edilməyibsə super_admin_email() null qaytarır', public.super_admin_email() is null);
+select set_config('app.super_admin_email', '  feqangerayli@gmail.com ', true);
+select t.ok('super_admin_email() DB parametrindən oxunur və kəsilir', public.super_admin_email() = 'feqangerayli@gmail.com');
 insert into auth.users (id, email, raw_user_meta_data) values
   ('00000000-0000-0000-0000-0000000000f0', 'Feqangerayli@Gmail.com', '{"first_name":"Feqan","last_name":"Gəraylı","role":"admin"}');
 select t.ok('bootstrap: e-poçt təsdiqlənməyibsə yüksəltmir', public.bootstrap_super_admin() = 'unconfirmed');
@@ -727,44 +756,60 @@ select t.as_user('00000000-0000-0000-0000-00000000000c');
 select t.ok('admin mesajları silə bilir', t.affected('delete from public.staff_messages') = 20);
 select t.back();
 
--- Qonaq mesajları (giriş etməyən istifadəçi, send_staff_message RPC)
+-- Qonaq mesajları (yalnız server tərəfi send_guest_staff_message, service_role)
 select t.as_user(null);
-select public.send_staff_message('00000000-0000-0000-0000-00000000000e', 'Dərs cədvəli', 'Salam, dərs cədvəli ilə bağlı sualım var.', '  Fəqan   Gəraylı ', ' KŞATS 25/01 ');
 select t.throws('qonaq cədvələ sender_id ilə birbaşa yaza bilmir',
   $q$insert into public.staff_messages (sender_id, recipient_id, subject, message, sender_name, sender_group) values ('00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-00000000000e', 'Mövzu', 'Mesaj mətni', 'Qonaq', 'Qrup')$q$, '42501');
 select t.throws('RPC sender_id parametri qəbul etmir (saxta göndərən ID-si göndərilə bilməz)',
   $q$select public.send_staff_message(p_recipient_id => '00000000-0000-0000-0000-00000000000e', p_subject => 'Mövzu', p_message => 'Mesaj mətni', p_sender_name => 'Qonaq', p_sender_group => 'Qrup', p_sender_id => '00000000-0000-0000-0000-00000000000b')$q$, '42883');
 select t.throws('qonaq mesajları oxuya bilmir', 'select 1 from public.staff_messages', '42501');
+select t.throws('anon send_staff_message RPC-sini birbaşa çağıra bilmir (grant ləğv edilib)',
+  $q$select public.send_staff_message('00000000-0000-0000-0000-00000000000e', 'Mövzu', 'Mesaj mətni', 'Qonaq', 'Qrup')$q$, '42501');
+select t.throws('anon send_guest_staff_message RPC-sini birbaşa çağıra bilmir',
+  $q$select public.send_guest_staff_message('00000000-0000-0000-0000-00000000000e', 'Mövzu', 'Mesaj mətni', 'Qonaq', 'Qrup', 'ip:00000000000000000000000000000000')$q$, '42501');
+select t.back();
+
+select t.as_user('00000000-0000-0000-0000-00000000000a');
+select t.throws('girişli tələbə send_guest_staff_message RPC-sini çağıra bilmir',
+  $q$select public.send_guest_staff_message('00000000-0000-0000-0000-00000000000e', 'Mövzu', 'Mesaj mətni', 'Qonaq', 'Qrup', 'ip:00000000000000000000000000000000')$q$, '42501');
+select t.back();
+
+select t.as_service();
+select t.guest_send('00000000-0000-0000-0000-00000000000e', 'Dərs cədvəli', 'Salam, dərs cədvəli ilə bağlı sualım var.', '  Fəqan   Gəraylı ', ' KŞATS 25/01 ');
+select t.throws_msg('client_key olmadan və ya yanlış formatda qonaq mesajı qəbul edilmir',
+  $q$select public.send_guest_staff_message('00000000-0000-0000-0000-00000000000e', 'Mövzu', 'Mesaj mətni', 'Qonaq', 'Qrup', 'ad-qrup')$q$, 'client-key-required');
+select t.throws_msg('boş client_key ilə qonaq mesajı qəbul edilmir',
+  $q$select public.send_guest_staff_message('00000000-0000-0000-0000-00000000000e', 'Mövzu', 'Mesaj mətni', 'Qonaq', 'Qrup', null)$q$, 'client-key-required');
 select t.throws_msg('qonaq üçün ad boş ola bilməz',
-  $q$select public.send_staff_message('00000000-0000-0000-0000-00000000000e', 'Mövzu', 'Mesaj mətni', '', 'Qrup')$q$, 'invalid-sender-name');
+  $q$select t.guest_send('00000000-0000-0000-0000-00000000000e', 'Mövzu', 'Mesaj mətni', '', 'Qrup')$q$, 'invalid-sender-name');
 select t.throws_msg('qonaq üçün ad yalnız boşluqdan ibarət ola bilməz',
-  $q$select public.send_staff_message('00000000-0000-0000-0000-00000000000e', 'Mövzu', 'Mesaj mətni', '    ', 'Qrup')$q$, 'invalid-sender-name');
+  $q$select t.guest_send('00000000-0000-0000-0000-00000000000e', 'Mövzu', 'Mesaj mətni', '    ', 'Qrup')$q$, 'invalid-sender-name');
 select t.throws_msg('qonaq üçün ad null ola bilməz',
-  $q$select public.send_staff_message('00000000-0000-0000-0000-00000000000e', 'Mövzu', 'Mesaj mətni', null, 'Qrup')$q$, 'invalid-sender-name');
+  $q$select t.guest_send('00000000-0000-0000-0000-00000000000e', 'Mövzu', 'Mesaj mətni', null, 'Qrup')$q$, 'invalid-sender-name');
 select t.throws_msg('qonaq üçün ad çox uzun ola bilməz',
-  $q$select public.send_staff_message('00000000-0000-0000-0000-00000000000e', 'Mövzu', 'Mesaj mətni', repeat('a', 101), 'Qrup')$q$, 'invalid-sender-name');
+  $q$select t.guest_send('00000000-0000-0000-0000-00000000000e', 'Mövzu', 'Mesaj mətni', repeat('a', 101), 'Qrup')$q$, 'invalid-sender-name');
 select t.throws_msg('qonaq üçün qrup boş ola bilməz',
-  $q$select public.send_staff_message('00000000-0000-0000-0000-00000000000e', 'Mövzu', 'Mesaj mətni', 'Qonaq', '  ')$q$, 'invalid-sender-group');
+  $q$select t.guest_send('00000000-0000-0000-0000-00000000000e', 'Mövzu', 'Mesaj mətni', 'Qonaq', '  ')$q$, 'invalid-sender-group');
 select t.throws_msg('qonaq üçün qrup çox uzun ola bilməz',
-  $q$select public.send_staff_message('00000000-0000-0000-0000-00000000000e', 'Mövzu', 'Mesaj mətni', 'Qonaq', repeat('a', 51))$q$, 'invalid-sender-group');
+  $q$select t.guest_send('00000000-0000-0000-0000-00000000000e', 'Mövzu', 'Mesaj mətni', 'Qonaq', repeat('a', 51))$q$, 'invalid-sender-group');
 select t.throws('qonaq üçün mövzu boş ola bilməz',
-  $q$select public.send_staff_message('00000000-0000-0000-0000-00000000000e', '  ', 'Mesaj mətni', 'Qonaq', 'Qrup')$q$, '23514');
+  $q$select t.guest_send('00000000-0000-0000-0000-00000000000e', '  ', 'Mesaj mətni', 'Qonaq', 'Qrup')$q$, '23514');
 select t.throws('qonaq üçün mövzu çox qısa ola bilməz',
-  $q$select public.send_staff_message('00000000-0000-0000-0000-00000000000e', 'ab', 'Mesaj mətni', 'Qonaq', 'Qrup')$q$, '23514');
+  $q$select t.guest_send('00000000-0000-0000-0000-00000000000e', 'ab', 'Mesaj mətni', 'Qonaq', 'Qrup')$q$, '23514');
 select t.throws('qonaq üçün mesaj boş ola bilməz',
-  $q$select public.send_staff_message('00000000-0000-0000-0000-00000000000e', 'Mövzu', '   ', 'Qonaq', 'Qrup')$q$, '23514');
+  $q$select t.guest_send('00000000-0000-0000-0000-00000000000e', 'Mövzu', '   ', 'Qonaq', 'Qrup')$q$, '23514');
 select t.throws('qonaq üçün mesaj çox qısa ola bilməz',
-  $q$select public.send_staff_message('00000000-0000-0000-0000-00000000000e', 'Mövzu', 'abc', 'Qonaq', 'Qrup')$q$, '23514');
+  $q$select t.guest_send('00000000-0000-0000-0000-00000000000e', 'Mövzu', 'abc', 'Qonaq', 'Qrup')$q$, '23514');
 select t.throws('qonaq üçün mesaj çox uzun ola bilməz',
-  $q$select public.send_staff_message('00000000-0000-0000-0000-00000000000e', 'Mövzu', repeat('a', 3001), 'Qonaq', 'Qrup')$q$, '23514');
+  $q$select t.guest_send('00000000-0000-0000-0000-00000000000e', 'Mövzu', repeat('a', 3001), 'Qonaq', 'Qrup')$q$, '23514');
 select t.throws_msg('qonaq əməkdaş olmayan hesaba mesaj göndərə bilmir',
-  $q$select public.send_staff_message('00000000-0000-0000-0000-00000000000b', 'Mövzu', 'Mesaj mətni', 'Qonaq', 'Qrup')$q$, 'invalid-recipient');
+  $q$select t.guest_send('00000000-0000-0000-0000-00000000000b', 'Mövzu', 'Mesaj mətni', 'Qonaq', 'Qrup')$q$, 'invalid-recipient');
 select t.throws_msg('qonaq gizli (aktiv olmayan) kartın sahibinə mesaj göndərə bilmir',
-  $q$select public.send_staff_message('00000000-0000-0000-0000-00000000000c', 'Mövzu', 'Mesaj mətni', 'Qonaq', 'Qrup')$q$, 'invalid-recipient');
+  $q$select t.guest_send('00000000-0000-0000-0000-00000000000c', 'Mövzu', 'Mesaj mətni', 'Qonaq', 'Qrup')$q$, 'invalid-recipient');
 select t.throws_msg('qonaq mövcud olmayan alıcıya mesaj göndərə bilmir',
-  $q$select public.send_staff_message('99999999-9999-9999-9999-999999999999', 'Mövzu', 'Mesaj mətni', 'Qonaq', 'Qrup')$q$, 'invalid-recipient');
+  $q$select t.guest_send('99999999-9999-9999-9999-999999999999', 'Mövzu', 'Mesaj mətni', 'Qonaq', 'Qrup')$q$, 'invalid-recipient');
 select t.throws_msg('qonaq alıcısız mesaj göndərə bilmir',
-  $q$select public.send_staff_message(null, 'Mövzu', 'Mesaj mətni', 'Qonaq', 'Qrup')$q$, 'invalid-recipient');
+  $q$select t.guest_send(null, 'Mövzu', 'Mesaj mətni', 'Qonaq', 'Qrup')$q$, 'invalid-recipient');
 select t.back();
 
 select t.ok('qonaq mesajında sender_id NULL, ad və qrup snapshot kimi saxlanır, status sent, read_at NULL',
@@ -830,34 +875,84 @@ select t.throws('tələbə cədvələ birbaşa yaza bilmir',
   $q$insert into public.staff_messages (recipient_id, subject, message) values ('00000000-0000-0000-0000-00000000000e', 'Mövzu', 'Mesaj mətni')$q$, '42501');
 select t.back();
 
--- Qonaq sürət limiti: eyni göndərən saatda ən çox 20 mesaj
+-- Qonaq sürət limiti: eyni IP saatda ən çox 5 mesaj, ad dəyişməklə keçilmir
 delete from public.staff_messages;
-select t.as_user(null);
+select t.as_service();
 do $$
 begin
-  for i in 1..20 loop
-    perform public.send_staff_message('00000000-0000-0000-0000-00000000000e', 'Qonaq ' || i, 'Qonaq sürət limiti testi', 'Sürət Qonağı', 'Q 1');
+  for i in 1..5 loop
+    perform t.guest_send('00000000-0000-0000-0000-00000000000e', 'Qonaq ' || i, 'Qonaq sürət limiti testi', 'Qonaq Ad ' || i, 'Q ' || i, 'ip-A');
   end loop;
 end $$;
-select t.throws_msg('qonaq saatda 20-dən çox mesaj göndərə bilmir',
-  $q$select public.send_staff_message('00000000-0000-0000-0000-00000000000e', 'Artıq', 'Qonaq sürət limiti testi', 'Sürət Qonağı', 'Q 1')$q$, 'message-rate-limit');
-select t.throws_msg('ad və qrupun hərf registri dəyişməklə limiti keçmək olmur',
-  $q$select public.send_staff_message('00000000-0000-0000-0000-00000000000e', 'Artıq', 'Qonaq sürət limiti testi', '  sürət   qonağı ', 'q 1')$q$, 'message-rate-limit');
-select public.send_staff_message('00000000-0000-0000-0000-00000000000e', 'Başqa qonaq', 'Başqa qonaq mesajı', 'Digər Qonaq', 'Q 2');
+select t.throws_msg('eyni IP saatda 5-dən çox qonaq mesajı göndərə bilmir',
+  $q$select t.guest_send('00000000-0000-0000-0000-00000000000e', 'Artıq', 'Qonaq sürət limiti testi', 'Qonaq Ad 1', 'Q 1', 'ip-A')$q$, 'message-rate-limit');
+select t.throws_msg('ad və qrupu dəyişməklə IP limitini keçmək olmur',
+  $q$select t.guest_send('00000000-0000-0000-0000-00000000000e', 'Artıq', 'Qonaq sürət limiti testi', 'Tamam Başqa Ad', 'Başqa Qrup', 'ip-A')$q$, 'message-rate-limit');
+select t.throws_msg('başqa alıcıya göndərməklə də IP limiti keçilmir',
+  $q$select t.guest_send('00000000-0000-0000-0000-00000000000e', 'Artıq', 'Qonaq sürət limiti testi', 'Başqa Ad', 'Başqa Qrup', 'ip-A')$q$, 'message-rate-limit');
+select t.guest_send('00000000-0000-0000-0000-00000000000e', 'Başqa IP', 'Başqa IP mesajı burada', 'Digər Qonaq', 'Q 2', 'ip-B');
 select t.back();
-select t.ok('başqa qonağın limiti ayrıca hesablanır', (select count(*) from public.staff_messages where sender_name = 'Digər Qonaq') = 1);
+select t.ok('başqa IP-nin limiti ayrıca hesablanır', (select count(*) from public.staff_messages where sender_name = 'Digər Qonaq') = 1);
 
 delete from public.staff_messages;
-select t.as_user(null);
+select t.as_service();
 do $$
 begin
   for i in 1..30 loop
-    perform public.send_staff_message('00000000-0000-0000-0000-00000000000e', 'Yük ' || i, 'Alıcı limiti testi', 'Qonaq ' || i, 'Q ' || i);
+    perform t.guest_send('00000000-0000-0000-0000-00000000000e', 'Yük ' || i, 'Alıcı limiti testi', 'Qonaq ' || i, 'Q ' || i, 'ip-yuk-' || i);
   end loop;
 end $$;
-select t.throws_msg('qonaqlardan bir əməkdaşa saatda 30-dan çox mesaj gedə bilmir',
-  $q$select public.send_staff_message('00000000-0000-0000-0000-00000000000e', 'Artıq', 'Alıcı limiti testi', 'Yeni Qonaq', 'Q 99')$q$, 'message-rate-limit');
+select t.throws_msg('müxtəlif IP-lərdən bir əməkdaşa saatda 30-dan çox qonaq mesajı gedə bilmir',
+  $q$select t.guest_send('00000000-0000-0000-0000-00000000000e', 'Artıq', 'Alıcı limiti testi', 'Yeni Qonaq', 'Q 99', 'ip-yeni')$q$, 'message-rate-limit');
 select t.back();
+
+delete from public.staff_messages;
+select t.as_service();
+do $$
+begin
+  for i in 1..5 loop
+    perform t.guest_send('00000000-0000-0000-0000-00000000000e', 'Tək IP ' || i, 'Tək IP limiti testi', 'Spam ' || i, 'S ' || i, 'ip-spam');
+  end loop;
+  for i in 1..5 loop
+    perform t.guest_send('00000000-0000-0000-0000-00000000000e', 'Digər IP ' || i, 'Digər IP-lərin limiti testi', 'Normal ' || i, 'N ' || i, 'ip-normal-' || i);
+  end loop;
+end $$;
+select t.back();
+select t.ok('bir IP-nin spamı digər IP-lərin alıcıya yazmasını bloklamır',
+  (select count(*) from public.staff_messages where sender_id is null) = 10);
+delete from public.staff_messages;
+
+select t.as_user('00000000-0000-0000-0000-00000000000a');
+select public.send_staff_message('00000000-0000-0000-0000-00000000000e', 'Doğrulanmış', 'Girişli tələbə mesajı', 'Saxta', 'Saxta');
+select t.back();
+select t.ok('girişli göndərənin mesajı təsdiqlənmiş (sender_verified), qonaq mesajı təsdiqlənməmiş sayılır',
+  exists (select 1 from public.staff_messages where subject = 'Doğrulanmış' and sender_verified)
+  and not exists (select 1 from public.staff_messages where sender_id is null and sender_verified));
+select t.as_service();
+select t.guest_send('00000000-0000-0000-0000-00000000000e', 'Təsdiqsiz', 'Qonaq mesajı təsdiq testi', 'Qonaq Ad', 'Q 1', 'ip-verify');
+select t.back();
+select t.ok('qonaq mesajı sender_verified = false ilə yazılır',
+  exists (select 1 from public.staff_messages where subject = 'Təsdiqsiz' and sender_id is null and not sender_verified));
+select t.as_user('00000000-0000-0000-0000-00000000000e');
+select t.ok('əməkdaş sender_verified sahəsini oxuyur', t.cnt('select 1 from public.staff_messages where sender_verified is not null') = 2);
+select t.throws('əməkdaş sender_verified-i dəyişə bilmir', $q$update public.staff_messages set sender_verified = true$q$, '42501');
+select t.back();
+
+delete from public.notifications where user_id = '00000000-0000-0000-0000-00000000000e';
+delete from public.staff_messages;
+select t.as_service();
+do $$
+begin
+  for i in 1..4 loop
+    perform t.guest_send('00000000-0000-0000-0000-00000000000e', 'Bildiriş ' || i, 'Bildiriş birləşdirmə testi', 'Eyni Qonaq', 'Q 1', 'ip-notify');
+  end loop;
+end $$;
+select t.guest_send('00000000-0000-0000-0000-00000000000e', 'Başqa IP bildiriş', 'Başqa IP bildiriş testi', 'Başqa Qonaq', 'Q 2', 'ip-notify-2');
+select t.back();
+select t.ok('eyni IP-dən ardıcıl qonaq mesajları üçün yalnız bir bildiriş yaranır, başqa IP-dən yeni bildiriş gəlir',
+  (select count(*) from public.notifications where user_id = '00000000-0000-0000-0000-00000000000e' and kind = 'message') = 2);
+select t.ok('qonaq bildirişinin başlığı mesajın təsdiqlənməmiş olduğunu göstərir',
+  exists (select 1 from public.notifications where user_id = '00000000-0000-0000-0000-00000000000e' and title like '%təsdiqlənməmiş qonaq mesajı%'));
 delete from public.staff_messages;
 
 -- Əməkdaşın hesabı downgrade olunarsa yeni mesaj qəbul etmir
@@ -915,92 +1010,37 @@ delete from public.materials where id = '00000000-0000-0000-0000-0000000000c1';
 select t.ok('material silinəndə parçaları da silinir (cascade)', (select count(*) from public.material_chunks) = 0);
 delete from public.materials where id = '00000000-0000-0000-0000-0000000000c2';
 
--- ---------- Dərs cədvəli versiyaları (20261012000001_timetable_versions.sql)
-create or replace function t.tt(codes text[], spec text default 'Sİ') returns jsonb language sql as $$
-  select jsonb_build_object(
-    'meta', jsonb_build_object('academicYear', '2027/2028', 'semester', 'payız', 'source', 't.xlsx'),
-    'specialties', jsonb_build_array(jsonb_build_object('code', spec)),
-    'groups', (select jsonb_agg(jsonb_build_object('code', c, 'specialty', spec, 'shift', 1)) from unnest(codes) c),
-    'lessons', (select jsonb_agg(jsonb_build_object('group', c, 'day', 1, 'lesson', 1, 'start', '09:00', 'end', '10:20', 'week', 'all',
-      'subgroup', null::text, 'subject', 'Test', 'kind', null::text, 'teacher', null::text, 'room', null::text, 'pending', false)) from unnest(codes) c)
-  );
-$$;
-grant execute on function t.tt(text[], text) to public;
-
-select t.ok('başlanğıcda aktiv cədvəl versiyası yoxdur (sayt timetable.json ilə işləyir)', (select count(*) from public.timetable_versions) = 0);
-
+-- ---------- Bildiriş çatdırılması (20261121000005_notifications_delivered_at.sql)
+select public.push_notification('00000000-0000-0000-0000-00000000000a', 'system', 'Çatdırılma testi', 'x', '/dashboard');
+select t.ok('yeni bildirişdə delivered_at boşdur', exists (select 1 from public.notifications where title = 'Çatdırılma testi' and delivered_at is null));
 select t.as_user('00000000-0000-0000-0000-00000000000a');
-select t.throws_msg('tələbə cədvəl dərc edə bilmir', $q$select public.publish_timetable(t.tt(array['Sİ26/01SB']))$q$, 'forbidden');
-select t.throws('tələbə cədvəl versiyasına birbaşa yaza bilmir',
-  $q$insert into public.timetable_versions (academic_year, semester, group_count, lesson_count, data) values ('x', 'y', 0, 0, '{}')$q$, '42501');
+select t.throws('istifadəçi delivered_at-i dəyişə bilmir', $q$update public.notifications set delivered_at = now() where title = 'Çatdırılma testi'$q$, '42501');
 select t.back();
-select t.as_user('00000000-0000-0000-0000-00000000000e');
-select t.throws_msg('redaktor cədvəl dərc edə bilmir (yalnız admin)', $q$select public.publish_timetable(t.tt(array['Sİ26/01SB']))$q$, 'forbidden');
+grant select, update on public.notifications to service_role;
+select t.as_service();
+select t.ok('service_role bildirişi bir dəfə claim edir', t.affected($q$update public.notifications set delivered_at = now() where title = 'Çatdırılma testi' and delivered_at is null$q$) = 1);
+select t.ok('ikinci claim heç bir sətri dəyişmir (dublikat qarşısı)', t.affected($q$update public.notifications set delivered_at = now() where title = 'Çatdırılma testi' and delivered_at is null$q$) = 0);
 select t.back();
+delete from public.notifications where title = 'Çatdırılma testi';
+
+-- ---------- Qeydiyyat domen məhdudiyyəti (20261121000003_email_domain_allowlist.sql)
+select t.ok('app.allowed_email_domains boşdursa istənilən domen qəbul edilir', public.email_domain_allowed('x@istenilen.com'));
+select set_config('app.allowed_email_domains', 'College.az, student.college.az', true);
+select t.ok('siyahıdakı domen qəbul edilir (registr nəzərə alınmır)', public.email_domain_allowed('Ali@COLLEGE.az') and public.email_domain_allowed('b@student.college.az'));
+select t.ok('siyahıda olmayan, alt və oxşar domenlər rədd edilir',
+  not public.email_domain_allowed('a@gmail.com') and not public.email_domain_allowed('a@mail.college.az')
+  and not public.email_domain_allowed('a@college.az.evil.com') and not public.email_domain_allowed('yoxdur') and not public.email_domain_allowed(null));
+select t.throws_msg('handle_new_user icazəsiz domendə qeydiyyatı rədd edir',
+  $q$insert into auth.users (id, email, raw_user_meta_data) values ('00000000-0000-0000-0000-0000000000d1', 'x@gmail.com', '{"first_name":"X","last_name":"Y"}')$q$, 'email-domain-not-allowed');
+insert into auth.users (id, email, raw_user_meta_data) values ('00000000-0000-0000-0000-0000000000d2', 'ok@college.az', '{"first_name":"Ok","last_name":"Y"}');
+select t.ok('icazəli domen üçün profil yaranır, icazəsiz üçün yaranmır',
+  exists (select 1 from public.profiles where id = '00000000-0000-0000-0000-0000000000d2')
+  and not exists (select 1 from public.profiles where id = '00000000-0000-0000-0000-0000000000d1'));
+delete from auth.users where id = '00000000-0000-0000-0000-0000000000d2';
+select set_config('app.allowed_email_domains', '', true);
 select t.as_user(null);
-select t.throws('anon cədvəl dərc edə bilmir', $q$select public.publish_timetable(t.tt(array['Sİ26/01SB']))$q$, '42501');
+select t.throws('anon email_domain_allowed funksiyasını çağıra bilmir', $q$select public.email_domain_allowed('a@b.az')$q$, '42501');
 select t.back();
-
-select t.as_user('00000000-0000-0000-0000-00000000000c');
-select t.throws_msg('etibarsız struktur rədd edilir', $q$select public.publish_timetable('{"meta":{},"groups":[],"lessons":[]}'::jsonb)$q$, 'invalid-timetable');
-select t.throws_msg('bazada olmayan ixtisas rədd edilir', $q$select public.publish_timetable(t.tt(array['XYZ26/01SB'], 'XYZ'))$q$, 'unknown-specialty');
-select t.throws_msg('qrupu olmayan dərs rədd edilir',
-  $q$select public.publish_timetable(jsonb_set(t.tt(array['Sİ26/01SB']), '{lessons,0,group}', '"yoxdur"'))$q$, 'invalid-timetable');
-select t.throws_msg('yanlış gün rədd edilir',
-  $q$select public.publish_timetable(jsonb_set(t.tt(array['Sİ26/01SB']), '{lessons,0,day}', '7'))$q$, 'invalid-timetable');
-select t.throws_msg('çatışmayan sahə (subgroup) rədd edilir',
-  $q$select public.publish_timetable((t.tt(array['Sİ26/01SB']) #- '{lessons,0,subgroup}'))$q$, 'invalid-timetable');
-select t.ok('rədd edilən cədvəllər versiya yaratmır', (select count(*) from public.timetable_versions) = 0);
-
--- Tələbə a (Sİ26/01SB) qrupu yeni cədvəldə olmasa, deaktiv olur, profil isə qalır.
-create temp table t_res as select public.publish_timetable(t.tt(array['Sİ26/02SB', 'Sİ27/01SB']), 'ilk.xlsx', 'sınaq') as r;
-select t.ok('admin cədvəl dərc edir: 1 aktiv versiya', (select count(*) from public.timetable_versions where is_active) = 1);
-select t.ok('versiyada say və mənbə düzgün saxlanır',
-  (select group_count = 2 and lesson_count = 2 and source_name = 'ilk.xlsx' and note = 'sınaq' and created_by = '00000000-0000-0000-0000-00000000000c' from public.timetable_versions where is_active));
-select t.ok('yeni qrup groups cədvəlinə əlavə olunur', (select active from public.groups where code = 'Sİ27/01SB'));
-select t.ok('cədvəldə olmayan qruplar active=false olur, silinmir',
-  (select count(*) from public.groups where active) = 2 and (select count(*) from public.groups) = 30);
-select t.ok('nəticə təsirlənən profil sayını verir (tələbə a daxil)',
-  (select (r ->> 'affected_profiles')::int >= 1
-      and (r ->> 'affected_profiles')::int = (select count(*) from public.profiles p join public.groups g on g.code = p.group_name where not g.active)
-      and (r -> 'deactivated_groups') ? 'Sİ26/01SB' from t_res));
-select t.ok('təsirlənən tələbənin profili silinmir', (select group_name = 'Sİ26/01SB' from public.profiles where id = '00000000-0000-0000-0000-00000000000a'));
-select t.back();
-
-select t.as_user(null);
-select t.ok('anon aktiv cədvəli oxuyur', (select count(*) from public.timetable_versions) = 1 and (select jsonb_array_length(data -> 'lessons') from public.timetable_versions where is_active) = 2);
-select t.throws('anon cədvəli dəyişə bilmir', $q$update public.timetable_versions set note = 'hack'$q$, '42501');
-select t.back();
-
-select t.as_user('00000000-0000-0000-0000-00000000000c');
-create temp table t_res2 as select public.publish_timetable(t.tt(array['Sİ26/01SB', 'Sİ26/02SB'])) as r;
-select t.ok('ikinci dərc: yalnız bir aktiv versiya, köhnə tarixçədə qalır',
-  (select count(*) from public.timetable_versions where is_active) = 1 and (select count(*) from public.timetable_versions) = 2);
-select t.ok('Sİ26/01SB yenidən aktivdir, Sİ27/01SB deaktiv', (select active from public.groups where code = 'Sİ26/01SB') and not (select active from public.groups where code = 'Sİ27/01SB'));
-select t.back();
-
-select t.as_user('00000000-0000-0000-0000-00000000000a');
-select t.ok('tələbə tarixçəni görmür (yalnız aktiv versiya)', (select count(*) from public.timetable_versions) = 1);
-select t.throws_msg('tələbə versiya bərpa edə bilmir',
-  $q$select public.activate_timetable_version((select id from public.timetable_versions limit 1))$q$, 'forbidden');
-select t.back();
-
-select t.as_user('00000000-0000-0000-0000-00000000000c');
-select t.ok('admin bütün tarixçəni görür', (select count(*) from public.timetable_versions) = 2);
-select public.activate_timetable_version((select id from public.timetable_versions where source_name = 'ilk.xlsx'));
-select t.ok('köhnə versiya bərpa olunur və qruplar sinxronlaşır',
-  (select source_name from public.timetable_versions where is_active) = 'ilk.xlsx'
-  and (select active from public.groups where code = 'Sİ27/01SB') and not (select active from public.groups where code = 'Sİ26/01SB'));
-select t.throws_msg('mövcud olmayan versiya bərpa olunmur', $q$select public.activate_timetable_version(gen_random_uuid())$q$, 'version-not-found');
-select t.throws('admin də cədvələ birbaşa yaza bilmir', $q$delete from public.timetable_versions$q$, '42501');
--- Tarixçə 15 ilə məhdudlaşır (aktiv daxil olmaqla ən çox 16 sətir qala bilər)
-do $$ begin for i in 1..18 loop perform public.publish_timetable(t.tt(array['Sİ26/01SB']), 'n' || i); end loop; end $$;
-select t.ok('tarixçə məhdudlaşdırılır', (select count(*) from public.timetable_versions) <= 16 and (select count(*) from public.timetable_versions where is_active) = 1);
-select t.back();
--- sonrakı testlər üçün qrupları əvvəlki vəziyyətə qaytar
-update public.groups set active = true;
-delete from public.timetable_versions;
-drop table t_res; drop table t_res2;
 
 -- ---------- Cascade
 delete from auth.users where id = '00000000-0000-0000-0000-00000000000a';

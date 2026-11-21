@@ -30,6 +30,17 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, init });
     const ok = (b: unknown) => new Response(JSON.stringify(b), { status: 200 });
+    if (url.includes('/rest/v1/notifications?') && init?.method === 'PATCH') {
+      if (!notif) return ok([]);
+      const patch = JSON.parse(String(init.body)) as { delivered_at?: string | null; processing_until?: string | null };
+      if (url.includes('select=id')) {
+        if (notif.delivered_at || (notif.processing_until && new Date(notif.processing_until) > new Date())) return ok([]);
+        notif = { ...notif, processing_until: patch.processing_until };
+        return ok([{ id: NID }]);
+      }
+      notif = { ...notif, ...patch };
+      return ok(null);
+    }
     if (url.includes('/rest/v1/notifications?')) return ok(notif ? [notif] : []);
     if (url.includes('/rest/v1/notification_prefs?')) return ok(prefs);
     if (url.includes('/rest/v1/push_subscriptions?user_id')) return ok(subs);
@@ -40,6 +51,52 @@ beforeEach(() => {
   }));
 });
 afterEach(() => vi.unstubAllGlobals());
+
+describe('POST /api/notify: təkrar webhook', () => {
+  it('eyni bildiriş üçün ikinci çağırış dublikat push və e-poçt göndərmir', async () => {
+    const first = await (await POST(req({ record: { id: NID } }))).json();
+    expect(first).toEqual({ ok: true, pushed: 1, emailed: true, retry: false });
+    expect(notif!.delivered_at).toBeTruthy();
+    sendNotification.mockClear();
+    calls.length = 0;
+    const second = await (await POST(req({ record: { id: NID } }))).json();
+    expect(second).toEqual({ ok: true, duplicate: true });
+    expect(sendNotification).not.toHaveBeenCalled();
+    expect(calls.some((c) => c.url.includes('resend'))).toBe(false);
+  });
+
+  it('artıq çatdırılmış (delivered_at dolu) bildiriş heç nə göndərmir və claim cəhdi etmir', async () => {
+    notif = { ...notif!, delivered_at: '2026-11-01T10:00:00Z' };
+    const body = await (await POST(req({ record: { id: NID } }))).json();
+    expect(body).toEqual({ ok: true, duplicate: true });
+    expect(sendNotification).not.toHaveBeenCalled();
+    expect(calls.some((c) => c.init?.method === 'PATCH')).toBe(false);
+  });
+
+  it('paralel iki çağırışdan yalnız biri göndərir (claim yarışı)', async () => {
+    const [a, b] = await Promise.all([POST(req({ record: { id: NID } })), POST(req({ record: { id: NID } }))]);
+    const bodies = [await a.json(), await b.json()];
+    expect(bodies.filter((x) => x.duplicate).length).toBe(1);
+    expect(sendNotification).toHaveBeenCalledTimes(1);
+  });
+
+  it('heç nə çatdırılmayıbsa claim buraxılır ki, webhook təkrarı yenidən cəhd edə bilsin', async () => {
+    sendNotification.mockRejectedValue(Object.assign(new Error('boom'), { statusCode: 500 }));
+    notif = { ...notif!, kind: 'form', href: '/f/x' };
+    const body = await (await POST(req({ record: { id: NID } }))).json();
+    expect(body).toMatchObject({ pushed: 0, emailed: false });
+    expect(notif!.delivered_at).toBeNull();
+    expect(notif!.processing_until).toBeNull();
+  });
+
+  it('claim zamanı verilənlər bazası xətası 502 qaytarır və heç nə göndərmir', async () => {
+    const base = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (init?.method === 'PATCH' ? new Response('boom', { status: 500 }) : base(url, init))));
+    const res = await POST(req({ record: { id: NID } }));
+    expect(res.status).toBe(502);
+    expect(sendNotification).not.toHaveBeenCalled();
+  });
+});
 
 describe('POST /api/notify', () => {
   it('gizli başlıq olmadan və ya səhv başlıqla 401 qaytarır, heç nə göndərilmir', async () => {
@@ -63,7 +120,7 @@ describe('POST /api/notify', () => {
   it('reply: push və e-poçt göndərilir; e-poçtda HTML escape olunur, gövdədəki məzmuna güvənilmir', async () => {
     const res = await POST(req({ record: { id: NID, title: 'SAXTA', user_id: 'other' } }));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, pushed: 1, emailed: true });
+    expect(await res.json()).toEqual({ ok: true, pushed: 1, emailed: true, retry: false });
     const payload = JSON.parse(sendNotification.mock.calls[0][1] as string);
     expect(payload.title).toBe('Yeni cavab: Elnur');
     expect(payload.url).toBe('https://sosial-is.info/dashboard/messages');

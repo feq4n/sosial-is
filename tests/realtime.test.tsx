@@ -32,7 +32,7 @@ import { ToastProvider } from '@/components/Toast';
 import { StaffThread } from '@/components/StaffThread';
 import { subscribeTable } from '@/lib/realtime';
 
-const msg: StaffMessage = { id: 'm1', senderId: 'stu', recipientId: 'stf', subject: 'Sual', message: 'Salam', status: 'read', createdAt: '2026-11-01T10:00:00Z', senderName: 'Aysel', recipientName: 'Elnur' };
+const msg: StaffMessage = { id: 'm1', senderId: 'stu', recipientId: 'stf', subject: 'Sual', message: 'Salam', status: 'read', createdAt: '2026-11-01T10:00:00Z', senderName: 'Aysel', senderVerified: true, recipientName: 'Elnur' };
 
 describe('subscribeTable', () => {
   beforeEach(() => { h.channels.length = 0; h.supabase.removeChannel.mockClear(); });

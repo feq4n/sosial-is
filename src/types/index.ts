@@ -144,6 +144,7 @@ export interface StaffMessage {
   readAt?: string;
   senderName: string;
   senderGroup?: string;
+  senderVerified: boolean;
   recipientName: string;
 }
 

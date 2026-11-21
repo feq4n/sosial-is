@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { readPublicRoutes } from '../scripts/seo-routes.mjs';
+import { readPublicRoutes, readSiteUrl } from '../scripts/seo-routes.mjs';
 import { OG_IMAGE_URL, PRIVATE_PATH_RE, SITE_URL } from '@/config/site';
 import { canonicalUrl } from '@/hooks/useSeo';
 
@@ -13,7 +13,10 @@ describe('domen və metadata', () => {
   it('sayt ünvanı https://sosial-is.info və skriptdəki ünvanla eynidir', () => {
     expect(SITE_URL).toBe('https://sosial-is.info');
     expect(OG_IMAGE_URL).toBe('https://sosial-is.info/og-image.png');
-    expect(read('scripts/generate-seo.mjs')).toContain("export const SITE_URL = 'https://sosial-is.info';");
+    expect(readSiteUrl()).toBe(SITE_URL);
+    expect(read('scripts/generate-seo.mjs')).not.toContain('https://sosial-is.info');
+    expect(read('api/notify.ts')).toContain(`const SITE_URL = '${SITE_URL}';`);
+    expect(read('api/notify.ts')).not.toContain('process.env.SITE_URL');
   });
 
   it('canonical hər marşrut üçün mütləq ünvandır (sorğu parametrsiz, son “/” olmadan)', () => {

@@ -1,12 +1,28 @@
 // build-dən əvvəl (prebuild) robots.txt və sitemap.xml yaradır. Marşrut siyahısı AppRoutes.tsx-dən oxunur.
-// Saytın ünvanı sabitdir (SITE_URL mühit dəyişəni ilə dəyişdirilmir ki, yanlış domen sitemap-a düşməsin).
+// Saytın ünvanı src/config/site.ts-dən oxunur (tək mənbə; mühit dəyişəni ilə dəyişdirilmir ki, yanlış domen sitemap-a düşməsin).
 import { writeFileSync, mkdirSync } from 'node:fs';
-import { readPublicRoutes, ROUTE_META } from './seo-routes.mjs';
+import { buildSitemap, fetchRows, fileDate, latest, readRouteSources } from './seo-sitemap.mjs';
+import { readPublicRoutes, readSiteUrl, ROUTE_META } from './seo-routes.mjs';
 
-export const SITE_URL = 'https://sosial-is.info';
+export const SITE_URL = readSiteUrl();
 
 const routes = readPublicRoutes();
-const lastmod = new Date().toISOString().slice(0, 10); // build tarixi (UTC)
+const sources = readRouteSources('src/routes/AppRoutes.tsx');
+const today = new Date().toISOString().slice(0, 10);
+
+const announcements = (await fetchRows('announcements?select=id,created_at&published=eq.true&order=created_at.desc&limit=1000')) ?? [];
+const materials = (await fetchRows('materials?select=created_at&order=created_at.desc&limit=1')) ?? [];
+const newestAnnouncement = latest(announcements.map((a) => String(a.created_at ?? '').slice(0, 10)));
+const newestMaterial = latest(materials.map((m) => String(m.created_at ?? '').slice(0, 10)));
+
+const lastmodFor = (route) => {
+  const own = sources[route] ? fileDate(sources[route]) : null;
+  if (route === '/announcements') return latest([newestAnnouncement, own]) ?? today;
+  if (route === '/') return latest([newestAnnouncement, own]) ?? today;
+  if (route === '/materials') return latest([newestMaterial, own]) ?? today;
+  if (route === '/schedule') return latest([own, fileDate('src/data/timetable.json')]) ?? today;
+  return own ?? today;
+};
 
 mkdirSync('public', { recursive: true });
 
@@ -25,10 +41,5 @@ const robots = [
 ];
 writeFileSync('public/robots.txt', robots.join('\n') + '\n');
 
-const urls = routes.map((r) => {
-  const { changefreq, priority } = ROUTE_META[r] ?? { changefreq: 'monthly', priority: '0.5' };
-  const loc = r === '/' ? `${SITE_URL}/` : `${SITE_URL}${r}`;
-  return `  <url>\n    <loc>${loc}</loc>\n    <lastmod>${lastmod}</lastmod>\n    <changefreq>${changefreq}</changefreq>\n    <priority>${priority}</priority>\n  </url>`;
-});
-writeFileSync('public/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`);
-console.log(`[seo] robots.txt və sitemap.xml yaradıldı (${SITE_URL}, ${routes.length} səhifə: ${routes.join(', ')}; lastmod ${lastmod})`);
+writeFileSync('public/sitemap.xml', buildSitemap({ siteUrl: SITE_URL, routes, routeMeta: ROUTE_META, lastmodFor, announcements }));
+console.log(`[seo] robots.txt və sitemap.xml yaradıldı (${SITE_URL}, ${routes.length} səhifə, ${announcements.length} elan)`);

@@ -39,7 +39,6 @@ const AdminAnnouncements = lazy(() => named(import('@/pages/admin/Content'), 'Ad
 const AdminMaterials = lazy(() => named(import('@/pages/admin/Content'), 'AdminMaterials'));
 const AdminEvents = lazy(() => named(import('@/pages/admin/Content'), 'AdminEvents'));
 const AdminSpecialties = lazy(() => named(import('@/pages/admin/Specialties'), 'AdminSpecialties'));
-const AdminTimetable = lazy(() => named(import('@/pages/admin/Timetable'), 'AdminTimetable'));
 const AdminUsers = lazy(() => named(import('@/pages/admin/People'), 'AdminUsers'));
 const AdminMessages = lazy(() => named(import('@/pages/admin/People'), 'AdminMessages'));
 const AdminSite = lazy(() => named(import('@/pages/admin/Site'), 'AdminSite'));
@@ -107,7 +106,6 @@ export default function AppRoutes() {
               <Route path="inbox" element={<AdminInbox />} />
               <Route element={<RequireRole roles={['admin']} />}>
                 <Route path="specialties" element={<AdminSpecialties />} />
-                <Route path="timetable" element={<AdminTimetable />} />
                 <Route path="team" element={<AdminTeam />} />
                 <Route path="faq" element={<AdminFaq />} />
                 <Route path="footer" element={<AdminFooter />} />

@@ -20,13 +20,13 @@
 import { timingSafeEqual } from 'node:crypto';
 import webpush from 'web-push';
 
-const SITE_URL = (process.env.SITE_URL || 'https://sosial-is.info').replace(/\/+$/, '');
+const SITE_URL = 'https://sosial-is.info';
 const TIMEOUT_MS = 8_000;
 const MAX_BODY_BYTES = 20_000;
 const EMAIL_KINDS = new Set(['message', 'reply']);
 const PUSH_KINDS = new Set(['message', 'reply', 'form', 'schedule', 'system']);
 
-interface Notification { id: string; user_id: string; kind: string; title: string; body: string; href: string }
+interface Notification { id: string; user_id: string; kind: string; title: string; body: string; href: string; delivered_at?: string | null; processing_until?: string | null }
 interface Sub { id: string; endpoint: string; p256dh: string; auth: string }
 
 const json = (status: number, body: unknown) =>
@@ -65,14 +65,14 @@ function absolute(href: string): string {
   return `${SITE_URL}${href.startsWith('/') && !href.startsWith('//') ? href : '/dashboard/notifications'}`;
 }
 
-async function sendPush(cfg: { url: string; key: string }, n: Notification, subs: Sub[]): Promise<number> {
+async function sendPush(cfg: { url: string; key: string }, n: Notification, subs: Sub[]): Promise<{ sent: number; failed: number }> {
   const pub = process.env.VAPID_PUBLIC_KEY?.trim() || process.env.VITE_VAPID_PUBLIC_KEY?.trim();
   const priv = process.env.VAPID_PRIVATE_KEY?.trim();
-  if (!pub || !priv) { console.error('notify: VAPID keys are not configured'); return 0; }
-  if (!subs.length) return 0;
+  if (!subs.length) return { sent: 0, failed: 0 };
+  if (!pub || !priv) { console.error('notify: VAPID keys are not configured'); return { sent: 0, failed: subs.length }; }
   const subject = process.env.VAPID_SUBJECT?.trim() || SITE_URL;
   const payload = JSON.stringify({ title: n.title, body: n.body, url: absolute(n.href), tag: n.kind, id: n.id });
-  let sent = 0;
+  let sent = 0; let failed = 0;
   await Promise.all(subs.map(async (s) => {
     try {
       await webpush.sendNotification(
@@ -82,13 +82,14 @@ async function sendPush(cfg: { url: string; key: string }, n: Notification, subs
       );
       sent += 1;
     } catch (e) {
+      failed += 1;
       const code = (e as { statusCode?: number }).statusCode;
       if (code === 404 || code === 410) await sb(cfg, `/rest/v1/push_subscriptions?id=eq.${s.id}`, { method: 'DELETE' });
       // 401/403 adətən VITE_VAPID_PUBLIC_KEY ilə VAPID_PRIVATE_KEY cütünün uyğunsuzluğudur (köhnə abunə yeni açarla işləmir).
       else console.error('notify: push failed', { status: code ?? 'unknown', kind: n.kind });
     }
   }));
-  return sent;
+  return { sent, failed };
 }
 
 async function sendEmail(to: string, n: Notification): Promise<boolean> {
@@ -126,25 +127,46 @@ export async function POST(request: Request): Promise<Response> {
   try { id = (JSON.parse(raw) as { record?: { id?: unknown } })?.record?.id; } catch { return json(400, { error: 'invalid_request' }); }
   if (typeof id !== 'string' || !UUID_RE.test(id)) return json(400, { error: 'invalid_request' });
 
-  const rows = await sb<Notification[]>(cfg, `/rest/v1/notifications?id=eq.${id}&select=id,user_id,kind,title,body,href&limit=1`);
+  const rows = await sb<Notification[]>(cfg, `/rest/v1/notifications?id=eq.${id}&select=id,user_id,kind,title,body,href,delivered_at&limit=1`);
   const n = rows?.[0];
   if (!n) { console.error('notify: notification not found or database read failed'); return json(404, { error: 'not_found' }); }
+  if (n.delivered_at) return json(200, { ok: true, duplicate: true });
+
+  const now = new Date();
+  const leaseUntil = new Date(now.getTime() + 60_000).toISOString();
+  const claimed = await sb<{ id: string }[]>(cfg, `/rest/v1/notifications?id=eq.${id}&delivered_at=is.null&or=(processing_until.is.null,processing_until.lt.${encodeURIComponent(now.toISOString())})&select=id`, {
+    method: 'PATCH',
+    headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({ processing_until: leaseUntil }),
+  });
+  if (!claimed) { console.error('notify: could not claim notification'); return json(502, { error: 'claim_failed' }); }
+  if (!claimed.length) return json(200, { ok: true, duplicate: true });
 
   const prefs = (await sb<{ push_on: boolean; email_on: boolean }[]>(cfg, `/rest/v1/notification_prefs?user_id=eq.${n.user_id}&select=push_on,email_on&limit=1`))?.[0];
   const pushOn = prefs?.push_on ?? true;
   const emailOn = prefs?.email_on ?? true;
 
-  let pushed = 0; let emailed = false;
+  let pushed = 0; let pushFailed = 0; let emailed = false; let emailFailed = false;
   if (pushOn && PUSH_KINDS.has(n.kind)) {
     const subs = (await sb<Sub[]>(cfg, `/rest/v1/push_subscriptions?user_id=eq.${n.user_id}&select=id,endpoint,p256dh,auth`)) ?? [];
     if (!subs.length) console.error('notify: user has no push subscriptions');
-    pushed = await sendPush(cfg, n, subs);
+    const result = await sendPush(cfg, n, subs);
+    pushed = result.sent;
+    pushFailed = result.failed;
   }
   if (emailOn && EMAIL_KINDS.has(n.kind)) {
     const user = await sb<{ email?: string }>(cfg, `/auth/v1/admin/users/${n.user_id}`);
     emailed = await sendEmail(user?.email ?? '', n);
+    emailFailed = !emailed;
   }
-  return json(200, { ok: true, pushed, emailed });
+  const retry = pushFailed > 0 || emailFailed;
+  await sb(cfg, `/rest/v1/notifications?id=eq.${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(retry
+      ? { processing_until: null, delivered_at: null }
+      : { processing_until: null, delivered_at: new Date().toISOString() }),
+  });
+  return json(200, { ok: true, pushed, emailed, retry });
 }
 
 export function GET(): Response {

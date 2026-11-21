@@ -1,11 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => {
+  const auth = { session: { user: { id: 'u1' } } as null | { user: { id: string } } };
   const db = { result: { data: null as unknown, error: null as unknown, count: null as number | null }, calls: [] as [string, unknown[]][] };
   const builder: Record<string, unknown> = {};
   for (const m of ['select', 'insert', 'update', 'eq', 'order']) builder[m] = (...a: unknown[]) => { db.calls.push([m, a]); return builder; };
   builder.then = (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) => Promise.resolve(db.result).then(res, rej);
-  return { db, supabase: { from: (t: string) => { db.calls.push(['from', [t]]); return builder; }, rpc: (n: string, a: unknown) => { db.calls.push(['rpc', [n, a]]); return builder; } } };
+  return { db, auth, supabase: { auth: { getSession: async () => ({ data: { session: auth.session } }) }, from: (t: string) => { db.calls.push(['from', [t]]); return builder; }, rpc: (n: string, a: unknown) => { db.calls.push(['rpc', [n, a]]); return builder; } } };
 });
 
 vi.mock('@/lib/supabase', () => ({ isConfigured: true, supabase: h.supabase, NotConfiguredError: class extends Error {} }));
@@ -50,7 +51,7 @@ describe('mesaj validation', () => {
 
 /* ------------------------------------------------------------------ servis */
 describe('staffMessages servisi', () => {
-  beforeEach(() => { h.db.calls = []; h.db.result = { data: null, error: null, count: null }; });
+  beforeEach(() => { h.db.calls = []; h.db.result = { data: null, error: null, count: null }; h.auth.session = { user: { id: 'u1' } }; });
 
   const draft = { recipientId: UUID, senderName: 'Fəqan Gəraylı', senderGroup: 'KŞATS 25/01', subject: 'Dərs cədvəli', message: 'Salam, dərs cədvəli ilə bağlı sualım var.' };
 
@@ -131,3 +132,79 @@ describe('staffMessages servisi', () => {
   });
 });
 
+describe('qonaq göndərmə yolu (/api/guest-message)', () => {
+  const draft = { recipientId: UUID, senderName: 'Fəqan Gəraylı', senderGroup: 'KŞATS 25/01', subject: 'Dərs cədvəli', message: 'Salam, dərs cədvəli ilə bağlı sualım var.' };
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    h.db.calls = [];
+    h.db.result = { data: null, error: null, count: null };
+    h.auth.session = null;
+    fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('sessiyası olmayan qonaq RPC çağırmır, mesajı serverless endpoint-ə göndərir', async () => {
+    const { sendStaffMessage } = await import('@/services/staffMessages');
+    await sendStaffMessage({ ...draft, senderName: '  Fəqan   Gəraylı ' });
+    expect(called('rpc')).toHaveLength(0);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('/api/guest-message');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toEqual({ kind: 'staff_message', recipientId: UUID, senderName: 'Fəqan Gəraylı', senderGroup: 'KŞATS 25/01', subject: 'Dərs cədvəli', message: 'Salam, dərs cədvəli ilə bağlı sualım var.', website: '' });
+  });
+
+  it('honeypot dəyəri endpoint-ə ötürülür', async () => {
+    const { sendStaffMessage } = await import('@/services/staffMessages');
+    await sendStaffMessage({ ...draft, website: 'bot' });
+    expect(JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body)).website).toBe('bot');
+  });
+
+  it('girişli istifadəçi endpoint-ə deyil, RPC-yə yazır', async () => {
+    h.auth.session = { user: { id: 'u1' } };
+    const { sendStaffMessage } = await import('@/services/staffMessages');
+    await sendStaffMessage(draft);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(called('rpc')).toHaveLength(1);
+  });
+
+  it('etibarsız məzmun qonaq üçün də şəbəkəyə çıxmır', async () => {
+    const { sendStaffMessage } = await import('@/services/staffMessages');
+    await expect(sendStaffMessage({ ...draft, senderName: ' ' })).rejects.toMatchObject({ message: 'invalid-message' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('429 cavabı istifadəçiyə sürət limiti mesajı kimi çatır', async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: { code: 'rate_limited' } }), { status: 429 }));
+    const { sendStaffMessage } = await import('@/services/staffMessages');
+    const { friendlyError } = await import('@/utils/errors');
+    const err = await sendStaffMessage(draft).catch((e: unknown) => e);
+    expect(friendlyError(err)).toBe('Qısa müddətdə çox mesaj göndərdiniz. Bir az gözləyib yenidən cəhd edin.');
+  });
+
+  it('400 və gözlənilməz cavablar aydın xəta kimi atılır', async () => {
+    const { sendStaffMessage } = await import('@/services/staffMessages');
+    const { friendlyError } = await import('@/utils/errors');
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: { code: 'invalid_request' } }), { status: 400 }));
+    expect(friendlyError(await sendStaffMessage(draft).catch((e: unknown) => e))).toBe('Ad, qrup, mövzu və mesaj düzgün doldurulmalıdır.');
+    fetchMock.mockResolvedValue(new Response('boom', { status: 500 }));
+    expect(friendlyError(await sendStaffMessage(draft).catch((e: unknown) => e))).toBe('Gözlənilməz xəta baş verdi. Bir az sonra yenidən cəhd edin.');
+  });
+
+  it('əlaqə mesajı da endpoint-ə gedir, cədvələ birbaşa yazılmır', async () => {
+    const { sendContactMessage } = await import('@/services/contact');
+    await sendContactMessage({ name: ' Ad Soyad ', email: ' a@b.az ', subject: ' Mövzu ', message: ' Mesaj mətni burada ', website: '' });
+    expect(called('insert')).toHaveLength(0);
+    expect(JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body))).toEqual({ kind: 'contact', name: 'Ad Soyad', email: 'a@b.az', subject: 'Mövzu', message: 'Mesaj mətni burada', website: '' });
+  });
+
+  it('qonaq mesaj siyahısında sender_verified sütunu oxunur', async () => {
+    const { listInboxMessages } = await import('@/services/staffMessages');
+    h.db.result = { data: [{ id: 'g1', sender_id: null, recipient_id: 'r', subject: 'S', message: 'M', status: 'sent', created_at: '2026-10-05T09:00:00Z', read_at: null, sender_name: 'Q', sender_group: 'G', sender_verified: false, recipient_name: 'R' }], error: null, count: null };
+    const [m] = await listInboxMessages('r');
+    expect(m.senderVerified).toBe(false);
+    expect(called('select')[0][0]).toContain('sender_verified');
+  });
+});

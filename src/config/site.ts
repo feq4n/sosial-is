@@ -14,6 +14,10 @@ export const contact = {
   address: import.meta.env.VITE_CONTACT_ADDRESS as string | undefined,
 };
 
+import { parseAllowedDomains } from '@/lib/emailDomain';
+
+export const ALLOWED_EMAIL_DOMAINS = parseAllowedDomains(import.meta.env.VITE_ALLOWED_EMAIL_DOMAINS as string | undefined);
+
 export const hasContactInfo = Boolean(contact.email || contact.phone || contact.address);
 
 /**

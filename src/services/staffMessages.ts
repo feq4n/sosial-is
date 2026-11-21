@@ -1,12 +1,13 @@
+import { postGuestMessage } from '@/lib/guestApi';
 import { supabase } from '@/lib/supabase';
 import { STAFF_MESSAGES_CHANGED, normalizeSpaces, validateStaffMessageFields } from '@/lib/staffMessages';
 import type { StaffMessage, StaffReply } from '@/types';
 import { fromRow, need, unwrap } from './db';
 
-const COLS = 'id, sender_id, recipient_id, subject, message, status, created_at, read_at, sender_name, sender_group, recipient_name';
+const COLS = 'id, sender_id, recipient_id, subject, message, status, created_at, read_at, sender_name, sender_group, sender_verified, recipient_name';
 const map = (row: Record<string, unknown>) => fromRow<StaffMessage>(row, ['createdAt', 'readAt']);
 
-export interface StaffMessageDraft { recipientId: string; senderName: string; senderGroup: string; subject: string; message: string }
+export interface StaffMessageDraft { recipientId: string; senderName: string; senderGroup: string; subject: string; message: string; website?: string }
 
 export async function sendStaffMessage(d: StaffMessageDraft): Promise<void> {
   need();
@@ -18,13 +19,26 @@ export async function sendStaffMessage(d: StaffMessageDraft): Promise<void> {
     message: d.message.trim(),
   };
   if (Object.keys(validateStaffMessageFields(draft)).length) throw Object.assign(new Error('invalid-message'), { code: 'validation_failed' });
-  unwrap(await supabase.rpc('send_staff_message', {
-    p_recipient_id: draft.recipientId,
-    p_subject: draft.subject,
-    p_message: draft.message,
-    p_sender_name: draft.senderName,
-    p_sender_group: draft.senderGroup,
-  }));
+  const { data: auth } = await supabase.auth.getSession();
+  if (auth.session) {
+    unwrap(await supabase.rpc('send_staff_message', {
+      p_recipient_id: draft.recipientId,
+      p_subject: draft.subject,
+      p_message: draft.message,
+      p_sender_name: draft.senderName,
+      p_sender_group: draft.senderGroup,
+    }));
+  } else {
+    await postGuestMessage({
+      kind: 'staff_message',
+      recipientId: draft.recipientId,
+      senderName: draft.senderName,
+      senderGroup: draft.senderGroup,
+      subject: draft.subject,
+      message: draft.message,
+      website: d.website ?? '',
+    });
+  }
   notifyChanged();
 }
 

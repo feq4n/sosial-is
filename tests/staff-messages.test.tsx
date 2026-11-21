@@ -89,7 +89,7 @@ describe('SendMessageDialog', () => {
     await userEvent.type(screen.getByLabelText('Qrup'), 'KŞATS 25/01');
     await fill();
     await userEvent.click(screen.getByRole('button', { name: 'Göndər' }));
-    expect(h.send).toHaveBeenCalledWith({ recipientId: UUID, senderName: 'Aysel Məmmədova', senderGroup: 'KŞATS 25/01', subject: 'İmtahan barədə', message: 'Salam, sualım var.' });
+    expect(h.send).toHaveBeenCalledWith({ recipientId: UUID, senderName: 'Aysel Məmmədova', senderGroup: 'KŞATS 25/01', subject: 'İmtahan barədə', message: 'Salam, sualım var.', website: '' });
   });
 
   it('boş göndərməyə cəhd bütün məcburi sahələr üçün xəta göstərir və sorğu getmir', async () => {
@@ -121,7 +121,7 @@ describe('SendMessageDialog', () => {
     await userEvent.type(screen.getByLabelText('Qrup'), 'KŞATS 25/01');
     await fill();
     await userEvent.click(screen.getByRole('button', { name: 'Göndər' }));
-    expect(h.send).toHaveBeenCalledWith({ recipientId: UUID, senderName: 'Fəqan Gəraylı', senderGroup: 'KŞATS 25/01', subject: 'İmtahan barədə', message: 'Salam, sualım var.' });
+    expect(h.send).toHaveBeenCalledWith({ recipientId: UUID, senderName: 'Fəqan Gəraylı', senderGroup: 'KŞATS 25/01', subject: 'İmtahan barədə', message: 'Salam, sualım var.', website: '' });
     expect(screen.getByRole('button', { name: 'Göndər' })).toBeDisabled();
     done();
     expect(await screen.findByText('Mesajınız göndərildi.')).toBeInTheDocument();
@@ -195,7 +195,7 @@ describe('Əlaqə səhifəsi: əməkdaşa mesaj', () => {
     await pick();
     await typeAll();
     await userEvent.click(screen.getByRole('button', { name: 'Göndər' }));
-    expect(h.send).toHaveBeenCalledWith({ recipientId: UUID, senderName: 'Fəqan Gəraylı', senderGroup: 'KŞATS 25/01', subject: 'Dərs cədvəli', message: 'Salam, dərs cədvəli ilə bağlı sualım var.' });
+    expect(h.send).toHaveBeenCalledWith({ recipientId: UUID, senderName: 'Fəqan Gəraylı', senderGroup: 'KŞATS 25/01', subject: 'Dərs cədvəli', message: 'Salam, dərs cədvəli ilə bağlı sualım var.', website: '' });
     expect(Object.keys(h.send.mock.calls[0][0])).not.toContain('senderId');
     expect(await screen.findByText('Mesajınız göndərildi.')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText('Mövzu')).toHaveValue(''));
@@ -238,7 +238,7 @@ describe('Əlaqə səhifəsi: əməkdaşa mesaj', () => {
     await userEvent.type(screen.getByLabelText('Mövzu'), 'Dərs cədvəli');
     await userEvent.type(screen.getByLabelText('Mesaj'), 'Salam, dərs cədvəli ilə bağlı sualım var.');
     await userEvent.click(screen.getByRole('button', { name: 'Göndər' }));
-    expect(h.send).toHaveBeenCalledWith({ recipientId: UUID, senderName: 'Fəqan Gəraylı', senderGroup: 'KŞATS 25/01', subject: 'Dərs cədvəli', message: 'Salam, dərs cədvəli ilə bağlı sualım var.' });
+    expect(h.send).toHaveBeenCalledWith({ recipientId: UUID, senderName: 'Fəqan Gəraylı', senderGroup: 'KŞATS 25/01', subject: 'Dərs cədvəli', message: 'Salam, dərs cədvəli ilə bağlı sualım var.', website: '' });
   });
 
   it('əməkdaş siyahısı boşdursa izahat göstərilir', async () => {
@@ -296,12 +296,12 @@ describe('Staff səhifəsi', () => {
     await userEvent.type(within(dlg).getByLabelText('Mövzu'), 'Dərs cədvəli');
     await userEvent.type(within(dlg).getByLabelText('Mesaj'), 'Salam, sualım var.');
     await userEvent.click(within(dlg).getByRole('button', { name: 'Göndər' }));
-    expect(h.send).toHaveBeenCalledWith({ recipientId: UUID, senderName: 'Fəqan Gəraylı', senderGroup: 'KŞATS 25/01', subject: 'Dərs cədvəli', message: 'Salam, sualım var.' });
+    expect(h.send).toHaveBeenCalledWith({ recipientId: UUID, senderName: 'Fəqan Gəraylı', senderGroup: 'KŞATS 25/01', subject: 'Dərs cədvəli', message: 'Salam, sualım var.', website: '' });
   });
 });
 
 describe('Göndərdiyim mesajlar', () => {
-  const msg = (o: Partial<StaffMessage>): StaffMessage => ({ id: 'm', senderId: 'student-1', recipientId: UUID, subject: 'Mövzu', message: 'Tam mətn', status: 'sent', createdAt: '2026-10-05T09:00:00.000Z', senderName: 'Aysel', recipientName: 'Elnur Rzayev', ...o });
+  const msg = (o: Partial<StaffMessage>): StaffMessage => ({ id: 'm', senderId: 'student-1', recipientId: UUID, subject: 'Mövzu', message: 'Tam mətn', status: 'sent', createdAt: '2026-10-05T09:00:00.000Z', senderName: 'Aysel', senderVerified: true, recipientName: 'Elnur Rzayev', ...o });
   beforeEach(() => { h.auth.user = { uid: 'student-1', email: 'a@b.az' }; });
 
   it('kimə, mövzu, tarix və status göstərilir; mesaj açılır, redaktə/silmə/yönləndirmə yoxdur', async () => {
@@ -326,7 +326,7 @@ describe('Göndərdiyim mesajlar', () => {
 });
 
 describe('Mesajlarım (əməkdaş)', () => {
-  const msg = (o: Partial<StaffMessage>): StaffMessage => ({ id: 'm', senderId: 's', recipientId: 'staff-1', subject: 'Mövzu', message: 'Tam mətn', status: 'sent', createdAt: '2026-10-05T09:00:00.000Z', senderName: 'Aysel Əliyeva', recipientName: 'Elnur', ...o });
+  const msg = (o: Partial<StaffMessage>): StaffMessage => ({ id: 'm', senderId: 's', recipientId: 'staff-1', subject: 'Mövzu', message: 'Tam mətn', status: 'sent', createdAt: '2026-10-05T09:00:00.000Z', senderName: 'Aysel Əliyeva', senderVerified: true, recipientName: 'Elnur', ...o });
   beforeEach(() => { h.auth.user = { uid: 'staff-1', email: 'e@b.az' }; h.auth.role = 'editor'; h.markRead.mockReset(); });
 
   it('oxunmamış fərqlənir; açıldıqda tam məzmun göstərilir və mesaj «Oxundu» olur', async () => {
@@ -362,7 +362,7 @@ describe('Mesajlarım (əməkdaş)', () => {
   });
 
   it('qonaq mesajında (senderId yoxdur) göndərən anonim göstərilmir, ad və qrup görünür', async () => {
-    h.listInbox.mockResolvedValue([msg({ id: 'g', senderId: undefined, subject: 'Qonaq sualı', senderName: 'Fəqan Gəraylı', senderGroup: 'KŞATS 25/01' })]);
+    h.listInbox.mockResolvedValue([msg({ id: 'g', senderId: undefined, senderVerified: false, subject: 'Qonaq sualı', senderName: 'Fəqan Gəraylı', senderGroup: 'KŞATS 25/01' })]);
     h.markRead.mockResolvedValue({ readAt: '2026-10-07T08:00:00.000Z' });
     wrap(<AdminInbox />);
     expect(await screen.findByText(/Kimdən: Fəqan Gəraylı · KŞATS 25\/01/)).toBeInTheDocument();
@@ -380,5 +380,78 @@ describe('Mesajlarım (əməkdaş)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Mesajı aç: Köhnə mövzu' }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     expect(h.markRead).not.toHaveBeenCalled();
+  });
+});
+
+describe('qonaq mesajının təsdiqlənməməsi və honeypot', () => {
+  beforeEach(() => { h.send.mockReset(); h.auth.user = null; h.auth.profile = null; h.markRead.mockReset(); h.listInbox.mockReset(); });
+  const target = { profileId: UUID, name: 'Elnur Rzayev', jobTitle: 'Müəllim' };
+  const guest = (o: Partial<StaffMessage> = {}): StaffMessage => ({ id: 'g1', recipientId: UUID, subject: 'Qonaq sualı', message: 'Tam mətn', status: 'sent', createdAt: '2026-10-05T09:00:00.000Z', senderName: 'Fəqan Gəraylı', senderGroup: 'KŞATS 25/01', senderVerified: false, recipientName: 'Elnur', ...o });
+
+  it('qonaq formunda ad və qrupun təsdiqlənmədiyi bildirilir, girişli istifadəçidə bu qeyd yoxdur', () => {
+    const { unmount } = wrap(<SendMessageDialog target={target} onClose={() => {}} />);
+    expect(screen.getByTestId('guest-unverified-note')).toHaveTextContent('təsdiqlənmir');
+    unmount();
+    h.auth.user = { uid: 'student-1', email: 'a@b.az' };
+    h.auth.profile = { firstName: 'Aysel', lastName: 'Məmmədova', group: 'KŞATS 25/01' };
+    wrap(<SendMessageDialog target={target} onClose={() => {}} />);
+    expect(screen.queryByTestId('guest-unverified-note')).toBeNull();
+  });
+
+  it('honeypot sahəsi ekran oxuyucudan və klaviaturadan gizlidir və susmaya görə boş göndərilir', async () => {
+    h.send.mockResolvedValue(undefined);
+    wrap(<SendMessageDialog target={target} onClose={() => {}} />);
+    const trap = screen.getByTestId('honeypot');
+    expect(trap.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(trap).toHaveAttribute('tabindex', '-1');
+    await userEvent.type(screen.getByLabelText('Ad və soyad'), 'Fəqan Gəraylı');
+    await userEvent.type(screen.getByLabelText('Qrup'), 'KŞATS 25/01');
+    await userEvent.type(screen.getByLabelText('Mövzu'), 'Dərs cədvəli');
+    await userEvent.type(screen.getByLabelText('Mesaj'), 'Salam, sualım var.');
+    await userEvent.click(screen.getByRole('button', { name: 'Göndər' }));
+    await waitFor(() => expect(h.send).toHaveBeenCalledTimes(1));
+    expect(h.send.mock.calls[0][0]).toMatchObject({ website: '' });
+  });
+
+  it('bot honeypot sahəsini doldurarsa dəyər serverə ötürülür (server mesajı atır)', async () => {
+    h.send.mockResolvedValue(undefined);
+    wrap(<SendMessageDialog target={target} onClose={() => {}} />);
+    await userEvent.type(screen.getByTestId('honeypot'), 'https://spam.example');
+    await userEvent.type(screen.getByLabelText('Ad və soyad'), 'Bot Adı');
+    await userEvent.type(screen.getByLabelText('Qrup'), 'B 1');
+    await userEvent.type(screen.getByLabelText('Mövzu'), 'Spam mövzu');
+    await userEvent.type(screen.getByLabelText('Mesaj'), 'Spam mesajı burada.');
+    await userEvent.click(screen.getByRole('button', { name: 'Göndər' }));
+    await waitFor(() => expect(h.send).toHaveBeenCalledTimes(1));
+    expect(h.send.mock.calls[0][0]).toMatchObject({ website: 'https://spam.example' });
+  });
+
+  it('admin qutusunda qonaq mesajı «Təsdiqlənməmiş» nişanı ilə göstərilir', async () => {
+    h.auth.user = { uid: 'staff-1', email: 'e@b.az' }; h.auth.role = 'editor';
+    h.listInbox.mockResolvedValue([guest()]);
+    wrap(<AdminInbox />);
+    expect(await screen.findByTestId('unverified-g1')).toHaveTextContent('Təsdiqlənməmiş');
+    expect(screen.getByText(/ad və qrup yoxlanılmayıb/)).toBeInTheDocument();
+  });
+
+  it('girişli göndərənin mesajında nişan yoxdur', async () => {
+    h.auth.user = { uid: 'staff-1', email: 'e@b.az' }; h.auth.role = 'editor';
+    h.listInbox.mockResolvedValue([guest({ id: 'v1', senderId: 'student-1', senderVerified: true, subject: 'Girişli sual' })]);
+    wrap(<AdminInbox />);
+    await screen.findByText('Girişli sual');
+    expect(screen.queryByTestId('unverified-v1')).toBeNull();
+    expect(screen.queryByText(/ad və qrup yoxlanılmayıb/)).toBeNull();
+  });
+
+  it('mesaj pəncərəsində qonaq göndərən üçün xəbərdarlıq və nişan göstərilir', async () => {
+    h.auth.user = { uid: 'staff-1', email: 'e@b.az' }; h.auth.role = 'editor';
+    h.listInbox.mockResolvedValue([guest()]);
+    h.markRead.mockResolvedValue({ readAt: '2026-10-07T08:00:00.000Z' });
+    wrap(<AdminInbox />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Mesajı aç: Qonaq sualı' }));
+    const dlg = await screen.findByRole('dialog');
+    expect(within(dlg).getByTestId('staff-message-unverified')).toBeInTheDocument();
+    expect(within(dlg).getByRole('note')).toHaveTextContent('təsdiqlənməyib');
+    expect(within(dlg).getByTestId('staff-message-sender')).toHaveTextContent('Fəqan Gəraylı');
   });
 });

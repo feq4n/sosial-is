@@ -40,19 +40,6 @@ Köhnə Firebase məlumatını köçürmək üçün `migration/README.md`-yə ba
 
 ## Dərs cədvəli
 
-### Admin paneli ilə (tövsiyə olunan yol)
-
-**İdarəetmə paneli → Dərs cədvəli** (yalnız admin). Əvvəl `supabase/migrations/20261012000001_timetable_versions.sql` tətbiq olunmalıdır.
-
-1. «Cari cədvəli Excel kimi yüklə» ilə mövcud cədvəli `.xlsx` olaraq endirin (və ya şöbənin geniş «ÜMUMİ» cədvəlini istifadə edin).
-2. Excel-də redaktə edin (sətir əlavə/sil, xanaları dəyişin; «Təlimat» vərəqində qaydalar var) və paneldə yükləyin.
-3. Sistem faylı brauzerdə yoxlayır və **bütün** problemləri siyahı ilə göstərir (sətir nömrəsi ilə): **xəta** (dərc olunmur: tanınmayan gün/həftə/saat, səhv qrup kodu, bazada olmayan ixtisas, Excel `#REF!` və s.), **xəbərdarlıq** (admin təsdiqləməlidir: eyni yerdə təkrar dərs, müəllim/otaq toqquşması, qrupda iki növbə saatı, kəskin azalma, silinən qruplar), **qeyd** (avtomatik düzəlişlər, oxşar müəllim/fənn adları).
-4. Cari cədvəllə müqayisəyə (əlavə/silinən/dəyişən dərslər) və istənilən qrupun önizləməsinə baxıb «Cədvəli dərc et» düyməsini basın.
-
-Dərc olunan cədvəl `public.timetable_versions` cədvəlində saxlanılır (son 15 versiya; köhnəsini «Bərpa et» ilə qaytarmaq olar) və sayt onu açılışda yükləyir. `public.groups` avtomatik sinxronlaşır (yeni qruplar əlavə olunur, siyahıdan çıxanlar `active=false` olur), ona görə `supabase/seed/groups.sql`-i əl ilə işlətmək lazım deyil. Dərc olunmuş versiya yoxdursa sayt `src/data/timetable.json` ilə işləyir. İxtisas kodu bazada olmalıdır (yeni ixtisas əvvəlcə əlavə edilməlidir).
-
-### Python skripti ilə (köhnə yol, hələ də işləyir)
-
 Cədvəl rəsmi Excel faylından (hər iki növbə vərəqi) oxunur və `src/data/timetable.json` faylına çevrilir. Yeni cədvəl gəldikdə:
 
 ```bash
@@ -63,7 +50,7 @@ npm test
 #   supabase/seed/groups.sql
 ```
 
-- Skript iki formatı tanıyır. Şöbənin geniş cədvəli (**«ÜMUMİ»** vərəqi: sətir = qrup və dərs yeri, sütunlar = I–V gün × Fənn/Müəllim/otaq) cari mənbədir: “ÜST/ALT” üst/alt həftəni, bir xanada iki müəllim adı 1-ci/2-ci yarımqrupu bildirir; bu faylda dərs növü olmadığı üçün saytda göstərilmir. Mənbədəki aşkar yazılış səhvləri (məs. “Phyton”) `src/data/timetable-fixes.json` faylında sadalanıb (admin paneli də eyni faylı oxuyur) və hər işlədəndə “DÜZƏLİŞ” sətri ilə çap olunur. Köhnə tabular format isə Excel faylının **«Hamısı»** vərəqini oxuyur (hər sətir bir dərs: Qrup, Gün, Dərs №, Başlama, Bitmə, Həftə, Yarımqrup, Fənn, Növ, Müəllim, Otaq). Qrup üzrə vərəqlər və «Müəllimlər» vərəqi yalnız görünüşdür, oxunmur. Üst/alt həftə, yarımqrup və dərs növü (Mühazirə/Seminar/Praktika) saytda dərs kartında göstərilir.
+- Skript iki formatı tanıyır. Şöbənin geniş cədvəli (**«ÜMUMİ»** vərəqi: sətir = qrup və dərs yeri, sütunlar = I–V gün × Fənn/Müəllim/otaq) cari mənbədir: “ÜST/ALT” üst/alt həftəni, bir xanada iki müəllim adı 1-ci/2-ci yarımqrupu bildirir; bu faylda dərs növü olmadığı üçün saytda göstərilmir. Mənbədəki aşkar yazılış səhvləri (məs. “Phyton”) skriptdə `SUBJECT_FIXES`/`TEACHER_FIXES` cədvəllərində sadalanıb və hər işlədəndə “DÜZƏLİŞ” sətri ilə çap olunur. Köhnə tabular format isə Excel faylının **«Hamısı»** vərəqini oxuyur (hər sətir bir dərs: Qrup, Gün, Dərs №, Başlama, Bitmə, Həftə, Yarımqrup, Fənn, Növ, Müəllim, Otaq). Qrup üzrə vərəqlər və «Müəllimlər» vərəqi yalnız görünüşdür, oxunmur. Üst/alt həftə, yarımqrup və dərs növü (Mühazirə/Seminar/Praktika) saytda dərs kartında göstərilir.
 - Qrupun ixtisası kodun prefiksindən (Sİ, KŞATS, KŞŞİ), növbəsi isə dərsin saatından təyin edilir.
 - Eyni qrupun eyni yerində iki dərs yazılması, eyni vaxtda müəllim və ya otaq toqquşması xəta sayılmır: mənbə olduğu kimi köçürülür, skript isə “DİQQƏT” sətri ilə xəbər verir. Düzəliş Excel faylında edilib skript yenidən işlədilməlidir.
 - “XXX” kimi qeydlər (olarsa) olduğu kimi saxlanılır, saytda “Fənn hələ təyin olunmayıb” kimi göstərilir. Boş xanalar doldurulmur.
@@ -99,7 +86,7 @@ cd migration && npm install && npm test
 src/
   components/   ui kit (ui/), cards, Toast, admin/CrudPage
   context/      Auth, Theme
-  data/         timetable.json (ilkin cədvəl, skriptlə yaradılır), timetable-fixes.json, timetable.ts (admin dərc edəndə dəyişən canlı store), content.ts (statik mətnlər), sample.ts (yalnız nümunə rejimi)
+  data/         timetable.json (rəsmi cədvəl, skriptlə yaradılır), timetable.ts, content.ts (statik mətnlər), sample.ts (yalnız nümunə rejimi)
   hooks/        useAsync, useSeo, useSaved, useNotifications
   layouts/      PublicLayout, AppShell (Dashboard/Admin)
   pages/        public/ auth/ dashboard/ admin/
@@ -120,9 +107,16 @@ migration/      birdəfəlik Firebase → Supabase data miqrasiyası (ayrı pake
 ## Təhlükəsizlik qeydləri
 
 - Repoda məxfi açar yoxdur; `.env` Git-ə əlavə edilmir. Supabase URL və publishable açar açıq məlumatdır, qoruma RLS siyasətləri ilədir; `service_role` açarı brauzerə verilmir.
-- Əlaqə formu `contact_messages`-ə yazır: hər kəs göndərə bilər (sahə uzunluqları CHECK məhdudiyyətləri ilə yoxlanılır), yalnız admin oxuya bilər. Kütləvi spam üçün sonradan CAPTCHA (Supabase Auth/Turnstile) və ya Edge Function ilə sürət limiti əlavə etmək məsləhətdir.
+- Əlaqə və qonaq mesajları brauzerdən birbaşa cədvələ yazılmır: `anon` üçün `contact_messages` insert və `send_staff_message` icazəsi ləğv edilib. Mesaj `api/guest-message.ts` serverless funksiyasına gedir, o IP-ni (`x-vercel-forwarded-for`) `IP_HASH_SALT` (boşdursa `SUPABASE_SERVICE_ROLE_KEY`) ilə HMAC-SHA256 edib `client_key` kimi `send_guest_staff_message` / `submit_contact_message` funksiyalarına ötürür (yalnız `service_role` çağıra bilər). Limitlər verilənlər bazasındadır: qonaq mesajı IP üzrə saatda 5, alıcı üzrə (bütün IP-lər) saatda 30; əlaqə mesajı IP üzrə saatda 3, ümumi saatda 60. Eyni IP-dən 15 dəqiqə ərzində ardıcıl qonaq mesajları yalnız bir bildiriş yaradır. Qonağın yazdığı ad və qrup `sender_verified = false` ilə saxlanılır və admin qutusunda «Təsdiqlənməmiş» kimi göstərilir. Formalarda gizli honeypot sahəsi (`website`) var: doldurulubsa mesaj saxlanmır, amma uğurlu cavab qaytarılır (hazırda əlaqə səhifəsindəki yeganə forma `StaffMessageForm`-dur; `contact_messages` üçün interfeys forması yoxdur, `sendContactMessage` eyni endpoint-ə yazır). Vercel mühitində `SUPABASE_SERVICE_ROLE_KEY` təyin olunmalıdır.
+- `vercel.json` bütün cavablara `Content-Security-Policy` (skript yalnız `'self'`, Supabase `https://*.supabase.co` və `wss://*.supabase.co`, Google Fonts, `frame-ancestors 'none'`) və `Strict-Transport-Security` əlavə edir. Tema skripti CSP-yə görə inline deyil, `public/theme-init.js`-dir. Yeni xarici mənbə (şəkil, şrift, API) əlavə edəndə `vercel.json`-dakı siyasəti yeniləyin; `tests/security-headers.test.ts` əsas qaydaları yoxlayır.
 - Axtarış sistemləri üçün `robots.txt` kabinet/admin/auth yollarını bağlayır, həmin səhifələr `noindex` meta və `X-Robots-Tag` ilə də qorunur.
 
+
+## Keyfiyyət yoxlamaları
+
+- `npm run lint` (ESLint: typescript-eslint, react-hooks + `tsc --noEmit`), `npx vitest run`, `npm run build`. Eyni addımlar `.github/workflows/ci.yml`-də push və pull request-lərdə işləyir.
+- `npm run build` həmişə əvvəlcə `scripts/generate-seo.mjs` işlədir: `robots.txt` və `sitemap.xml` (ictimai marşrutlar, dərc olunmuş elanların detal səhifələri, hər səhifə üçün real `lastmod`) yaradılır. Elanlar build zamanı publishable açarla Supabase-dən oxunur; `VITE_SUPABASE_*` təyin olunmayıbsa və ya sorğu uğursuzdursa yalnız statik marşrutlar yazılır, build dayanmır. Sayt ünvanının tək mənbəyi `src/config/site.ts`-dəki `SITE_URL`-dir (`generate-seo.mjs` oradan oxuyur; `api/notify.ts` serverless funksiyası fayl oxuya bilmədiyi üçün eyni sabiti saxlayır, `tests/seo.test.ts` bərabərliyi yoxlayır).
+- `migration/firebase-legacy/` və `firebase_uid` / `firebase_id` istifadə olunan fayllar (silinməyib, yalnız siyahıdır): `migration/README.md`, `migration/lib/runner.mjs`, `migration/lib/transform.mjs`, `migration/runner.test.mjs`, `migration/transform.test.mjs`, `src/services/db.ts` (`firebase_id` interfeysə buraxılmır), `tests/services.test.ts`, `supabase/migrations/20261003000001_initial_schema.sql`, `20261004000001_adpk_placement.sql`, `20261005000001_detach_student_id_and_course.sql`, `20261005000002_super_admin.sql` (`profiles_guard` içində `firebase_uid`), `20261121000002_contact_messages_rate_limit.sql` (köçürülmüş sətirlər üçün limitdən keçid), `supabase/tests/rls_smoke.sql`.
 
 ## İxtisaslar (Sosial İş, KŞATS, KŞŞİ)
 
@@ -157,10 +151,16 @@ Ayrıca xidmət yoxdur: formlar portalın içində, Supabase cədvəllərində i
 4. `20261005000004_materials_files.sql`: material faylları (`materials` bucket-i, ixtisas/qrup sütunları). Mövcud materiallar toxunulmaz qalır.
 5. Yeni frontend-i yerləşdirin (Vercel), yoxlayın, **sonra** `20261005000005_drop_legacy_profile_columns.sql`. Bu, `profiles.student_id` və `profiles.course` sütunlarını silir; dolu dəyərlər əvvəlcə `_legacy_profile_columns_backup` cədvəlinə köçürülür. Köhnə frontend sütunları hələ yazdığı üçün bu fayl frontend-dən ƏVVƏL işlədilməməlidir.
 
+### Qeydiyyat kimlər üçün açıqdır?
+
+Susmaya görə **hamı üçün**: Supabase Auth-da e-poçt ilə qeydiyyat aktivdirsə, istənilən e-poçtla hesab yaradıla bilər; hesab həmişə `student` rolu ilə açılır (rolu `handle_new_user` tətiyi təyin edir). Məhdudlaşdırmaq üçün:
+- Frontend: `VITE_ALLOWED_EMAIL_DOMAINS=college.az,student.college.az` (vergüllə ayrılmış domenlər; boşdursa məhdudiyyət yoxdur). Qeydiyyat formu və `register()` bu siyahını yoxlayır.
+- Server: eyni siyahını verilənlər bazasında `alter database postgres set app.allowed_email_domains = 'college.az,student.college.az';` ilə təyin edin. `handle_new_user` tətiyi icazəsiz domendə qeydiyyatı rədd edir (Supabase bu halda istifadəçiyə ümumi «Database error saving new user» xətası göstərir; aydın mesajı forma verir). İki siyahını eyni saxlayın. Frontend yoxlaması yalnız rahatlıqdır, həqiqi qoruma serverdədir. `signUp` API-sinə birbaşa sorğu da tətikdə dayanır.
+
 ### Super Admin
 
-- Hesab: `feqangerayli@gmail.com`, Supabase Auth-dakı real UID ilə tanınır (`profiles.is_super_admin`). E-poçt, rol və ya `user_metadata` heç vaxt Super Admin vermir.
-- Hesab yoxdursa: `SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... SUPER_ADMIN_PASSWORD='...' node scripts/bootstrap-super-admin.mjs`. Hesab artıq varsa və e-poçtu təsdiqlənibsə, SQL Editor-də `select public.bootstrap_super_admin();` kifayətdir. Parol heç yerdə saxlanılmır, `service_role` açarı frontend-ə verilmir.
+- Hesab e-poçtu kodda və ya miqrasiyada sabit deyil: `public.super_admin_email()` verilənlər bazası parametri `app.super_admin_email`-i oxuyur. Bir dəfə təyin edin: SQL Editor-də `alter database postgres set app.super_admin_email = 'sizin@eposta.az';` (təyin olunmayıbsa funksiya `null` qaytarır və `bootstrap_super_admin()` heç kimi yüksəltmir; artıq təyin olunmuş Super Admin dəyişmir). Hesab Supabase Auth-dakı real UID ilə tanınır (`profiles.is_super_admin`). E-poçt, rol və ya `user_metadata` heç vaxt Super Admin vermir.
+- Hesab yoxdursa: `SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... SUPER_ADMIN_EMAIL=... SUPER_ADMIN_PASSWORD='...' node scripts/bootstrap-super-admin.mjs`. Hesab artıq varsa və e-poçtu təsdiqlənibsə, SQL Editor-də `select public.bootstrap_super_admin();` kifayətdir. Parol heç yerdə saxlanılmır, `service_role` açarı frontend-ə verilmir.
 - Qorunur: silinmə (`auth.users` cascade daxil), rol dəyişikliyi, deaktiv/ban, bayrağın dəyişdirilməsi, ikinci Super Admin. Qoruma SQL tətikləri ilə `service_role` üçün də tətbiq olunur. Yeganə yol: layihə sahibi SQL Editor-də `set local app.allow_super_admin_changes = 'on';` təyin edir (API müştəriləri bunu edə bilmir).
 
 ### Admin paneli
@@ -177,10 +177,10 @@ Dəstəklənən tiplər: PDF, DOC, DOCX, PPT, PPTX, XLS, XLSX, TXT, ZIP (≤ 25 
 
 ## Şöbə əməkdaşlarına mesaj göndərmə
 
-Hər kəs (**qeydiyyat və ya giriş olmadan da**) `/contact` səhifəsində əməkdaşı seçib, yaxud `/staff` səhifəsində əməkdaşın kartındakı **«Mesaj göndər»** düyməsi ilə **konkret əməkdaşa** müraciət göndərə bilər. Hər iki yol eyni `StaffMessageForm` komponentindən və eyni `send_staff_message` RPC-sindən istifadə edir. Bu, chat deyil: realtime, əlavə fayl, e-poçt bildirişi yoxdur. Axın: əməkdaşı seç → ad və soyad → qrup → mövzu → mesaj → göndər → əməkdaş görsün → «Oxundu».
+Hər kəs (**qeydiyyat və ya giriş olmadan da**) `/contact` səhifəsində əməkdaşı seçib, yaxud `/staff` səhifəsində əməkdaşın kartındakı **«Mesaj göndər»** düyməsi ilə **konkret əməkdaşa** müraciət göndərə bilər. Hər iki yol eyni `StaffMessageForm` komponentindən istifadə edir: giriş etmiş istifadəçi `send_staff_message` RPC-sinə, qonaq isə `/api/guest-message` endpoint-inə (IP hash-i ilə limit, `send_guest_staff_message`) yazır. Bu, chat deyil: realtime, əlavə fayl, e-poçt bildirişi yoxdur. Axın: əməkdaşı seç → ad və soyad → qrup → mövzu → mesaj → göndər → əməkdaş görsün → «Oxundu».
 
 ### Quraşdırma (bir dəfə)
-1. SQL Editor-də `supabase/migrations/20261007000001_staff_messages.sql`, sonra `supabase/migrations/20261008000001_staff_messages_guest.sql` fayllarını işə salın (əvvəlki miqrasiyalardan sonra).
+1. SQL Editor-də `supabase/migrations/20261007000001_staff_messages.sql`, sonra `supabase/migrations/20261008000001_staff_messages_guest.sql` və `20261121000001_guest_message_hardening.sql` fayllarını işə salın (əvvəlki miqrasiyalardan sonra). Vercel-də `SUPABASE_SERVICE_ROLE_KEY` və (istəyə görə) `IP_HASH_SALT` təyin edin; onsuz qonaq mesajı göndərilmir.
 2. **Admin paneli → Şöbə əməkdaşları**: əməkdaşı redaktə edib **«Mesaj üçün hesab»** sahəsində onun hesabını (admin və ya redaktor rolu olan istifadəçi) seçin. Hesaba bağlı olmayan kartda «Mesaj göndər» düyməsi görünmür; mesaj ümumi şöbəyə yox, yalnız bu hesaba çatır. Bir hesab yalnız bir karta bağlana bilər.
 
 ### İstifadəçi tərəfi

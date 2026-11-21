@@ -3,7 +3,7 @@
 ## Necə işləyir
 1. **Tətiklər** (`20261011000001_notifications_push_email.sql`) yeni mesaj, cavab, mesajın oxunması və yeni formun dərc olunması zamanı `public.notifications` cədvəlinə sətir yazır. Müştəri bu cədvələ yaza bilmir; istifadəçi yalnız öz sətirlərini görür, `read_at`-ı dəyişir və silir.
 2. **Realtime**: `notifications` cədvəli `supabase_realtime` publikasiyasına əlavə olunur. Bildiriş siyahısı və nişan canlı yenilənir.
-3. **Çatdırılma**: `notifications`-a INSERT olanda Supabase Database Webhook `POST /api/notify` çağırır. Endpoint:
+3. **Çatdırılma**: `notifications`-a INSERT olanda Supabase Database Webhook `POST /api/notify` çağırır (`20261121000005_notifications_delivered_at.sql` və `20261122000002_notification_delivery_leases.sql` tətbiq olunmalıdır: `delivered_at` tamamlanmış çatdırılmanı, `processing_until` isə 60 saniyəlik emal icarəsini göstərir. Paralel webhook-lardan yalnız biri emala başlayır; uğursuz kanal varsa icarə boşaldılır ki, webhook yenidən çağırılanda cəhd təkrarlansın. Push provayderində qismən uğursuzluq olduqda əvvəl uğurla göndərilmiş cihaz push-u təkrar ala bilər; payload-dakı sabit `tag` və `id` bu təkrarı vizual olaraq birləşdirməyə kömək edir. Endpoint:
    - istifadəçinin `push_subscriptions` abunəliklərinə Web Push göndərir (sayt bağlı olsa da);
    - `message` və `reply` növləri üçün Resend ilə e-poçt göndərir.
    İstifadəçi seçimləri (`notification_prefs`) nəzərə alınır; ölmüş abunəliklər silinir.

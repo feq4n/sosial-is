@@ -241,7 +241,7 @@ export default function ChatWidget() {
         aria-controls={canChat ? panelId : `${panelId}-notice`}
         onClick={() => (canChat ? setOpen((o) => !o) : setNotice((n) => !n))}
         className={cx(
-          'chat-fab fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-[45] grid size-14 place-items-center rounded-full bg-brand text-brand-ink shadow-pop transition hover:brightness-110 active:scale-95 sm:right-6',
+          'fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-[45] grid size-14 place-items-center rounded-full bg-brand text-brand-ink shadow-pop transition hover:brightness-110 active:scale-95 sm:right-6',
           open && 'max-sm:hidden',
         )}
       >
@@ -258,7 +258,7 @@ export default function ChatWidget() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 8 }}
             transition={{ duration: 0.16, ease: 'easeOut' }}
-            className="chat-pop fixed bottom-[calc(max(1rem,env(safe-area-inset-bottom))+4.5rem)] right-4 z-[55] w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-line bg-surface p-4 text-ink shadow-pop sm:right-6"
+            className="fixed bottom-[calc(max(1rem,env(safe-area-inset-bottom))+4.5rem)] right-4 z-[55] w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-line bg-surface p-4 text-ink shadow-pop sm:right-6"
           >
             <div className="flex items-start gap-3">
               <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand text-brand-ink" aria-hidden><Sparkles className="size-5" /></span>

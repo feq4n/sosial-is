@@ -7,6 +7,12 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
+export function readSiteUrl(file = join(ROOT, 'src/config/site.ts')) {
+  const m = /export const SITE_URL = '([^']+)'/.exec(readFileSync(file, 'utf8'));
+  if (!m) throw new Error('src/config/site.ts-də SITE_URL tapılmadı');
+  return m[1].replace(/\/+$/, '');
+}
+
 export function readPublicRoutes(file = join(ROOT, 'src/routes/AppRoutes.tsx')) {
   const src = readFileSync(file, 'utf8');
   const start = src.indexOf('<Route element={<PublicLayout />}>');

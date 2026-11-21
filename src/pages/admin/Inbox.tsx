@@ -62,10 +62,11 @@ export function AdminInbox() {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
                         {isNew ? <Badge tone="accent">Oxunmamış</Badge> : <Badge tone="success">Oxunub</Badge>}
+                        {!m.senderVerified && <span data-testid={`unverified-${m.id}`}><Badge tone="danger">Təsdiqlənməmiş</Badge></span>}
                         <time dateTime={m.createdAt}>{formatDateTime(m.createdAt)}</time>
                       </div>
                       <p className={cx('mt-1 break-words', isNew ? 'font-extrabold' : 'font-semibold')}>{m.subject}</p>
-                      <p className="break-words text-sm text-muted">Kimdən: {m.senderName}{m.senderGroup ? ` · ${m.senderGroup}` : ''}</p>
+                      <p className="break-words text-sm text-muted">Kimdən: {m.senderName}{m.senderGroup ? ` · ${m.senderGroup}` : ''}{!m.senderVerified ? ' (qonaq tərəfindən yazılıb, ad və qrup yoxlanılmayıb)' : ''}</p>
                     </div>
                     <Button size="sm" variant={isNew ? 'primary' : 'secondary'} onClick={() => openMessage(m)} aria-label={`Mesajı aç: ${m.subject}`}>Mesajı aç</Button>
                   </Card>

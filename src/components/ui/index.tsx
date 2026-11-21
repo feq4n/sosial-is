@@ -9,13 +9,13 @@ export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Bool
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'accent';
 const base = 'inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition active:scale-[0.98] disabled:opacity-55 disabled:pointer-events-none select-none';
 const variants: Record<Variant, string> = {
-  primary: 'bg-brand text-brand-ink hover:bg-brand-dark shadow-card',
-  accent: 'bg-brand-dark text-brand-ink hover:brightness-110 shadow-card',
+  primary: 'bg-brand text-brand-ink hover:brightness-110 dark:hover:brightness-105 shadow-card',
+  accent: 'bg-brand-dark text-brand-ink hover:brightness-110 dark:hover:brightness-105 shadow-card',
   secondary: 'bg-surface text-ink border border-line hover:bg-surface-2',
   ghost: 'text-ink hover:bg-surface-2',
   danger: 'bg-danger text-danger-ink hover:brightness-110',
 };
-const sizes = { sm: 'h-9 px-3 text-sm [@media(pointer:coarse)]:h-11', md: 'h-11 px-5 text-[0.95rem]', lg: 'h-12 px-6 text-base' };
+const sizes = { sm: 'h-9 px-3 text-sm', md: 'h-11 px-5 text-[0.95rem]', lg: 'h-12 px-6 text-base' };
 export const btnClass = (v: Variant = 'primary', s: keyof typeof sizes = 'md', extra?: string) => cx(base, variants[v], sizes[s], extra);
 
 interface BtnProps extends ButtonHTMLAttributes<HTMLButtonElement> { variant?: Variant; size?: keyof typeof sizes; loading?: boolean }
@@ -37,12 +37,11 @@ export function Card({ className, children, ...rest }: React.HTMLAttributes<HTML
   return <div className={cx('rounded-2xl border border-line bg-surface shadow-card', className)} {...rest}>{children}</div>;
 }
 
-type Tone = 'neutral' | 'brand' | 'accent' | 'warn' | 'danger' | 'success';
+type Tone = 'neutral' | 'brand' | 'accent' | 'danger' | 'success';
 const tones: Record<Tone, string> = {
   neutral: 'bg-surface-2 text-muted',
   brand: 'bg-brand-soft text-brand',
   accent: 'bg-accent-soft text-accent-ink dark:text-accent',
-  warn: 'bg-warn-soft text-warn',
   danger: 'bg-danger-soft text-danger',
   success: 'bg-success-soft text-success',
 };
@@ -173,7 +172,7 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
             initial={reduce ? false : { y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={reduce ? undefined : { y: 30, opacity: 0 }} transition={{ duration: 0.22 }}>
             <div className="mb-4 flex items-start justify-between gap-4">
               <h2 id={titleId} className="text-xl font-bold">{title}</h2>
-              <button onClick={onClose} aria-label="Bağla" className="-mr-2 -mt-2 grid size-11 shrink-0 place-items-center rounded-xl text-muted transition hover:bg-surface-2 hover:text-ink"><X className="size-5" /></button>
+              <button onClick={onClose} aria-label="Bağla" className="rounded-lg p-1.5 text-muted hover:bg-surface-2"><X className="size-5" /></button>
             </div>
             {children}
           </motion.div>

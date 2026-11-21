@@ -6,7 +6,7 @@ Saytın sağ aşağı küncündə açılan çat köməkçisi. Sosial iş üzrə 
 
 ```
 Brauzer (ChatWidget)  ──POST /api/chat──▶  Vercel Function (api/chat.ts)
-                                             │ 1. Origin, content-type, ölçü, tezlik yoxlaması
+                                             │ 1. Origin, content-type, ölçü, giriş (token) yoxlaması, sonra tezlik limiti
                                              │ 2. Mesajların doğrulanması (yalnız user/assistant)
                                              │ 3. Supabase RPC search_material_chunks  (anon açar + RLS)
                                              │ 4. Groq chat/completions  (GROQ_API_KEY yalnız burada)
@@ -76,7 +76,7 @@ Yeni material yükləndikdə skripti təkrar işə salın (`--reindex` hamısın
 
 - Groq açarı yalnız `process.env.GROQ_API_KEY`-də, yalnız `api/chat.ts` daxilində oxunur; brauzerə, bundle-a və cavablara düşmür. Xəta cavablarında açar, stack trace, provayder cavabı yoxdur; loglara yalnız status kodu yazılır.
 - Müştəridən yalnız `user`/`assistant` mesajları qəbul olunur (`system` rədd edilir). Mesaj ≤ 2000 simvol, tarixçə ≤ 10 mesaj, gövdə ≤ 40 KB, cavab ≤ 700 token, Groq timeout 25 san.
-- **Tezlik limiti:** IP üzrə dəqiqədə 8, saatda 60 sorğu. Limit **bir Function instansının yaddaşındadır**, serverless-də "best effort" qoruyucudur. Ciddi sui-istifadədən qorunmaq üçün əlavə edin: Vercel → Firewall → Rate Limiting qaydası (`/api/chat`) və Groq konsolunda xərc/limit təyin edilməsi.
+- **Tezlik limiti** (giriş yoxlamasından SONRA tətbiq olunur): doğrulanmış istifadəçi üçün **istifadəçi id-si** üzrə dəqiqədə 8, saatda 60 sorğu. Doğrulanmamış sorğular (token yoxdur, etibarsızdır və ya qapalı rejimdə admin deyil) **IP üzrə ayrıca, daha sərt sayğacla** (dəqiqədə 3, saatda 15) hesablanır və adminin kvotasını yemir. `CHAT_PUBLIC=true` olduqda tokensiz anonim istifadəçilər IP ilə izlənir; token göndərən istifadəçi isə yenə öz id-si ilə. Limit **bir Function instansının yaddaşındadır**, serverless-də "best effort" qoruyucudur; ciddi qorunma üçün aşağıdakı "Xərc nəzarəti" bölməsinə baxın.
 - Başqa saytdan gələn brauzer sorğuları (`Origin`) rədd edilir.
 - Sənəd mətnləri və istifadəçi mesajları etibarsız giriş sayılır: sistem təlimatı onlardakı əmrlərə tabe olmamağı tələb edir, kontekst `<kontekst>` ilə ayrılır və içindəki bağlayıcı teq silinir. Bu, prompt injection riskini azaldır, tam aradan qaldırmır.
 - **RLS və giriş:** axtarış publishable açarla, çağıranın RLS-i altında işləyir. `material_chunks` yalnız `materials` sətri görünən olduqda oxunur və yalnız `service_role` yaza bilir (anon, tələbə və hətta redaktor yaza bilmir, SQL testləri ilə təsdiqlənib). Hazırda `materials` cədvəli və `materials` bucket-i hamıya açıqdır, ona görə də RAG-a yalnız onsuz da ictimai olan məzmun düşür. Özəl tələbə faylları, admin məlumatları və formlar bu sistemə daxil deyil. **Gələcəkdə materialları məhdud girişli etsəniz**, `/api/chat` anon açarla işlədiyi üçün parçalar da avtomatik gizlənəcək, amma `ingest-materials.mjs` bütün faylları oxuyur: məhdud faylları skriptdən kənarda saxlamaq lazımdır.
@@ -111,3 +111,23 @@ Sağ aşağıda açıb-bağlanan düymə; mobil telefonda tam ekran, masaüstün
 Qayda həm interfeysdə (`ChatWidget.tsx`), həm də serverdə (`api/chat.ts`) tətbiq olunur: server Bearer tokeni Supabase ilə yoxlayır və rolu `profiles` cədvəlindən oxuyur, ona görə `/api/chat`-ə birbaşa sorğu göndərmək də işləmir (403 `coming_soon`).
 
 Hamıya açmaq üçün Vercel-də `CHAT_PUBLIC=true` və `VITE_CHAT_PUBLIC=true` təyin edib yenidən deploy edin.
+
+## Xərc nəzarəti: Vercel WAF və Groq limiti
+
+Yaddaşdakı limit instanslar arasında paylaşılmır, ona görə xərci real olaraq bu iki xarici limit saxlayır. Düymələrin adları zamanla dəyişə bilər; aşağıdakı addımlar istiqamətdir.
+
+**1. Vercel WAF rate limit (sorğu Function-a çatmamış kəsir)**
+1. Vercel → Project → Firewall → Configure → Add Rule (Rate Limiting).
+2. Şərt: Request Path `equals` `/api/chat`; açar (key): IP; pəncərə: 1 dəqiqə; limit: məs. 20 sorğu.
+3. Action: Rate Limit (429), sonra Review Changes → Publish.
+4. Eyni qaydanı `/api/guest-message` üçün də yaradın (məs. dəqiqədə 10).
+5. Plana görə qaydaların sayı və pəncərə seçimləri fərqli ola bilər; Firewall səhifəsində yoxlayın.
+
+**2. Groq xərc limiti**
+1. Groq Console → Settings/Billing bölməsində aylıq **spend limit** təyin edin (kiçik başlayın, məs. gözlənilən aylıq xərcin 2 qatı) və xəbərdarlıq (alert) e-poçtunu aktiv edin.
+2. Ayrıca bu layihə üçün ayrıca API açarı yaradın ki, sızma halında yalnız onu ləğv edəsiniz (`GROQ_API_KEY`).
+3. Limit dolanda çat "xidmət məşğuldur" cavabı verir (`busy`), sayt işləməyə davam edir.
+
+**3. Yoxlama**
+- Vercel → Firewall → Traffic bölməsində 429-ları, Groq Console → Usage bölməsində gündəlik token istifadəsini həftədə bir dəfə yoxlayın.
+- Qəfil artım görsəniz: `GROQ_API_KEY`-i dəyişin və ya müvəqqəti olaraq `CHAT_PUBLIC`-i silin (çat yalnız adminlərə qalır).
