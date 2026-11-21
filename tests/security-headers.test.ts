@@ -16,7 +16,7 @@ describe('vercel.json təhlükəsizlik başlıqları', () => {
   });
 
   it('skript yalnız eyni mənşədən gəlir (inline və eval yoxdur)', () => {
-    expect(csp['script-src']).toEqual(["'self'"]);
+    expect(csp['script-src']).toEqual(["'self'", 'https://challenges.cloudflare.com']); // yalnız Turnstile CAPTCHA
     expect(JSON.stringify(csp)).not.toContain('unsafe-eval');
     expect(csp['script-src']).not.toContain("'unsafe-inline'");
   });
@@ -25,7 +25,8 @@ describe('vercel.json təhlükəsizlik başlıqları', () => {
     expect(csp['style-src']).toEqual(expect.arrayContaining(["'self'", 'https://fonts.googleapis.com']));
     expect(csp['font-src']).toContain('https://fonts.gstatic.com');
     expect(csp['img-src']).toEqual(expect.arrayContaining(["'self'", 'data:', 'https://*.supabase.co']));
-    expect(csp['connect-src']).toEqual(expect.arrayContaining(["'self'", 'https://*.supabase.co', 'wss://*.supabase.co']));
+    expect(csp['connect-src']).toEqual(expect.arrayContaining(["'self'", 'https://*.supabase.co', 'wss://*.supabase.co', 'https://challenges.cloudflare.com']));
+    expect(csp['frame-src']).toEqual(['https://challenges.cloudflare.com']);
   });
 
   it('çərçivə, base və object məhdudiyyətləri var', () => {

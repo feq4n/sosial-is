@@ -14,6 +14,9 @@ const GROUP_MAX = 50;
 const EMAIL_MIN = 5;
 const EMAIL_MAX = 160;
 
+const TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+const CAPTCHA_TOKEN_MAX = 2048;
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
@@ -24,6 +27,7 @@ const ERRORS = {
   unsupported_media: [415, 'Sorğu JSON formatında olmalıdır.'],
   payload_too_large: [413, 'Sorğu çox böyükdür.'],
   invalid_request: [400, 'Daxil edilən məlumatlar düzgün deyil. Sahələri yoxlayın.'],
+  captcha_failed: [400, 'Təhlükəsizlik yoxlaması (CAPTCHA) uğursuz oldu. Yenidən cəhd edin.'],
   rate_limited: [429, 'Qısa müddətdə çox mesaj göndərdiniz. Bir az gözləyib yenidən cəhd edin.'],
   not_configured: [503, 'Mesaj xidməti hazırda aktiv deyil.'],
   upstream_error: [502, 'Mesajı göndərmək mümkün olmadı. Bir az sonra yenidən cəhd edin.'],
@@ -73,6 +77,26 @@ function supabaseConfig() {
 const clean = (v: unknown): string | null => (typeof v === 'string' ? v.replace(CONTROL, '').replace(/\s+/g, ' ').trim() : null);
 const cleanMultiline = (v: unknown): string | null => (typeof v === 'string' ? v.replace(CONTROL, '').trim() : null);
 const between = (v: string | null, min: number, max: number): v is string => v !== null && v.length >= min && v.length <= max;
+
+/**
+ * Cloudflare Turnstile tokenini yoxlayır. TURNSTILE_SECRET_KEY təyin olunmayıbsa CAPTCHA söndürülüb (true).
+ * Cloudflare əlçatmazdırsa sorğu rədd edilir (fail-closed): bot qoruması səssizcə keçilmir.
+ */
+async function captchaOk(token: unknown, ip: string): Promise<boolean> {
+  const secret = (process.env.TURNSTILE_SECRET_KEY ?? '').trim();
+  if (!secret) return true;
+  if (typeof token !== 'string' || token.length < 10 || token.length > CAPTCHA_TOKEN_MAX) return false;
+  try {
+    const form = new URLSearchParams({ secret, response: token });
+    if (ip && ip !== 'unknown') form.set('remoteip', ip);
+    const res = await fetch(TURNSTILE_VERIFY_URL, { method: 'POST', body: form, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (!res.ok) return false;
+    const data = (await res.json()) as { success?: unknown };
+    return data?.success === true;
+  } catch {
+    return false;
+  }
+}
 
 interface RpcCall { fn: string; args: Record<string, unknown> }
 
@@ -152,7 +176,8 @@ export async function POST(request: Request): Promise<Response> {
 
   if (typeof body.website === 'string' && body.website.trim() !== '') return json(200, { ok: true });
 
-  const key = clientKey(clientIp(request));
+  const ip = clientIp(request);
+  const key = clientKey(ip);
   let call: RpcCall | null;
   if (body.kind === 'staff_message') call = buildStaffMessage(body, key);
   else if (body.kind === 'contact') call = buildContact(body, key);
@@ -161,6 +186,8 @@ export async function POST(request: Request): Promise<Response> {
 
   const cfg = supabaseConfig();
   if (!cfg) return fail('not_configured');
+
+  if (!(await captchaOk(body.captchaToken, ip))) return fail('captcha_failed');
 
   const error = await callRpc(cfg, call);
   if (error === 'rate_limited') return fail('rate_limited', { 'Retry-After': '900' });

@@ -1,7 +1,7 @@
 import { postGuestMessage } from '@/lib/guestApi';
 import { need } from './db';
 
-export interface ContactPayload { name: string; email: string; subject: string; message: string; website?: string }
+export interface ContactPayload { name: string; email: string; subject: string; message: string; website?: string; captchaToken?: string }
 
 export async function sendContactMessage(p: ContactPayload) {
   need();
@@ -12,5 +12,6 @@ export async function sendContactMessage(p: ContactPayload) {
     subject: p.subject.trim(),
     message: p.message.trim(),
     website: p.website ?? '',
+    ...(p.captchaToken ? { captchaToken: p.captchaToken } : {}),
   });
 }

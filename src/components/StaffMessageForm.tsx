@@ -5,6 +5,7 @@ import { useAuth } from '@/context/AuthContext';
 import { MESSAGE_MAX, SENDER_GROUP_MAX, SENDER_NAME_MAX, SUBJECT_MAX, validateStaffMessageFields } from '@/lib/staffMessages';
 import { sendStaffMessage } from '@/services/staffMessages';
 import { friendlyError } from '@/utils/errors';
+import { CAPTCHA_REQUIRED_MESSAGE, Turnstile, useCaptcha } from '@/components/Turnstile';
 
 export interface MessageTarget { profileId: string; name: string; jobTitle?: string }
 
@@ -30,6 +31,7 @@ export function StaffMessageForm({ target, recipients = [], onSent, onCancel, on
   const [submitted, setSubmitted] = useState(false);
   const [serverError, setServerError] = useState('');
   const [website, setWebsite] = useState('');
+  const cap = useCaptcha();
 
   const profileName = profile ? `${profile.firstName} ${profile.lastName}`.trim() : '';
   const nameLocked = !!profileName;
@@ -49,9 +51,11 @@ export function StaffMessageForm({ target, recipients = [], onSent, onCancel, on
     setSubmitted(true);
     setServerError('');
     if (Object.keys(validateStaffMessageFields(fields)).length) return;
+    // CAPTCHA yalnız hesabsız (qonaq) göndərişlər üçündür; daxil olmuş istifadəçi Supabase sessiyası ilə təsdiqlənir.
+    if (!profile && cap.missing) { setServerError(CAPTCHA_REQUIRED_MESSAGE); return; }
     setBusy(true);
     try {
-      await sendStaffMessage({ ...fields, website });
+      await sendStaffMessage({ ...fields, website, captchaToken: profile ? undefined : cap.token ?? undefined });
       toast.success('Mesajınız göndərildi.');
       setSubject('');
       setMessage('');
@@ -60,6 +64,7 @@ export function StaffMessageForm({ target, recipients = [], onSent, onCancel, on
     } catch (err) {
       setServerError(friendlyError(err));
     } finally {
+      cap.reset();
       setBusy(false);
     }
   };
@@ -86,6 +91,7 @@ export function StaffMessageForm({ target, recipients = [], onSent, onCancel, on
         error={errors.subject} hint={`${subject.length} / ${SUBJECT_MAX}`} />
       <TextArea label="Mesaj" rows={6} value={message} onChange={(e) => setMessage(e.target.value)} maxLength={MESSAGE_MAX} disabled={busy}
         error={errors.message} hint={`${message.length} / ${MESSAGE_MAX}`} />
+      {!profile && <Turnstile onToken={cap.setToken} resetSignal={cap.resetSignal} />}
       {serverError && <ErrorBanner>{serverError}</ErrorBanner>}
       <div className="flex flex-col-reverse gap-3 pt-1 sm:flex-row sm:justify-end">
         {onCancel && <Button variant="secondary" className="w-full sm:w-auto" onClick={onCancel} disabled={busy}>Ləğv et</Button>}

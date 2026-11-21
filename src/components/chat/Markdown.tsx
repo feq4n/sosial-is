@@ -6,7 +6,7 @@ import { Fragment, type ReactNode } from 'react';
  * Dəstək: başlıqlar, siyahılar (iç-içə yox), kod blokları, sitat, sadə cədvəl, **qalın**, *kursiv*, `kod`, [mətn](http/https/mailto), [n] istinadları.
  */
 
-const INLINE = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\[[^\]\n]+\]\((?:https?:\/\/[^\s)]+|mailto:[^\s)]+)\))|(\*[^*\s][^*\n]*\*)|(\[\d{1,2}\](?!\())/g;
+const INLINE = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\[[^\]\n]+\]\((?:https?:\/\/(?:[^\s()]|\([^\s()]*\))+|mailto:[^\s)]+)\))|(\*[^*\s][^*\n]*\*)|(\[\d{1,2}\](?!\())/g;
 
 function inline(text: string, depth = 0): ReactNode[] {
   const out: ReactNode[] = [];

@@ -150,7 +150,14 @@ describe('POST /api/notify', () => {
     sendNotification.mockRejectedValue(Object.assign(new Error('gone'), { statusCode: 410 }));
     const body = await (await POST(req({ record: { id: NID } }))).json();
     expect(body.pushed).toBe(0);
+    expect(body.retry).toBe(false); // ölmüş abunəlik təkrar cəhd tələb etmir
     expect(calls.some((c) => c.url.includes('push_subscriptions?id=eq.s1') && c.init?.method === 'DELETE')).toBe(true);
+  });
+
+  it('e-poçt konfiqurasiya olunmayıbsa təkrar cəhd tələb olunmur', async () => {
+    delete process.env.RESEND_API_KEY;
+    const body = await (await POST(req({ record: { id: NID } }))).json();
+    expect(body).toMatchObject({ emailed: false, retry: false });
   });
 
   it('təhlükəli href ("//evil") sayt kökünə yönləndirilmir, bildiriş səhifəsinə düşür', async () => {

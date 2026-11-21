@@ -20,6 +20,7 @@ const FORM_ERRORS: Record<string, string> = {
   'invalid-message': 'Ad, qrup, mövzu və mesaj düzgün doldurulmalıdır.',
   'invalid-sender-name': 'Ad və soyadı düzgün daxil edin.',
   'invalid-sender-group': 'Qrupu düzgün daxil edin.',
+  'captcha-failed': 'Təhlükəsizlik yoxlaması (CAPTCHA) uğursuz oldu. Yenidən cəhd edin.',
   'email-domain-not-allowed': 'Qeydiyyat yalnız icazə verilmiş e-poçt domenləri üçün açıqdır.',
   'guest-no-reply': 'Bu mesajı hesabsız istifadəçi göndərib, ona cavab vermək mümkün deyil.',
   'reply-not-allowed': 'Bu mesaja cavab vermək icazəniz yoxdur.',
@@ -60,6 +61,8 @@ export function friendlyError(err: unknown): string {
     case 'user_already_exists':
     case 'email_exists':
       return 'Bu e-poçt ünvanı ilə artıq qeydiyyatdan keçilib.';
+    case 'captcha_failed':
+      return 'Təhlükəsizlik yoxlaması (CAPTCHA) uğursuz oldu. Yenidən cəhd edin.';
     case 'weak_password':
       return 'Şifrə çox zəifdir. Ən azı 8 simvoldan istifadə edin.';
     case 'same_password':

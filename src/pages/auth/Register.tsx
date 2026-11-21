@@ -8,6 +8,7 @@ import { hasPlacementErrors, PlacementFields, validatePlacement, type Placement,
 import { ALLOWED_EMAIL_DOMAINS } from '@/config/site';
 import { isEmailDomainAllowed } from '@/lib/emailDomain';
 import { friendlyError } from '@/utils/errors';
+import { CAPTCHA_REQUIRED_MESSAGE, Turnstile, useCaptcha } from '@/components/Turnstile';
 import { AuthLayout } from './AuthLayout';
 
 interface Form { firstName: string; lastName: string; email: string; password: string; confirm: string }
@@ -21,16 +22,18 @@ export default function Register() {
   const [placementErrors, setPlacementErrors] = useState<PlacementErrors>({});
   const [err, setErr] = useState('');
   const [info, setInfo] = useState('');
+  const cap = useCaptcha();
 
   const run = handleSubmit(async (v) => {
     setErr('');
     if (hasPlacementErrors(validatePlacement(placement))) return;
+    if (cap.missing) { setErr(CAPTCHA_REQUIRED_MESSAGE); return; }
     try {
-      const res = await signUp({ firstName: v.firstName, lastName: v.lastName, email: v.email, password: v.password, specialty: placement.specialty, group: placement.group });
+      const res = await signUp({ firstName: v.firstName, lastName: v.lastName, email: v.email, password: v.password, specialty: placement.specialty, group: placement.group, captchaToken: cap.token ?? undefined });
       // Supabase-də e-poçt təsdiqi aktivdirsə, sessiya təsdiq keçidindən sonra açılır.
       if (res?.needsEmailConfirmation) { setInfo('Hesab yaradıldı. E-poçtunuza göndərilən təsdiq keçidinə klikləyin, sonra daxil olun.'); return; }
       nav('/dashboard', { replace: true });
-    } catch (e) { setErr(friendlyError(e)); }
+    } catch (e) { setErr(friendlyError(e)); cap.reset(); }
   });
 
   const onSubmit = (e: React.FormEvent) => {
@@ -51,6 +54,7 @@ export default function Register() {
           {...register('password', { required: 'Şifrəni yazın', minLength: { value: 8, message: 'Şifrə ən azı 8 simvol olmalıdır' }, validate: (p) => (/[A-Za-zƏəİıÖöÜüŞşÇçĞğ]/.test(p) && /\d/.test(p)) || 'Şifrədə hərf və rəqəm olmalıdır' })} />
         <TextField label="Şifrəni təkrarlayın" type="password" autoComplete="new-password" error={errors.confirm?.message}
           {...register('confirm', { required: 'Şifrəni təkrar yazın', validate: (c) => c === watch('password') || 'Şifrələr eyni deyil' })} />
+        <Turnstile onToken={cap.setToken} resetSignal={cap.resetSignal} />
         {err && <ErrorBanner>{err}</ErrorBanner>}
         {info && <SuccessBanner>{info}</SuccessBanner>}
         <Button type="submit" size="lg" loading={isSubmitting} disabled={!!info}>Hesab yarat</Button>

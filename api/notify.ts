@@ -84,7 +84,11 @@ async function sendPush(cfg: { url: string; key: string }, n: Notification, subs
     } catch (e) {
       failed += 1;
       const code = (e as { statusCode?: number }).statusCode;
-      if (code === 404 || code === 410) await sb(cfg, `/rest/v1/push_subscriptions?id=eq.${s.id}`, { method: 'DELETE' });
+      if (code === 404 || code === 410) {
+        // Ölü abunəlik həmişəlik itib: silinir və təkrar cəhd tələb etmir.
+        failed -= 1;
+        await sb(cfg, `/rest/v1/push_subscriptions?id=eq.${s.id}`, { method: 'DELETE' });
+      }
       // 401/403 adətən VITE_VAPID_PUBLIC_KEY ilə VAPID_PRIVATE_KEY cütünün uyğunsuzluğudur (köhnə abunə yeni açarla işləmir).
       else console.error('notify: push failed', { status: code ?? 'unknown', kind: n.kind });
     }
@@ -92,10 +96,11 @@ async function sendPush(cfg: { url: string; key: string }, n: Notification, subs
   return { sent, failed };
 }
 
-async function sendEmail(to: string, n: Notification): Promise<boolean> {
+/** 'skipped' = e-poçt konfiqurasiya olunmayıb və ya ünvan yoxdur (təkrar cəhd mənasızdır); 'failed' = müvəqqəti xəta. */
+async function sendEmail(to: string, n: Notification): Promise<'sent' | 'failed' | 'skipped'> {
   const apiKey = process.env.RESEND_API_KEY?.trim();
   const from = process.env.NOTIFY_EMAIL_FROM?.trim();
-  if (!apiKey || !from || !to) return false;
+  if (!apiKey || !from || !to) return 'skipped';
   const link = absolute(n.href);
   const html = `<div style="font-family:system-ui,Segoe UI,Arial,sans-serif;max-width:520px;margin:0 auto;padding:16px;color:#111">
 <h2 style="margin:0 0 8px;font-size:18px">${esc(n.title)}</h2>
@@ -109,8 +114,8 @@ async function sendEmail(to: string, n: Notification): Promise<boolean> {
       body: JSON.stringify({ from, to: [to], subject: n.title.slice(0, 150), html, text: `${n.title}\n\n${n.body}\n\n${link}` }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    return res.ok;
-  } catch { return false; }
+    return res.ok ? 'sent' : 'failed';
+  } catch { return 'failed'; }
 }
 
 export async function POST(request: Request): Promise<Response> {
@@ -156,8 +161,9 @@ export async function POST(request: Request): Promise<Response> {
   }
   if (emailOn && EMAIL_KINDS.has(n.kind)) {
     const user = await sb<{ email?: string }>(cfg, `/auth/v1/admin/users/${n.user_id}`);
-    emailed = await sendEmail(user?.email ?? '', n);
-    emailFailed = !emailed;
+    const outcome = await sendEmail(user?.email ?? '', n);
+    emailed = outcome === 'sent';
+    emailFailed = outcome === 'failed';
   }
   const retry = pushFailed > 0 || emailFailed;
   await sb(cfg, `/rest/v1/notifications?id=eq.${id}`, {

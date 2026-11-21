@@ -104,6 +104,18 @@ migration/      birdəfəlik Firebase → Supabase data miqrasiyası (ayrı pake
 - Materiallar fayl yükləmə əvəzinə **https keçidi** kimi əlavə olunur (layihə fayl saxlama istifadə etmir). Yalnız `https://` keçidlər açılır.
 - Rəsmi əlaqə məlumatları `VITE_CONTACT_*` dəyişənləri ilə göstərilir; boşdursa, göstərilmir.
 
+## CAPTCHA (Cloudflare Turnstile)
+
+Giriş, qeydiyyat, şifrə bərpası və hesabsız (qonaq) mesaj göndərmə Turnstile ilə qorunur.
+
+1. Cloudflare → Turnstile → widget yaradın (domen: `sosial-is.info`), **Managed** rejimi.
+2. Vercel mühit dəyişənləri: `VITE_TURNSTILE_SITE_KEY` (sayt açarı) və `TURNSTILE_SECRET_KEY` (secret, yalnız server). Yenidən deploy edin.
+3. Supabase → Authentication → Attack Protection → **Enable CAPTCHA protection** → Turnstile və eyni secret. Bu, giriş/qeydiyyat/şifrə bərpasını serverdə yoxlayır; sayt açarı təyin olunmadan Supabase-də aktiv etməyin, əks halda giriş işləməz.
+4. `/api/guest-message` tokeni Cloudflare `siteverify` ilə yoxlayır (Cloudflare cavab verməsə sorğu rədd edilir). `TURNSTILE_SECRET_KEY` boşdursa server tərəfi CAPTCHA söndürülür.
+5. Açarlar boşdursa (lokal inkişaf, testlər) widget göstərilmir.
+
+Qeyd: `/f/:slug` anonim formları hələ CAPTCHA ilə qorunmur (`submit_form` RPC birbaşa brauzerdən çağırılır).
+
 ## Təhlükəsizlik qeydləri
 
 - Repoda məxfi açar yoxdur; `.env` Git-ə əlavə edilmir. Supabase URL və publishable açar açıq məlumatdır, qoruma RLS siyasətləri ilədir; `service_role` açarı brauzerə verilmir.

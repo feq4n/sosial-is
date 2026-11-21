@@ -42,6 +42,7 @@ beforeEach(() => {
   process.env.SUPABASE_SERVICE_ROLE_KEY = SERVICE_KEY;
   delete process.env.IP_HASH_SALT;
   delete process.env.CHAT_ALLOWED_ORIGINS;
+  delete process.env.TURNSTILE_SECRET_KEY;
   rpcResponse = () => new Response('"00000000-0000-4000-8000-000000000001"', { status: 200 });
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
     calls.push({ url: String(url), init });
@@ -243,5 +244,54 @@ describe('POST /api/guest-message: sorğu yoxlaması', () => {
     const get = GET();
     expect(get.status).toBe(405);
     expect(get.headers.get('allow')).toBe('POST');
+  });
+});
+
+describe('POST /api/guest-message: Cloudflare Turnstile', () => {
+  const VERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+  const withSecret = (verify: () => Response) => {
+    process.env.TURNSTILE_SECRET_KEY = 'turnstile-secret';
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+      calls.push({ url: String(url), init });
+      return String(url) === VERIFY ? verify() : rpcResponse();
+    }));
+  };
+
+  it('secret təyin olunmayıbsa CAPTCHA tələb olunmur', async () => {
+    const res = await POST(req(staff(), { ip: '203.0.113.30' }));
+    expect(res.status).toBe(200);
+    expect(calls.some((c) => c.url === VERIFY)).toBe(false);
+  });
+
+  it('token yoxdursa 400 captcha_failed və verilənlər bazasına müraciət yoxdur', async () => {
+    withSecret(() => Response.json({ success: true }));
+    const res = await POST(req(staff(), { ip: '203.0.113.30' }));
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe('captcha_failed');
+    expect(calls).toHaveLength(0);
+  });
+
+  it('Cloudflare success:false qaytarırsa rədd edilir', async () => {
+    withSecret(() => Response.json({ success: false, 'error-codes': ['invalid-input-response'] }));
+    const res = await POST(req(staff({ captchaToken: 'x'.repeat(40) }), { ip: '203.0.113.30' }));
+    expect(res.status).toBe(400);
+    expect(calls.filter((c) => c.url.includes('/rpc/'))).toHaveLength(0);
+  });
+
+  it('Cloudflare əlçatmazdırsa rədd edilir (fail-closed)', async () => {
+    withSecret(() => new Response('', { status: 500 }));
+    const res = await POST(req(staff({ captchaToken: 'x'.repeat(40) }), { ip: '203.0.113.30' }));
+    expect(res.status).toBe(400);
+  });
+
+  it('etibarlı token ilə mesaj göndərilir; secret və IP siteverify-a gedir', async () => {
+    withSecret(() => Response.json({ success: true }));
+    const res = await POST(req(contact({ captchaToken: 'x'.repeat(40) }), { ip: '203.0.113.30' }));
+    expect(res.status).toBe(200);
+    const verify = calls.find((c) => c.url === VERIFY)!;
+    const form = verify.init.body as URLSearchParams;
+    expect(form.get('secret')).toBe('turnstile-secret');
+    expect(form.get('remoteip')).toBe('203.0.113.30');
+    expect(calls.some((c) => c.url.endsWith('/rpc/submit_contact_message'))).toBe(true);
   });
 });

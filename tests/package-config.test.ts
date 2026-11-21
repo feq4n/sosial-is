@@ -50,3 +50,11 @@ describe('manifest.webmanifest', () => {
     expect(manifest.icons.every((i) => !(i.purpose ?? '').includes('any maskable'))).toBe(true);
   });
 });
+
+describe('vite.config.ts', () => {
+  it('production build-də Supabase dəyişənləri yoxdursa dayanır (səssiz nümunə rejimin qarşısı)', () => {
+    const cfg = readFileSync('vite.config.ts', 'utf8');
+    expect(cfg).toContain('require-supabase-env');
+    expect(cfg).toContain('ALLOW_SAMPLE_BUILD');
+  });
+});

@@ -10,6 +10,8 @@ import type { AuthUser, Role, UserProfile } from '@/types';
 export interface RegisterInput {
   firstName: string; lastName: string; email: string; password: string;
   specialty: string; group: string;
+  /** Cloudflare Turnstile tokeni (Supabase Auth → Attack Protection ilə yoxlanılır). */
+  captchaToken?: string;
 }
 export type { ProfileUpdate };
 
@@ -24,10 +26,10 @@ interface AuthState {
   role: Role;
   loading: boolean;
   configured: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, captchaToken?: string) => Promise<void>;
   register: (input: RegisterInput) => Promise<RegisterResult>;
   logout: () => Promise<void>;
-  resetPassword: (email: string) => Promise<void>;
+  resetPassword: (email: string, captchaToken?: string) => Promise<void>;
   updatePassword: (password: string) => Promise<void>;
   updateProfile: (data: ProfileUpdate) => Promise<void>;
 }
@@ -89,9 +91,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     role: profile?.role ?? 'student',
     loading,
     configured: isConfigured,
-    async login(email, password) {
+    async login(email, password, captchaToken) {
       if (!isConfigured) throw new NotConfiguredError();
-      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password, ...(captchaToken ? { options: { captchaToken } } : {}) });
       if (error) throw error;
     },
     async register(input) {
@@ -104,6 +106,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         password: input.password,
         options: {
           emailRedirectTo: `${origin()}/login`,
+          ...(input.captchaToken ? { captchaToken: input.captchaToken } : {}),
           data: {
             first_name: input.firstName.trim(),
             last_name: input.lastName.trim(),
@@ -120,9 +123,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async logout() {
       if (isConfigured) await supabase.auth.signOut();
     },
-    async resetPassword(email) {
+    async resetPassword(email, captchaToken) {
       if (!isConfigured) throw new NotConfiguredError();
-      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${origin()}/reset-password` });
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${origin()}/reset-password`, ...(captchaToken ? { captchaToken } : {}) });
       if (error) throw error;
     },
     async updatePassword(password) {

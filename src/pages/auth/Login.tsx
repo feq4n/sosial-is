@@ -5,6 +5,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useSeo } from '@/hooks/useSeo';
 import { Button, ErrorBanner, TextField } from '@/components/ui';
 import { friendlyError } from '@/utils/errors';
+import { CAPTCHA_REQUIRED_MESSAGE, Turnstile, useCaptcha } from '@/components/Turnstile';
 import { AuthLayout } from './AuthLayout';
 
 export default function Login() {
@@ -14,11 +15,13 @@ export default function Login() {
   const loc = useLocation();
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<{ email: string; password: string }>();
   const [err, setErr] = useState('');
+  const cap = useCaptcha();
 
   const onSubmit = handleSubmit(async (v) => {
     setErr('');
-    try { await login(v.email, v.password); nav((loc.state as { from?: string } | null)?.from ?? '/dashboard', { replace: true }); }
-    catch (e) { setErr(friendlyError(e)); }
+    if (cap.missing) { setErr(CAPTCHA_REQUIRED_MESSAGE); return; }
+    try { await login(v.email, v.password, cap.token ?? undefined); nav((loc.state as { from?: string } | null)?.from ?? '/dashboard', { replace: true }); }
+    catch (e) { setErr(friendlyError(e)); cap.reset(); }
   });
 
   return (
@@ -27,6 +30,7 @@ export default function Login() {
         <TextField label="E-poçt ünvanı" type="email" autoComplete="email" error={errors.email?.message} {...register('email', { required: 'E-poçt ünvanını yazın', pattern: { value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, message: 'E-poçt ünvanı düzgün deyil' } })} />
         <TextField label="Şifrə" type="password" autoComplete="current-password" error={errors.password?.message} {...register('password', { required: 'Şifrəni yazın' })} />
         <Link to="/forgot-password" className="-mt-2 text-sm font-semibold text-brand hover:underline">Şifrəni unutmusunuz?</Link>
+        <Turnstile onToken={cap.setToken} resetSignal={cap.resetSignal} />
         {err && <ErrorBanner>{err}</ErrorBanner>}
         <Button type="submit" size="lg" loading={isSubmitting}>Daxil ol</Button>
       </form>

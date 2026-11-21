@@ -7,7 +7,7 @@ import { fromRow, need, unwrap } from './db';
 const COLS = 'id, sender_id, recipient_id, subject, message, status, created_at, read_at, sender_name, sender_group, sender_verified, recipient_name';
 const map = (row: Record<string, unknown>) => fromRow<StaffMessage>(row, ['createdAt', 'readAt']);
 
-export interface StaffMessageDraft { recipientId: string; senderName: string; senderGroup: string; subject: string; message: string; website?: string }
+export interface StaffMessageDraft { recipientId: string; senderName: string; senderGroup: string; subject: string; message: string; website?: string; captchaToken?: string }
 
 export async function sendStaffMessage(d: StaffMessageDraft): Promise<void> {
   need();
@@ -37,6 +37,7 @@ export async function sendStaffMessage(d: StaffMessageDraft): Promise<void> {
       subject: draft.subject,
       message: draft.message,
       website: d.website ?? '',
+      ...(d.captchaToken ? { captchaToken: d.captchaToken } : {}),
     });
   }
   notifyChanged();
