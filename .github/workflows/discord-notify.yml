@@ -1,97 +1,50 @@
-name: Discord Notifications
+# Workflow nəticələrini Discord-a göndərir. Secret: DISCORD_WEBHOOK_URL
+# "workflows:" siyahısındakı adlar digər faylların "name:" sahəsi ilə eynən eyni olmalıdır.
+# Qeyd: workflow_run yalnız default branch-dakı (main) faylı oxuyur.
+name: Discord bildiriş
 
 on:
   workflow_run:
     workflows:
-      - "Bundle ölçüsü"
-      - "CI"
-      - "Supabase db push"
-      - "Lighthouse"
-      - "Miqrasiya yoxlaması"
-      - "Security"
-      - "Smoke test"
-      - "Supabase keep-alive"
-      - "Dərs cədvəlini yenilə"
+      - CI
+      - Security
+      - Smoke test
+      - Lighthouse
+      - Bundle ölçüsü
+      - Miqrasiya yoxlaması
+      - Dərs cədvəlini yenilə
+      - Supabase keep-alive
+      - Supabase db push
     types: [completed]
 
-permissions:
-  actions: read
+permissions: {}
 
 jobs:
   notify:
+    if: github.event.workflow_run.conclusion != 'skipped' && github.event.workflow_run.conclusion != 'cancelled'
     runs-on: ubuntu-latest
-
+    timeout-minutes: 2
     steps:
-      - name: Send Discord notification
+      - name: Discord-a göndər
         env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          WORKFLOW: ${{ github.event.workflow_run.name }}
-          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          NAME: ${{ github.event.workflow_run.name }}
+          RESULT: ${{ github.event.workflow_run.conclusion }}
           BRANCH: ${{ github.event.workflow_run.head_branch }}
           ACTOR: ${{ github.event.workflow_run.actor.login }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-          COMMIT: ${{ github.event.workflow_run.head_commit.message }}
-          REPOSITORY: ${{ github.repository }}
-          SERVER_URL: ${{ github.server_url }}
+          MSG: ${{ github.event.workflow_run.head_commit.message }}
+          URL: ${{ github.event.workflow_run.html_url }}
+          REPO: ${{ github.repository }}
         run: |
-          if [ -z "$DISCORD_WEBHOOK_URL" ]; then
-            echo "DISCORD_WEBHOOK_URL secret tapılmadı."
-            exit 1
-          fi
-
-          case "$CONCLUSION" in
-            success)
-              STATUS="SUCCESS"
-              COLOR=5763719
-              EMOJI="✅"
-              ;;
-            failure)
-              STATUS="FAILED"
-              COLOR=15548997
-              EMOJI="❌"
-              ;;
-            cancelled)
-              STATUS="CANCELLED"
-              COLOR=9807270
-              EMOJI="⚠️"
-              ;;
-            *)
-              STATUS="$CONCLUSION"
-              COLOR=16705372
-              EMOJI="ℹ️"
-              ;;
-          esac
-
-          RUN_URL="$SERVER_URL/$REPOSITORY/actions/runs/$RUN_ID"
-
-          PAYLOAD=$(jq -n \
-            --arg title "$EMOJI $WORKFLOW: $STATUS" \
-            --arg branch "$BRANCH" \
-            --arg actor "$ACTOR" \
-            --arg commit "$COMMIT" \
-            --arg repo "$REPOSITORY" \
-            --arg url "$RUN_URL" \
-            --argjson color "$COLOR" \
-            '{
-              username: "Sosial İş CI",
-              embeds: [{
-                title: $title,
-                color: $color,
-                fields: [
-                  {name: "Repository", value: $repo, inline: true},
-                  {name: "Branch", value: $branch, inline: true},
-                  {name: "İcra edən", value: $actor, inline: true},
-                  {name: "Commit", value: ($commit[:500] // "Məlumat yoxdur")}
-                ],
-                url: $url,
-                footer: {text: "Sosial İş GitHub Automation"},
-                timestamp: (now | todateiso8601)
-              }]
-            }')
-
-          curl --fail --silent --show-error \
-            -H "Content-Type: application/json" \
-            -d "$PAYLOAD" \
-            "$DISCORD_WEBHOOK_URL"
-
-          echo "Discord bildirişi göndərildi."
+          [ -n "$WEBHOOK" ] || { echo "::warning::DISCORD_WEBHOOK_URL təyin edilməyib"; exit 0; }
+          if [ "$RESULT" = "success" ]; then COLOR=3066993; ICON="✅"; else COLOR=15158332; ICON="❌"; fi
+          # Dəyərlər jq --arg ilə ötürülür: branch adı və commit mesajı JSON-u poza bilməz
+          jq -n --arg t "$ICON $NAME: $RESULT" --arg u "$URL" --arg c "$COLOR" \
+                --arg b "$BRANCH" --arg a "$ACTOR" --arg r "$REPO" \
+                --arg m "$(printf '%s' "$MSG" | head -n1 | cut -c1-200)" \
+            '{embeds:[{title:$t, url:$u, color:($c|tonumber),
+               description:$m,
+               fields:[{name:"Repo",value:$r,inline:true},
+                       {name:"Branch",value:$b,inline:true},
+                       {name:"Kim",value:$a,inline:true}]}]}' \
+          | curl -sS -f -H 'Content-Type: application/json' -d @- "$WEBHOOK"
