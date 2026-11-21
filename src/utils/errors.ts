@@ -45,7 +45,7 @@ export function friendlyError(err: unknown): string {
     return 'Şəbəkə xətası. İnternet bağlantınızı yoxlayıb yenidən cəhd edin.';
   }
 
-  if (message === 'super-admin-protected') return 'Super Admin hesabı dəyişdirilə, silinə və ya deaktiv edilə bilməz.';
+  if (message === 'super-admin-protected') return 'Developer hesabı dəyişdirilə, silinə və ya deaktiv edilə bilməz.';
   if (message === 'file-missing') return 'Fayl serverdə tapılmadı. Yenidən yükləyin.';
   if (message === 'file-too-large') return 'Fayl 25 MB-dan böyük ola bilməz.';
   if (message === 'file-type-mismatch') return 'Faylın tipi uzantısına uyğun gəlmir.';

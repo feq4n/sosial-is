@@ -53,7 +53,7 @@ export function AdminUsers() {
                 <td className="px-4 py-3">{u.email}</td>
                 <td className="px-4 py-3">{(() => { const g = findGroup(u.group); return g && g.specialty === u.specialty ? `${specialtyLabel(g.specialty)} · ${g.code} · ${shiftLabel(g.shift)}` : '—'; })()}</td>
                 <td className="px-4 py-3">
-                  {u.isSuperAdmin ? <Badge tone="brand"><ShieldCheck className="size-3" aria-hidden />Super Admin{u.uid === user?.uid ? ' (siz)' : ''}</Badge> : u.uid === user?.uid ? <Badge tone="brand">{roleLabels[u.role]} (siz)</Badge> : (
+                  {u.isSuperAdmin ? <Badge tone="brand"><ShieldCheck className="size-3" aria-hidden />Developer{u.uid === user?.uid ? ' (siz)' : ''}</Badge> : u.uid === user?.uid ? <Badge tone="brand">{roleLabels[u.role]} (siz)</Badge> : (
                     <select aria-label={`${u.firstName} ${u.lastName} üçün rol`} value={u.role} onChange={(e) => setPending({ u, role: e.target.value as Role })} className="rounded-lg border border-line bg-surface px-2 py-1.5">
                       {Object.entries(roleLabels).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                     </select>)}
