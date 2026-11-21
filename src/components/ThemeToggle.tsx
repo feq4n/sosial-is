@@ -17,7 +17,7 @@ export function ThemeToggle() {
         const on = preference === value;
         return (
           <button key={value} type="button" role="radio" aria-checked={on} aria-label={label} title={label} onClick={() => setPreference(value)}
-            className={cx('grid size-9 place-items-center rounded-[0.6rem] transition', on ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-surface-2 hover:text-ink')}>
+            className={cx('relative grid size-9 place-items-center rounded-[0.6rem] transition after:absolute after:-inset-1 after:content-[\'\']', on ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-surface-2 hover:text-ink')}>
             <Icon className="size-4.5" aria-hidden />
           </button>
         );

@@ -2,14 +2,16 @@
 
 Derived from UI/UX Pro Max searches (color, typography, landing, ux domains), adapted to the existing React 19, Tailwind 4 and token system.
 
-## Direction
-- Institutional and academic: Trust and Authority hero (mission, proof, clear paths), forest green brand kept, serif display type for headings.
-- Skill note: the "Educational App" style match is Claymorphism for children, which does not suit a college; it was not used. The skill's Academic pairing inspired Crimson Pro for headings.
-- Type: Crimson Pro (headings) and Manrope (body). Both cover latin-ext, so Azerbaijani letters render natively.
+## Typography
+- Original fonts kept: Bricolage Grotesque (headings) and Manrope (body).
 
-## Changes
-- Tokens (`src/index.css`): placeholder, accent and input border colors raised to WCAG contrast (placeholder 4.97:1, accent 5.02:1, input border 3.04:1); new warm `warn` tone for important announcements; hero pattern, rise animation and eyebrow utilities; reduced motion still respected.
-- Home: new hero with institution chip, real-data proof counts (specialties, groups, materials, upcoming events, hidden in sample mode), quick access tiles, stronger section headers.
-- Layout: institution strip above the header on large screens, 44px menu button, footer with brand rule.
-- Components: touch-size small buttons on coarse pointers, 44px modal close and bookmark buttons, calmer primary hover, `warn` badge.
+## Public site
+- Tokens (`src/index.css`): placeholder, accent and input border colors raised to WCAG contrast; warm `warn` tone for important announcements.
+- Home: hero with institution chip, real-data proof counts (materials and upcoming events only, hidden in sample mode), quick access tiles, stronger section headers.
+- Layout: institution strip above the header on large screens, footer with brand rule, 44px touch targets.
+
+## Panel (student cabinet and admin), Supabase Studio inspired
+- Scoped `.studio` tokens in `src/index.css`: neutral light and dark surfaces, green accent, tighter radii, flat cards. Contrast checked: light brand #14754c (5.71:1 on white), dark brand #3ecf8e (8.54:1 on #1c1c1c).
+- `src/layouts/AppShell.tsx`: icon rail on desktop that expands on hover or keyboard focus, slim top bar with breadcrumb, bottom menu on mobile (first four items plus a "Menyu" sheet with the rest, badges included).
+- Chat button and toasts move above the bottom menu on mobile.
 - No Supabase, routing, auth, data or business logic was changed.

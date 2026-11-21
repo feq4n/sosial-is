@@ -4,14 +4,14 @@ import { ADPK_NAME, AdpkLogo, Logo } from '@/components/Logo';
 import { DEVELOPER } from '@/config/site';
 import { useContactInfo, useFooterLinks, useSiteSettings } from '@/services/site';
 
-const linkCls = 'inline-flex items-center gap-1 transition hover:text-brand hover:underline';
+const linkCls = 'inline-flex min-h-8 items-center gap-1 transition hover:text-brand hover:underline';
 
 export function SiteFooter() {
   const s = useSiteSettings();
   const links = useFooterLinks();
   const c = useContactInfo();
   return (
-    <footer className="mt-20 border-t border-line bg-surface-2">
+    <footer className="mt-20 border-t-4 border-t-brand border-b-0 bg-surface-2">
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr]">
         <div>
           <Logo />
@@ -23,7 +23,7 @@ export function SiteFooter() {
         </div>
 
         <nav aria-label="Alt naviqasiya">
-          <h2 className="text-sm font-bold">Bölmələr</h2>
+          <h2 className="eyebrow">Bölmələr</h2>
           <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm text-muted md:grid-cols-1">
             {links.map((l) => (
               <li key={l.id}>
@@ -36,7 +36,7 @@ export function SiteFooter() {
         </nav>
 
         <div>
-          <h2 className="text-sm font-bold">Əlaqə</h2>
+          <h2 className="eyebrow">Əlaqə</h2>
           <ul className="mt-3 grid gap-2.5 text-sm text-muted">
             {c.email && <li className="flex gap-2"><Mail className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden /><a className={`${linkCls} break-all`} href={`mailto:${c.email}`}>{c.email}</a></li>}
             {c.phone && <li className="flex gap-2"><Phone className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden /><a className={linkCls} href={`tel:${c.phone.replace(/\s/g, '')}`}>{c.phone}</a></li>}
