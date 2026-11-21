@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { LayoutDashboard, LogIn, Menu, X } from 'lucide-react';
-import { Logo } from '@/components/Logo';
+import { ADPK_NAME, Logo } from '@/components/Logo';
 import { SiteFooter } from '@/components/SiteFooter';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { btnClass, cx } from '@/components/ui';
@@ -28,12 +28,15 @@ export default function PublicLayout() {
   useEffect(() => { setOpen(false); window.scrollTo(0, 0); }, [pathname]);
 
   const linkCls = ({ isActive }: { isActive: boolean }) =>
-    cx('rounded-lg px-3 py-2 text-sm font-semibold transition', isActive ? 'bg-brand-soft text-brand' : 'text-muted hover:text-ink hover:bg-surface-2');
+    cx('rounded-lg px-3 py-2.5 text-sm font-semibold transition', isActive ? 'bg-brand-soft text-brand' : 'text-muted hover:text-ink hover:bg-surface-2');
 
   return (
     <div className="flex min-h-dvh flex-col">
       <a href="#main" className="skip-link">Əsas məzmuna keç</a>
-      <header className="sticky top-0 z-40 border-b border-line bg-bg/85 backdrop-blur">
+      <div className="hidden border-b border-line bg-brand-dark text-brand-ink lg:block dark:bg-surface-2 dark:text-muted">
+        <p className="mx-auto max-w-7xl px-6 py-1.5 text-xs font-semibold tracking-wide">{ADPK_NAME} · Sosial iş şöbəsi</p>
+      </div>
+      <header className="sticky top-0 z-40 border-b border-line bg-bg/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
           <Logo logoClass="size-9 sm:size-10" textClass="text-lg sm:text-xl" />
           <nav aria-label="Əsas naviqasiya" className="hidden items-center gap-1 xl:flex">
@@ -46,7 +49,7 @@ export default function PublicLayout() {
             ) : (
               <Link to="/login" className={btnClass('primary', 'sm', 'hidden sm:inline-flex')}><LogIn className="size-4" aria-hidden />Daxil ol</Link>
             )}
-            <button className="grid size-10 place-items-center rounded-xl border border-line bg-surface xl:hidden" aria-label={open ? 'Menyunu bağla' : 'Menyunu aç'} aria-expanded={open} aria-controls="mobile-nav" onClick={() => setOpen((o) => !o)}>
+            <button className="grid size-11 place-items-center rounded-xl border border-line bg-surface transition hover:bg-surface-2 xl:hidden" aria-label={open ? 'Menyunu bağla' : 'Menyunu aç'} aria-expanded={open} aria-controls="mobile-nav" onClick={() => setOpen((o) => !o)}>
               {open ? <X className="size-5" /> : <Menu className="size-5" />}
             </button>
           </div>

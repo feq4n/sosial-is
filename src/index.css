@@ -10,16 +10,19 @@
   --muted: #55645a;
   --line: #e1e8e3;
   --field: #ffffff;
-  --field-line: #cbd5ce;
-  --placeholder: #7a877e;
+  --field-line: #8a978f;
+  --placeholder: #66736b;
   --overlay: rgb(15 23 18 / 0.5);
   --brand: #087a50;
   --brand-dark: #075c40;
   --brand-ink: #ffffff;
   --brand-soft: #e8f5ee;
-  --accent: #0d8a5c;
+  --accent: #0a7f55;
   --accent-soft: #e1f4ea;
   --accent-ink: #0a4a32;
+  --warn: #92520a;
+  --warn-soft: #fdf1dc;
+  --warn-line: #e8c58a;
   --danger: #b3261e;
   --danger-soft: #fbe4e2;
   --danger-ink: #ffffff;
@@ -48,6 +51,9 @@
   --accent: #7fd6ab;
   --accent-soft: #1c2f26;
   --accent-ink: #062a1c;
+  --warn: #f5b45a;
+  --warn-soft: #2e2412;
+  --warn-line: #6b4d1c;
   --danger: #ff9d95;
   --danger-soft: #35201f;
   --danger-ink: #3a0f0c;
@@ -61,7 +67,7 @@
 
 @theme inline {
   --font-sans: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: "Bricolage Grotesque", "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Crimson Pro", "Georgia", "Times New Roman", serif;
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
@@ -79,6 +85,9 @@
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
   --color-accent-ink: var(--accent-ink);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-warn-line: var(--warn-line);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-danger-ink: var(--danger-ink);
@@ -96,7 +105,8 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
-h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0.02em; }
+h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0.01em; }
+h1, h2 { font-weight: 700; }
 
 :focus-visible {
   outline: 3px solid var(--brand);
@@ -119,6 +129,24 @@ h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0
   background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 70%, transparent), transparent);
   animation: shimmer 1.4s infinite;
 }
+
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+.rise { animation: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.rise-2 { animation-delay: 0.08s; }
+.rise-3 { animation-delay: 0.16s; }
+
+.hero-pattern {
+  background-image:
+    radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--brand) 16%, transparent) 1px, transparent 0);
+  background-size: 22px 22px;
+  mask-image: linear-gradient(to bottom, #000 0%, transparent 85%);
+}
+
+.eyebrow {
+  font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--brand);
+}
+
+.tabular { font-variant-numeric: tabular-nums; }
 
 @keyframes drift { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
 .drift { animation: drift 7s ease-in-out infinite; }
