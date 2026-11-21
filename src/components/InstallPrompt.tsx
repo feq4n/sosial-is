@@ -91,7 +91,7 @@ export function InstallPrompt() {
                 transition={reduce ? undefined : { scale: { type: 'spring', stiffness: 260, damping: 16, delay: 0.1 }, rotate: { type: 'spring', stiffness: 260, damping: 16, delay: 0.1 }, y: { duration: 3, repeat: Infinity, ease: 'easeInOut', delay: 0.6 } }}>
                 <img src="/icon-192.png" alt="" width={64} height={64} className="size-16 rounded-2xl" />
               </motion.div>
-              <button type="button" onClick={later} aria-label="Bağla" className="absolute right-1.5 top-1.5 grid size-11 place-items-center rounded-full text-white/80 transition hover:bg-white/15 hover:text-white"><X className="size-5" /></button>
+              <button type="button" onClick={later} aria-label="Bağla" className="absolute right-3 top-3 rounded-full p-1.5 text-white/80 transition hover:bg-white/15 hover:text-white"><X className="size-5" /></button>
             </div>
 
             <div className="px-6 pb-6 pt-5 text-center">

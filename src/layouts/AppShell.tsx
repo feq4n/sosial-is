@@ -67,7 +67,7 @@ export default function AppShell({ items, title, extra }: { items: NavItem[]; ti
 
       <div className="min-w-0">
         <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-bg/85 px-4 backdrop-blur sm:px-6">
-          <button className="grid size-11 place-items-center rounded-xl border border-line bg-surface lg:hidden" aria-label="Menyunu aç" aria-expanded={open} onClick={() => setOpen(true)}><Menu className="size-5" /></button>
+          <button className="grid size-10 place-items-center rounded-xl border border-line bg-surface lg:hidden" aria-label="Menyunu aç" aria-expanded={open} onClick={() => setOpen(true)}><Menu className="size-5" /></button>
           <Link to="/" className="hidden flex-1 text-sm font-semibold text-muted hover:text-brand lg:block">← İctimai sayta qayıt</Link>
           <div className="min-w-0 flex-1 lg:hidden"><Logo logoClass="size-8" textClass="text-lg" /></div>
           <ThemeToggle />
@@ -86,7 +86,7 @@ export default function AppShell({ items, title, extra }: { items: NavItem[]; ti
           <div className="fixed inset-0 z-50 lg:hidden">
             <motion.div className="absolute inset-0 bg-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(false)} />
             <motion.aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] bg-surface shadow-pop" initial={reduce ? false : { x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }} transition={{ duration: 0.22 }}>
-              <button className="absolute right-2 top-3 grid size-11 place-items-center rounded-xl text-muted hover:bg-surface-2" aria-label="Menyunu bağla" onClick={() => setOpen(false)}><X className="size-5" /></button>
+              <button className="absolute right-3 top-4 rounded-lg p-1.5 text-muted hover:bg-surface-2" aria-label="Menyunu bağla" onClick={() => setOpen(false)}><X className="size-5" /></button>
               {sidebar}
             </motion.aside>
           </div>

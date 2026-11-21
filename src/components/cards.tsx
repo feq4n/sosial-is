@@ -10,9 +10,9 @@ import { Badge, Button, Card, cx } from './ui';
 export function AnnouncementCard({ a }: { a: Announcement }) {
   return (
     <Link to={`/announcements/${a.id}`} className="group block">
-      <Card className={cx('p-5 transition group-hover:-translate-y-0.5 group-hover:shadow-pop', a.important && 'border-warn-line bg-warn-soft/50')}>
+      <Card className={cx('p-5 transition group-hover:-translate-y-0.5 group-hover:shadow-pop', a.important && 'border-accent/60 bg-accent-soft/40')}>
         <div className="flex flex-wrap items-center gap-2">
-          {a.important && <Badge tone="warn"><Star className="size-3" aria-hidden />Vacib</Badge>}
+          {a.important && <Badge tone="accent"><Star className="size-3" aria-hidden />Vacib</Badge>}
           <Badge tone="brand">{announcementCategories[a.category]}</Badge>
           <time dateTime={a.createdAt} className="ml-auto text-xs text-muted">{formatDate(a.createdAt)}</time>
         </div>
@@ -62,7 +62,7 @@ export function MaterialCard({ m, saved, onToggle, signedIn }: { m: Material; sa
         </div>
         {onToggle && signedIn && (
           <button onClick={onToggle} aria-pressed={saved} aria-label={saved ? 'Saxlanılanlardan çıxar' : 'Yadda saxla'}
-            className={cx('-mr-1 -mt-1 grid size-11 shrink-0 place-items-center rounded-xl transition hover:bg-surface-2', saved ? 'text-accent' : 'text-muted')}>
+            className={cx('rounded-lg p-2 transition hover:bg-surface-2', saved ? 'text-accent' : 'text-muted')}>
             {saved ? <BookmarkCheck className="size-5" /> : <Bookmark className="size-5" />}
           </button>
         )}
