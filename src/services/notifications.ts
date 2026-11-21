@@ -63,3 +63,9 @@ export async function deletePushSubscription(endpoint: string): Promise<void> {
   need();
   unwrap(await supabase.from('push_subscriptions').delete().eq('endpoint', endpoint));
 }
+
+/** Serverdən özünə test bildirişi (trigger -> webhook -> push zəncirini yoxlayır). */
+export async function sendTestNotification(): Promise<void> {
+  need();
+  unwrap(await supabase.rpc('send_test_notification'));
+}

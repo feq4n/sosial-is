@@ -3,8 +3,8 @@ import { BellRing, Mail } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/Toast';
 import { Button, Card } from '@/components/ui';
-import { currentPushState, disablePush, enablePush, type PushState } from '@/lib/push';
-import { deletePushSubscription, getPrefs, savePrefs, savePushSubscription } from '@/services/notifications';
+import { currentPushState, disablePush, enablePush, showLocalTest, type PushState } from '@/lib/push';
+import { deletePushSubscription, getPrefs, savePrefs, savePushSubscription, sendTestNotification } from '@/services/notifications';
 import { friendlyError } from '@/utils/errors';
 import { isConfigured } from '@/lib/supabase';
 
@@ -58,6 +58,17 @@ export function NotificationSettings() {
     catch (e) { setEmailOn(!next); toast.error(friendlyError(e)); } finally { setBusy(false); }
   };
 
+  // 1) yerli test (cihaz), 2) serverdən test (tam zəncir). Yalnız birincisi çıxırsa problem serverdədir.
+  const test = async () => {
+    setBusy(true);
+    try {
+      const local = await showLocalTest();
+      if (!local) { toast.error('Cihaz bildiriş göstərə bilmir: brauzer/telefon ayarlarında Sosial İş üçün bildirişlərə icazə verin.'); return; }
+      await sendTestNotification();
+      toast.info('Test göndərildi: 1 yerli, 1 serverdən bildiriş gəlməlidir (bir neçə saniyə).');
+    } catch (e) { toast.error(friendlyError(e)); } finally { setBusy(false); }
+  };
+
   const canPush = push === 'on' || push === 'off';
 
   return (
@@ -68,6 +79,7 @@ export function NotificationSettings() {
           <p className="font-bold">Brauzer bildirişi</p>
           <p className="text-sm text-muted">{pushHint[push]}</p>
           {canPush && <Button className="mt-2" size="sm" variant={push === 'on' ? 'secondary' : 'primary'} disabled={busy} onClick={togglePush}>{push === 'on' ? 'Söndür' : 'Aktiv et'}</Button>}
+          {push === 'on' && <Button className="ml-2 mt-2" size="sm" variant="ghost" disabled={busy} onClick={test}>Test göndər</Button>}
         </div>
       </div>
       <div className="flex items-start gap-3">

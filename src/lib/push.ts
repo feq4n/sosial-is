@@ -65,3 +65,12 @@ export async function disablePush(): Promise<string | null> {
   await sub.unsubscribe();
   return endpoint;
 }
+
+/** Yalnız cihazı yoxlayır (server olmadan): service worker və əməliyyat sistemi bildiriş göstərə bilir? */
+export async function showLocalTest(): Promise<boolean> {
+  if (!pushSupported() || Notification.permission !== 'granted') return false;
+  const reg = await registration();
+  await navigator.serviceWorker.ready;
+  await reg.showNotification('Yerli test', { body: 'Cihaz bildiriş göstərə bilir.', icon: '/icon-192.png', tag: 'local-test' });
+  return true;
+}
