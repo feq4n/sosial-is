@@ -110,9 +110,11 @@ describe('rəsmi cədvəl məlumatı', () => {
     expect(teachers.has('Murad Məmmədov') && teachers.has('Murad Məmmədli')).toBe(true);
   });
 
-  it('otaq yazılışı mənbədəki kimidir (məs. 207m / 207s) və boş otaq null qalır', () => {
+  it('otaq yazılışı mənbədəki kimidir (məs. 207m, idman zalı) və boş otaq null qalır', () => {
     expect(lessonsOfGroup('KŞŞİ25/03SB').find((x) => x.day === 1 && x.lesson === 1)).toMatchObject({ room: '207m' });
-    expect(lessonsOfGroup('Sİ26/01SB').find((x) => x.day === 2 && x.lesson === 4)).toMatchObject({ subject: 'Fiziki tərbiyə', room: null });
+    expect(lessonsOfGroup('Sİ26/01SB').find((x) => x.day === 2 && x.lesson === 4)).toMatchObject({ subject: 'Fiziki tərbiyə', room: 'idman zalı' });
+    // Mənbədə otağı boş olan yeganə dərs null qalır (uydurma otaq yazılmır).
+    expect(lessonsOfGroup('KŞATS26/01SB').find((x) => x.day === 1 && x.lesson === 2)).toMatchObject({ subject: 'Çağırışaqədərki hazırlıq', room: null });
     expect(lessons.some((l) => l.room?.includes('\\'))).toBe(false);
   });
 

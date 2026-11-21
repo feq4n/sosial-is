@@ -7,6 +7,7 @@ import { Logo } from '@/components/Logo';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { cx } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
+import { useTabBadge } from '@/hooks/useTabBadge';
 import { roleLabels } from '@/utils/labels';
 
 export interface NavItem { to: string; label: string; icon: ReactNode; end?: boolean; badge?: number }
@@ -17,6 +18,7 @@ export default function AppShell({ items, title, extra }: { items: NavItem[]; ti
   const { pathname } = useLocation();
   const nav = useNavigate();
   const reduce = useReducedMotion();
+  useTabBadge(items.reduce((sum, i) => sum + (i.badge ?? 0), 0));
   useEffect(() => { setOpen(false); window.scrollTo(0, 0); }, [pathname]);
 
   const name = profile ? `${profile.firstName} ${profile.lastName}` : user?.email ?? '';

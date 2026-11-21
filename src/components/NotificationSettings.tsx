@@ -7,6 +7,7 @@ import { currentPushState, disablePush, enablePush, showLocalTest, type PushStat
 import { deletePushSubscription, getPrefs, savePrefs, savePushSubscription, sendTestNotification } from '@/services/notifications';
 import { friendlyError } from '@/utils/errors';
 import { isConfigured } from '@/lib/supabase';
+import { setSoundEnabled, soundEnabled } from '@/lib/tabBadge';
 
 const pushHint: Record<PushState, string> = {
   unsupported: 'Bu brauzer push bildirişlərini dəstəkləmir (iPhone-da saytı əvvəlcə "Əsas ekrana əlavə et" edin).',
@@ -23,6 +24,7 @@ export function NotificationSettings() {
   const [push, setPush] = useState<PushState>('off');
   const [emailOn, setEmailOn] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [sound, setSound] = useState(soundEnabled);
 
   const load = useCallback(() => {
     void currentPushState().then(setPush);
@@ -69,6 +71,8 @@ export function NotificationSettings() {
     } catch (e) { toast.error(friendlyError(e)); } finally { setBusy(false); }
   };
 
+  const toggleSound = () => { const next = !sound; setSound(next); setSoundEnabled(next); };
+
   const canPush = push === 'on' || push === 'off';
 
   return (
@@ -88,6 +92,7 @@ export function NotificationSettings() {
           <p className="font-bold">E-poçt bildirişi</p>
           <p className="text-sm text-muted">Yeni mesaj və ya cavab gələndə hesabınızın e-poçtuna xəbər göndərilir.</p>
           <Button className="mt-2" size="sm" variant={emailOn ? 'secondary' : 'primary'} disabled={busy} onClick={toggleEmail}>{emailOn ? 'Söndür' : 'Aktiv et'}</Button>
+          <Button className="ml-2 mt-2" size="sm" variant="ghost" onClick={toggleSound} aria-pressed={sound}>{sound ? 'Səs: açıq' : 'Səs: bağlı'}</Button>
         </div>
       </div>
     </Card>
