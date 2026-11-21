@@ -13,7 +13,7 @@
     "rollback": "node migrate.mjs --rollback --yes"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.117.2",
+    "@supabase/supabase-js": "^2.119.0",
     "firebase-admin": "^13.0.0"
   }
 }
