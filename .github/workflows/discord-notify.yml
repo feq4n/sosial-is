@@ -1,0 +1,97 @@
+name: Discord Notifications
+
+on:
+  workflow_run:
+    workflows:
+      - "Bundle ölçüsü"
+      - "CI"
+      - "Supabase db push"
+      - "Lighthouse"
+      - "Miqrasiya yoxlaması"
+      - "Security"
+      - "Smoke test"
+      - "Supabase keep-alive"
+      - "Dərs cədvəlini yenilə"
+    types: [completed]
+
+permissions:
+  actions: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Send Discord notification
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          WORKFLOW: ${{ github.event.workflow_run.name }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          ACTOR: ${{ github.event.workflow_run.actor.login }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          COMMIT: ${{ github.event.workflow_run.head_commit.message }}
+          REPOSITORY: ${{ github.repository }}
+          SERVER_URL: ${{ github.server_url }}
+        run: |
+          if [ -z "$DISCORD_WEBHOOK_URL" ]; then
+            echo "DISCORD_WEBHOOK_URL secret tapılmadı."
+            exit 1
+          fi
+
+          case "$CONCLUSION" in
+            success)
+              STATUS="SUCCESS"
+              COLOR=5763719
+              EMOJI="✅"
+              ;;
+            failure)
+              STATUS="FAILED"
+              COLOR=15548997
+              EMOJI="❌"
+              ;;
+            cancelled)
+              STATUS="CANCELLED"
+              COLOR=9807270
+              EMOJI="⚠️"
+              ;;
+            *)
+              STATUS="$CONCLUSION"
+              COLOR=16705372
+              EMOJI="ℹ️"
+              ;;
+          esac
+
+          RUN_URL="$SERVER_URL/$REPOSITORY/actions/runs/$RUN_ID"
+
+          PAYLOAD=$(jq -n \
+            --arg title "$EMOJI $WORKFLOW: $STATUS" \
+            --arg branch "$BRANCH" \
+            --arg actor "$ACTOR" \
+            --arg commit "$COMMIT" \
+            --arg repo "$REPOSITORY" \
+            --arg url "$RUN_URL" \
+            --argjson color "$COLOR" \
+            '{
+              username: "Sosial İş CI",
+              embeds: [{
+                title: $title,
+                color: $color,
+                fields: [
+                  {name: "Repository", value: $repo, inline: true},
+                  {name: "Branch", value: $branch, inline: true},
+                  {name: "İcra edən", value: $actor, inline: true},
+                  {name: "Commit", value: ($commit[:500] // "Məlumat yoxdur")}
+                ],
+                url: $url,
+                footer: {text: "Sosial İş GitHub Automation"},
+                timestamp: (now | todateiso8601)
+              }]
+            }')
+
+          curl --fail --silent --show-error \
+            -H "Content-Type: application/json" \
+            -d "$PAYLOAD" \
+            "$DISCORD_WEBHOOK_URL"
+
+          echo "Discord bildirişi göndərildi."
