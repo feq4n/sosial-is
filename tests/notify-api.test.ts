@@ -104,3 +104,13 @@ describe('POST /api/notify', () => {
 
   it('GET 405', () => { expect(GET().status).toBe(405); });
 });
+
+describe('sb_secret_ açarı', () => {
+  it('Authorization başlığı göndərilmir, yalnız apikey', async () => {
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'sb_secret_abc123';
+    await POST(req({ record: { id: NID } }));
+    const h = calls.find((c) => c.url.includes('/rest/v1/notifications?'))!.init!.headers as Record<string, string>;
+    expect(h.apikey).toBe('sb_secret_abc123');
+    expect(h.Authorization).toBeUndefined();
+  });
+});

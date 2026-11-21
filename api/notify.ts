@@ -51,7 +51,8 @@ async function sb<T>(cfg: { url: string; key: string }, path: string, init: Requ
   try {
     const res = await fetch(`${cfg.url}${path}`, {
       ...init,
-      headers: { apikey: cfg.key, Authorization: `Bearer ${cfg.key}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) },
+      // Yeni "sb_secret_..." açarları JWT deyil: Authorization başlığında göndərilsə Supabase 401 qaytarır (yalnız apikey).
+      headers: { apikey: cfg.key, ...(cfg.key.startsWith('sb_secret_') ? {} : { Authorization: `Bearer ${cfg.key}` }), 'Content-Type': 'application/json', ...(init.headers ?? {}) },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!res.ok) return null;
@@ -67,7 +68,8 @@ function absolute(href: string): string {
 async function sendPush(cfg: { url: string; key: string }, n: Notification, subs: Sub[]): Promise<number> {
   const pub = process.env.VAPID_PUBLIC_KEY?.trim() || process.env.VITE_VAPID_PUBLIC_KEY?.trim();
   const priv = process.env.VAPID_PRIVATE_KEY?.trim();
-  if (!pub || !priv || !subs.length) return 0;
+  if (!pub || !priv) { console.error('notify: VAPID keys are not configured'); return 0; }
+  if (!subs.length) return 0;
   const subject = process.env.VAPID_SUBJECT?.trim() || SITE_URL;
   const payload = JSON.stringify({ title: n.title, body: n.body, url: absolute(n.href), tag: n.kind, id: n.id });
   let sent = 0;
@@ -82,6 +84,8 @@ async function sendPush(cfg: { url: string; key: string }, n: Notification, subs
     } catch (e) {
       const code = (e as { statusCode?: number }).statusCode;
       if (code === 404 || code === 410) await sb(cfg, `/rest/v1/push_subscriptions?id=eq.${s.id}`, { method: 'DELETE' });
+      // 401/403 adətən VITE_VAPID_PUBLIC_KEY ilə VAPID_PRIVATE_KEY cütünün uyğunsuzluğudur (köhnə abunə yeni açarla işləmir).
+      else console.error('notify: push failed', { status: code ?? 'unknown', kind: n.kind });
     }
   }));
   return sent;
@@ -124,7 +128,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const rows = await sb<Notification[]>(cfg, `/rest/v1/notifications?id=eq.${id}&select=id,user_id,kind,title,body,href&limit=1`);
   const n = rows?.[0];
-  if (!n) return json(404, { error: 'not_found' });
+  if (!n) { console.error('notify: notification not found or database read failed'); return json(404, { error: 'not_found' }); }
 
   const prefs = (await sb<{ push_on: boolean; email_on: boolean }[]>(cfg, `/rest/v1/notification_prefs?user_id=eq.${n.user_id}&select=push_on,email_on&limit=1`))?.[0];
   const pushOn = prefs?.push_on ?? true;
@@ -133,6 +137,7 @@ export async function POST(request: Request): Promise<Response> {
   let pushed = 0; let emailed = false;
   if (pushOn && PUSH_KINDS.has(n.kind)) {
     const subs = (await sb<Sub[]>(cfg, `/rest/v1/push_subscriptions?user_id=eq.${n.user_id}&select=id,endpoint,p256dh,auth`)) ?? [];
+    if (!subs.length) console.error('notify: user has no push subscriptions');
     pushed = await sendPush(cfg, n, subs);
   }
   if (emailOn && EMAIL_KINDS.has(n.kind)) {
