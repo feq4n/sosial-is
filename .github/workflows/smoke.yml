@@ -16,17 +16,20 @@ permissions:
 
 jobs:
   smoke:
-    # deployment_status üçün yalnız uğurlu deploy; Vercel preview/production URL-ni özü verir
-    if: github.event_name != 'deployment_status' || github.event.deployment_status.state == 'success'
+    # deployment_status üçün yalnız uğurlu PRODUCTION deploy. Preview ünvanları Vercel Authentication ilə qorunur,
+    # ona görə onlar yoxlanmır; real domen (SITE) yoxlanır.
+    if: >-
+      github.event_name != 'deployment_status' ||
+      (github.event.deployment_status.state == 'success' && startsWith(github.event.deployment.environment, 'Production'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Yoxlamalar
         env:
-          EVENT_URL: ${{ github.event.deployment_status.environment_url }}
           INPUT_URL: ${{ github.event.inputs.url }}
         run: |
-          BASE="${INPUT_URL:-${EVENT_URL:-https://sosial-is.info}}"
+          # Susmaya görə həmişə real domen; əl ilə işə salanda "url" ilə dəyişmək olar
+          BASE="${INPUT_URL:-https://sosial-is.info}"
           BASE="${BASE%/}"
           echo "Yoxlanan ünvan: $BASE"
           fail=0
@@ -35,15 +38,20 @@ jobs:
           code() { curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$@"; }
           hdrs() { curl -sI --max-time 20 "$1" | tr -d '\r'; }
 
-          # Preview ünvanları Vercel qorumasında ola bilər (401): onda başlıq yoxlamasını atlayırıq
-          if [ "$(code "$BASE/")" = "401" ]; then echo "Ünvan Vercel qorumasındadır (401), atlandı."; exit 0; fi
+          # Vercel qorumalı ünvan (401/403 və ya vercel.com-a yönləndirmə): saytı yox, qorumanı görürük, atlayırıq
+          home="$(code "$BASE/")"
+          if [ "$home" = "401" ] || [ "$home" = "403" ] || hdrs "$BASE/" | grep -qi '^location:.*vercel\.com'; then
+            echo "::warning::$BASE Vercel qorumasındadır (HTTP $home), smoke test atlandı."; exit 0
+          fi
 
           for p in / /announcements /materials /schedule /about /contact /sitemap.xml /robots.txt /manifest.webmanifest /sw.js /favicon.ico; do
-            [ "$(code "$BASE$p")" = "200" ] || err "$p 200 qaytarmadı"
+            c="$(code "$BASE$p")"
+            [ "$c" = "200" ] || err "$p 200 qaytarmadı (HTTP $c)"
           done
 
           for p in /api/chat /api/notify; do
-            [ "$(code "$BASE$p")" = "405" ] || err "GET $p 405 qaytarmalı idi"
+            c="$(code "$BASE$p")"
+            [ "$c" = "405" ] || err "GET $p 405 qaytarmalı idi (HTTP $c)"
           done
           [ "$(code -X POST -H 'x-webhook-secret: yanlis' -H 'Content-Type: application/json' -d '{}' "$BASE/api/notify")" != "200" ] || err "/api/notify yanlış secret ilə qəbul etdi"
 
