@@ -6,6 +6,7 @@ import { ThemeProvider } from '@/context/ThemeContext';
 import { ToastProvider } from '@/components/Toast';
 import AppRoutes from '@/routes/AppRoutes';
 import { useTimetable } from '@/services/timetable';
+import { InstallPrompt } from '@/components/InstallPrompt';
 
 // Sosial İş AI çatı ayrıca (lazy) yüklənir: ilk səhifə yükünə təsir etmir
 const ChatWidget = lazy(() => import('@/components/chat/ChatWidget'));
@@ -20,6 +21,7 @@ export default function App() {
           <AuthProvider>
             <ToastProvider>
               <AppRoutes />
+              <InstallPrompt />
               <Suspense fallback={null}><ChatWidget /></Suspense>
             </ToastProvider>
           </AuthProvider>
