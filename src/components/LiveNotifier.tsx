@@ -40,6 +40,11 @@ export function LiveNotifier() {
     toast.info(`Yeni tədbir: ${short(str(c.new.title))}`);
   });
 
+  // Yeni form açıldı (daimi bildiriş cədvəlindən; mesaj/cavab üçün yuxarıdakı abunəliklər kifayətdir)
+  useRealtime({ table: 'notifications', event: 'INSERT', filter: uid ? `user_id=eq.${uid}` : undefined, enabled: !!uid }, (c) => {
+    if (str(c.new.kind) === 'form') toast.info(`${short(str(c.new.title))}: ${short(str(c.new.body))}`);
+  });
+
   // Admin: əlaqə formundan yeni müraciət
   useRealtime({ table: 'contact_messages', event: 'INSERT', enabled: !!uid && role === 'admin' }, (c) => {
     toast.info(`Yeni müraciət: ${short(str(c.new.subject))}`);

@@ -1,0 +1,106 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const sendNotification = vi.fn();
+vi.mock('web-push', () => ({ default: { sendNotification: (...a: unknown[]) => sendNotification(...a) } }));
+
+import { GET, POST } from '../api/notify';
+
+const SECRET = 'test-webhook-secret-123';
+const NID = '11111111-1111-4111-8111-111111111111';
+const UID = '22222222-2222-4222-8222-222222222222';
+
+const req = (body: unknown, headers: Record<string, string> = { 'x-webhook-secret': SECRET }) =>
+  new Request('https://sosial-is.test/api/notify', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+
+let notif: Record<string, unknown> | null;
+let prefs: Record<string, unknown>[];
+let subs: Record<string, unknown>[];
+let calls: { url: string; init?: RequestInit }[];
+
+beforeEach(() => {
+  process.env.NOTIFY_WEBHOOK_SECRET = SECRET;
+  process.env.SUPABASE_URL = 'https://proj.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role-xyz';
+  process.env.VAPID_PUBLIC_KEY = 'pub'; process.env.VAPID_PRIVATE_KEY = 'priv';
+  process.env.RESEND_API_KEY = 're_test'; process.env.NOTIFY_EMAIL_FROM = 'Sosial İş <noreply@sosial-is.info>';
+  notif = { id: NID, user_id: UID, kind: 'reply', title: 'Yeni cavab: Elnur', body: '<b>Salam</b>', href: '/dashboard/messages' };
+  prefs = []; subs = [{ id: 's1', endpoint: 'https://push.example/1', p256dh: 'k', auth: 'a' }]; calls = [];
+  sendNotification.mockReset(); sendNotification.mockResolvedValue({});
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    calls.push({ url, init });
+    const ok = (b: unknown) => new Response(JSON.stringify(b), { status: 200 });
+    if (url.includes('/rest/v1/notifications?')) return ok(notif ? [notif] : []);
+    if (url.includes('/rest/v1/notification_prefs?')) return ok(prefs);
+    if (url.includes('/rest/v1/push_subscriptions?user_id')) return ok(subs);
+    if (url.includes('/rest/v1/push_subscriptions?id')) return new Response(null, { status: 204 });
+    if (url.includes('/auth/v1/admin/users/')) return ok({ email: 'stu@example.com' });
+    if (url.startsWith('https://api.resend.com/emails')) return ok({ id: 'e1' });
+    return new Response('{}', { status: 404 });
+  }));
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe('POST /api/notify', () => {
+  it('gizli başlıq olmadan və ya səhv başlıqla 401 qaytarır, heç nə göndərilmir', async () => {
+    expect((await POST(req({ record: { id: NID } }, {}))).status).toBe(401);
+    expect((await POST(req({ record: { id: NID } }, { 'x-webhook-secret': 'wrong' }))).status).toBe(401);
+    expect(sendNotification).not.toHaveBeenCalled();
+    expect(calls).toHaveLength(0);
+  });
+
+  it('konfiqurasiya yoxdursa 503', async () => {
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    expect((await POST(req({ record: { id: NID } }))).status).toBe(503);
+  });
+
+  it('etibarsız id üçün 400, tapılmayan sətir üçün 404', async () => {
+    expect((await POST(req({ record: { id: 'not-a-uuid' } }))).status).toBe(400);
+    notif = null;
+    expect((await POST(req({ record: { id: NID } }))).status).toBe(404);
+  });
+
+  it('reply: push və e-poçt göndərilir; e-poçtda HTML escape olunur, gövdədəki məzmuna güvənilmir', async () => {
+    const res = await POST(req({ record: { id: NID, title: 'SAXTA', user_id: 'other' } }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, pushed: 1, emailed: true });
+    const payload = JSON.parse(sendNotification.mock.calls[0][1] as string);
+    expect(payload.title).toBe('Yeni cavab: Elnur');
+    expect(payload.url).toBe('https://sosial-is.info/dashboard/messages');
+    const mail = calls.find((c) => c.url.includes('resend'))!;
+    const sent = JSON.parse(String(mail.init!.body));
+    expect(sent.to).toEqual(['stu@example.com']);
+    expect(sent.html).toContain('&lt;b&gt;Salam&lt;/b&gt;');
+    expect(sent.html).not.toContain('<b>Salam</b>');
+    // service_role açarı yalnız Supabase-ə gedir, Resend-ə yox
+    expect((mail.init!.headers as Record<string, string>).Authorization).toBe('Bearer re_test');
+  });
+
+  it('form növü üçün yalnız push (e-poçt yoxdur)', async () => {
+    notif = { ...notif!, kind: 'form', href: '/f/abc123' };
+    const body = await (await POST(req({ record: { id: NID } }))).json();
+    expect(body).toMatchObject({ pushed: 1, emailed: false });
+  });
+
+  it('istifadəçi seçimləri nəzərə alınır', async () => {
+    prefs = [{ push_on: false, email_on: false }];
+    const body = await (await POST(req({ record: { id: NID } }))).json();
+    expect(body).toMatchObject({ pushed: 0, emailed: false });
+    expect(sendNotification).not.toHaveBeenCalled();
+  });
+
+  it('ölmüş abunəlik (410) silinir', async () => {
+    sendNotification.mockRejectedValue(Object.assign(new Error('gone'), { statusCode: 410 }));
+    const body = await (await POST(req({ record: { id: NID } }))).json();
+    expect(body.pushed).toBe(0);
+    expect(calls.some((c) => c.url.includes('push_subscriptions?id=eq.s1') && c.init?.method === 'DELETE')).toBe(true);
+  });
+
+  it('təhlükəli href ("//evil") sayt kökünə yönləndirilmir, bildiriş səhifəsinə düşür', async () => {
+    notif = { ...notif!, href: '//evil.example' };
+    await POST(req({ record: { id: NID } }));
+    expect(JSON.parse(sendNotification.mock.calls[0][1] as string).url).toBe('https://sosial-is.info/dashboard/notifications');
+  });
+
+  it('GET 405', () => { expect(GET().status).toBe(405); });
+});

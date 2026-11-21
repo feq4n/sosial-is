@@ -6,6 +6,7 @@ import { useRealtime } from '@/hooks/useRealtime';
 import { useSeo } from '@/hooks/useSeo';
 import { useToast } from '@/components/Toast';
 import { Badge, Button, Card, EmptyState, ErrorState, ListSkeleton, PageHeader, cx } from '@/components/ui';
+import { NotificationSettings } from '@/components/NotificationSettings';
 import { StaffMessageDialog } from '@/components/StaffMessageViews';
 import { listInboxMessages, markStaffMessageRead } from '@/services/staffMessages';
 import { fromRow } from '@/services/db';
@@ -49,6 +50,7 @@ export function AdminInbox() {
   return (
     <>
       <PageHeader title="Mesajlarım" text={unread ? `${unread} oxunmamış mesajınız var.` : 'Tələbələrin sizə göndərdiyi müraciətlər.'} />
+      <NotificationSettings />
       {loading ? <ListSkeleton rows={3} /> : error ? <ErrorState message={error} onRetry={reload} /> :
         data?.length ? (
           <ul className="grid gap-3">

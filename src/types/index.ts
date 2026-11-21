@@ -81,9 +81,12 @@ export interface PersonalNote {
   createdAt: string;
 }
 
+export type StoredNotificationKind = 'message' | 'reply' | 'message_read' | 'form' | 'schedule' | 'system';
+export interface NotificationPrefs { push: boolean; email: boolean }
+
 export interface NotificationItem {
   key: string;
-  kind: 'announcement' | 'event';
+  kind: 'announcement' | 'event' | StoredNotificationKind;
   title: string;
   text: string;
   href: string;

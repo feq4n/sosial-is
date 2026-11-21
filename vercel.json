@@ -4,11 +4,12 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
-    "api/chat.ts": { "maxDuration": 30 }
+    "api/chat.ts": { "maxDuration": 30 },
+    "api/notify.ts": { "maxDuration": 20 }
   },
   "rewrites": [
     {
-      "source": "/((?!api/|assets/|sitemap\\.xml$|robots\\.txt$|og-image\\.png$|logo-profile\\.png$|favicon\\.ico$|favicon-32\\.png$|apple-touch-icon\\.png$|icon-192\\.png$|icon-512\\.png$).*)",
+      "source": "/((?!api/|assets/|sw\\.js$|sitemap\\.xml$|robots\\.txt$|og-image\\.png$|logo-profile\\.png$|favicon\\.ico$|favicon-32\\.png$|apple-touch-icon\\.png$|icon-192\\.png$|icon-512\\.png$).*)",
       "destination": "/index.html"
     }
   ],
@@ -104,6 +105,14 @@
           "key": "X-Robots-Tag",
           "value": "noindex, nofollow"
         }
+      ]
+    },
+    {
+      "source": "/sw.js",
+      "headers": [
+        { "key": "Content-Type", "value": "text/javascript; charset=utf-8" },
+        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" },
+        { "key": "Service-Worker-Allowed", "value": "/" }
       ]
     },
     {
