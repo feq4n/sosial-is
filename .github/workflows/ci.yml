@@ -1,0 +1,88 @@
+# Sosial İş — CI: tip yoxlaması, vahid testlər, build, miqrasiya testləri və PostgreSQL RLS testləri.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Tip yoxlaması, testlər, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Tip yoxlaması
+        run: npm run lint
+      - name: Testlər
+        run: npm test
+      - name: Build
+        run: npm run build
+        env:
+          # Build zamanı həqiqi açar lazım deyil; yalnız konfiqurasiyanın boş olması xətası verməsin
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+
+  migration:
+    name: Miqrasiya skripti testləri
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: migration/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: migration
+      - run: npm test
+        working-directory: migration
+
+  rls:
+    name: PostgreSQL RLS testləri
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Miqrasiyalar + RLS yoxlamaları
+        run: |
+          set -o pipefail
+          # run-local-pg.sh yalnız PASS/FAIL sətirlərini çap edir, FAIL olsa belə 0 qaytara bilər:
+          # nəticəni özümüz yoxlayırıq.
+          bash supabase/tests/run-local-pg.sh | tee rls.log
+          if grep -Eq "FAIL|ERROR" rls.log; then
+            echo "::error::RLS testlərində uğursuzluq var"; exit 1
+          fi
+          if ! grep -q "BÜTÜN RLS TESTLƏRİ KEÇDİ" rls.log; then
+            echo "::error::RLS testləri axıra qədər işləmədi"; exit 1
+          fi

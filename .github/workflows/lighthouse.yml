@@ -1,0 +1,26 @@
+# Lighthouse CI: əsas ictimai səhifələrdə performans, əlçatanlıq, best practices və SEO balı.
+# İlk mərhələdə yalnız xəbərdarlıq (warn) verir; real ballar bəlli olandan sonra "error"a keçirin (lighthouserc.json).
+name: Lighthouse
+
+on:
+  pull_request:
+    paths: ['src/**', 'index.html', 'public/**', 'vite.config.ts', 'package.json', 'lighthouserc.json']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lighthouse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+        env:
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+      - run: npx --yes @lhci/cli@0.14.0 autorun

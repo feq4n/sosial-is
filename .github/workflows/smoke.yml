@@ -1,0 +1,62 @@
+# Deploydan sonra smoke test: Vercel deploy bitəndə, hər gün və əl ilə işləyir.
+name: Smoke test
+
+on:
+  deployment_status:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: 'Yoxlanacaq ünvan (boş = https://sosial-is.info)'
+        required: false
+  schedule:
+    - cron: '23 5 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    # deployment_status üçün yalnız uğurlu deploy; Vercel preview/production URL-ni özü verir
+    if: github.event_name != 'deployment_status' || github.event.deployment_status.state == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Yoxlamalar
+        env:
+          EVENT_URL: ${{ github.event.deployment_status.environment_url }}
+          INPUT_URL: ${{ github.event.inputs.url }}
+        run: |
+          BASE="${INPUT_URL:-${EVENT_URL:-https://sosial-is.info}}"
+          BASE="${BASE%/}"
+          echo "Yoxlanan ünvan: $BASE"
+          fail=0
+          err() { echo "::error::$1"; fail=1; }
+
+          code() { curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$@"; }
+          hdrs() { curl -sI --max-time 20 "$1" | tr -d '\r'; }
+
+          # Preview ünvanları Vercel qorumasında ola bilər (401): onda başlıq yoxlamasını atlayırıq
+          if [ "$(code "$BASE/")" = "401" ]; then echo "Ünvan Vercel qorumasındadır (401), atlandı."; exit 0; fi
+
+          for p in / /announcements /materials /schedule /about /contact /sitemap.xml /robots.txt /manifest.webmanifest /sw.js /favicon.ico; do
+            [ "$(code "$BASE$p")" = "200" ] || err "$p 200 qaytarmadı"
+          done
+
+          for p in /api/chat /api/notify; do
+            [ "$(code "$BASE$p")" = "405" ] || err "GET $p 405 qaytarmalı idi"
+          done
+          [ "$(code -X POST -H 'x-webhook-secret: yanlis' -H 'Content-Type: application/json' -d '{}' "$BASE/api/notify")" != "200" ] || err "/api/notify yanlış secret ilə qəbul etdi"
+
+          H="$(hdrs "$BASE/")"
+          echo "$H" | grep -qi '^x-content-type-options: nosniff' || err "X-Content-Type-Options yoxdur"
+          echo "$H" | grep -qi '^x-frame-options: DENY' || err "X-Frame-Options yoxdur"
+          echo "$H" | grep -qi '^referrer-policy:' || err "Referrer-Policy yoxdur"
+          echo "$H" | grep -qi '^content-security-policy:' || echo "::warning::Content-Security-Policy hələ yoxdur"
+          hdrs "$BASE/admin" | grep -qi '^x-robots-tag:.*noindex' || err "/admin noindex qaytarmır"
+          hdrs "$BASE/sw.js" | grep -qi '^content-type:.*javascript' || err "sw.js MIME növü səhvdir"
+
+          curl -s --max-time 20 "$BASE/sitemap.xml" | grep -q '<urlset' || err "sitemap.xml düzgün deyil"
+          curl -s --max-time 20 "$BASE/robots.txt" | grep -q 'Disallow: /admin' || err "robots.txt /admin-i bağlamır"
+          curl -s --max-time 20 "$BASE/" | grep -q 'id="root"' || err "Ana səhifədə #root yoxdur"
+
+          exit $fail
