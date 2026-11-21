@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, CalendarCheck } from 'lucide-react';
 import { useAsync } from '@/hooks/useAsync';
+import { useRealtime } from '@/hooks/useRealtime';
 import { useSeo } from '@/hooks/useSeo';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/Toast';
@@ -16,7 +17,8 @@ import type { EventCategory } from '@/types';
 
 export function Events() {
   useSeo('Tədbirlər', 'ADPK ixtisaslarının seminar, konfrans və könüllülük tədbirləri.');
-  const { data, loading, error, reload } = useAsync(() => eventsApi.list(), []);
+  const { data, loading, error, reload, refresh } = useAsync(() => eventsApi.list(), []);
+  useRealtime({ table: 'events' }, refresh, refresh);
   const [cat, setCat] = useState<'' | EventCategory>('');
   const [showPast, setShowPast] = useState(false);
   const now = new Date().toISOString();

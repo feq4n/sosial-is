@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { STAFF_MESSAGES_CHANGED, normalizeSpaces, validateStaffMessageFields } from '@/lib/staffMessages';
-import type { StaffMessage } from '@/types';
+import type { StaffMessage, StaffReply } from '@/types';
 import { fromRow, need, unwrap } from './db';
 
 const COLS = 'id, sender_id, recipient_id, subject, message, status, created_at, read_at, sender_name, sender_group, recipient_name';
@@ -56,6 +56,45 @@ export async function countUnreadStaffMessages(uid: string): Promise<number> {
   const res = await supabase.from('staff_messages').select('id', { count: 'exact', head: true }).eq('recipient_id', uid).eq('status', 'sent');
   if (res.error) throw res.error;
   return res.count ?? 0;
+}
+
+// ---------------------------------------------------------------------------
+// Cavablar (mesaj zənciri): supabase/migrations/20261010000001_realtime_and_staff_replies.sql
+// ---------------------------------------------------------------------------
+export const REPLY_MAX = 3000;
+const RCOLS = 'id, message_id, author_id, author_name, body, created_at, read_at';
+const mapReply = (row: Record<string, unknown>) => fromRow<StaffReply>(row, ['createdAt', 'readAt']);
+export const replyFromRow = mapReply;
+
+export async function listReplies(messageId: string): Promise<StaffReply[]> {
+  need();
+  const rows = unwrap(await supabase.from('staff_message_replies').select(RCOLS).eq('message_id', messageId).order('created_at', { ascending: true })) as Record<string, unknown>[];
+  return rows.map(mapReply);
+}
+
+/** Cavab göndərir (yalnız mesajın iştirakçıları; müəllif və vaxt serverdə təyin olunur). */
+export async function sendReply(messageId: string, body: string): Promise<StaffReply> {
+  need();
+  const text = body.trim();
+  if (!text || text.length > REPLY_MAX) throw Object.assign(new Error('invalid-reply'), { code: 'validation_failed' });
+  const row = unwrap(await supabase.from('staff_message_replies').insert({ message_id: messageId, body: text }).select(RCOLS).single()) as Record<string, unknown>;
+  notifyChanged();
+  return mapReply(row);
+}
+
+/** Qarşı tərəfin cavablarını oxundu işarələyir (öz cavabları dəyişmir). */
+export async function markRepliesRead(messageId: string): Promise<number> {
+  need();
+  const n = unwrap(await supabase.rpc('mark_staff_replies_read', { p_message_id: messageId })) as number | null;
+  notifyChanged();
+  return n ?? 0;
+}
+
+/** Oxunmamış cavab sayı. asRecipient=true: əməkdaş qutusu; false: tələbənin göndərdikləri. */
+export async function countUnreadReplies(asRecipient: boolean): Promise<number> {
+  need();
+  const n = unwrap(await supabase.rpc('count_unread_staff_replies', { p_as_recipient: asRecipient })) as number | null;
+  return n ?? 0;
 }
 
 function notifyChanged() {

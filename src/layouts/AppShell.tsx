@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { LogOut, Menu, X } from 'lucide-react';
+import { LiveNotifier } from '@/components/LiveNotifier';
 import { Logo } from '@/components/Logo';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { cx } from '@/components/ui';
@@ -51,6 +52,7 @@ export default function AppShell({ items, title, extra }: { items: NavItem[]; ti
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[17rem_1fr]">
       <a href="#main" className="skip-link">Əsas məzmuna keç</a>
+      <LiveNotifier />
       <aside className="sticky top-0 hidden h-dvh border-r border-line bg-surface lg:block">{sidebar}</aside>
 
       <div className="min-w-0">

@@ -20,6 +20,8 @@ const FORM_ERRORS: Record<string, string> = {
   'invalid-message': 'Ad, qrup, mövzu və mesaj düzgün doldurulmalıdır.',
   'invalid-sender-name': 'Ad və soyadı düzgün daxil edin.',
   'invalid-sender-group': 'Qrupu düzgün daxil edin.',
+  'guest-no-reply': 'Bu mesajı hesabsız istifadəçi göndərib, ona cavab vermək mümkün deyil.',
+  'reply-not-allowed': 'Bu mesaja cavab vermək icazəniz yoxdur.',
 };
 
 /** İstifadəçiyə texniki detalları göstərmədən, Azərbaycan dilində aydın mesaj qaytarır. */

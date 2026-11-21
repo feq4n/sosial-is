@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, Search, Star } from 'lucide-react';
 import { useAsync } from '@/hooks/useAsync';
+import { useRealtime } from '@/hooks/useRealtime';
 import { useSeo } from '@/hooks/useSeo';
 import { announcementsApi, isSampleMode } from '@/services/content';
 import { AnnouncementCard } from '@/components/cards';
@@ -12,7 +13,8 @@ import type { AnnouncementCategory } from '@/types';
 
 export function Announcements() {
   useSeo('Elanlar', 'ADPK ixtisaslarının (Sosial İş, KŞATS, KŞŞİ) son elanları: tədris, imtahan, təcrübə və tələbə həyatı.');
-  const { data, loading, error, reload } = useAsync(() => announcementsApi.list(), []);
+  const { data, loading, error, reload, refresh } = useAsync(() => announcementsApi.list(), []);
+  useRealtime({ table: 'announcements' }, refresh, refresh);
   const [q, setQ] = useState('');
   const [cat, setCat] = useState<'' | AnnouncementCategory>('');
   const [order, setOrder] = useState<'new' | 'old'>('new');

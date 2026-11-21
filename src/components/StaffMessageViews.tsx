@@ -1,4 +1,5 @@
 import { Badge, Button, Modal } from '@/components/ui';
+import { StaffThread } from '@/components/StaffThread';
 import { formatDateTime } from '@/utils/format';
 import type { StaffMessage } from '@/types';
 
@@ -7,7 +8,7 @@ export function StaffMessageStatusBadge({ status }: { status: StaffMessage['stat
 }
 
 /** Mesajın tam məzmunu (yalnız oxumaq üçün: redaktə, silmə və yönləndirmə yoxdur). */
-export function StaffMessageDialog({ message, perspective, onClose }: { message: StaffMessage | null; perspective: 'sender' | 'recipient'; onClose: () => void }) {
+export function StaffMessageDialog({ message, perspective, viewerId, onClose }: { message: StaffMessage | null; perspective: 'sender' | 'recipient'; viewerId?: string; onClose: () => void }) {
   return (
     <Modal open={!!message} onClose={onClose} title={message?.subject ?? 'Mesaj'} wide>
       {message && (
@@ -30,6 +31,7 @@ export function StaffMessageDialog({ message, perspective, onClose }: { message:
             </dl>
           )}
           <p className="whitespace-pre-wrap break-words rounded-xl bg-surface-2 p-4" data-testid="staff-message-body">{message.message}</p>
+          {viewerId && <StaffThread key={message.id} message={message} viewerId={viewerId} />}
           <div className="flex justify-end"><Button variant="secondary" onClick={onClose}>Bağla</Button></div>
         </div>
       )}

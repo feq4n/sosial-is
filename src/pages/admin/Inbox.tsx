@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { Inbox } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useAsync } from '@/hooks/useAsync';
+import { useRealtime } from '@/hooks/useRealtime';
 import { useSeo } from '@/hooks/useSeo';
 import { useToast } from '@/components/Toast';
 import { Badge, Button, Card, EmptyState, ErrorState, ListSkeleton, PageHeader, cx } from '@/components/ui';
 import { StaffMessageDialog } from '@/components/StaffMessageViews';
 import { listInboxMessages, markStaffMessageRead } from '@/services/staffMessages';
+import { fromRow } from '@/services/db';
 import { friendlyError } from '@/utils/errors';
 import { formatDateTime } from '@/utils/format';
 import type { StaffMessage } from '@/types';
@@ -16,8 +18,18 @@ export function AdminInbox() {
   useSeo('Mesajlarım', undefined, { noindex: true });
   const { user } = useAuth();
   const toast = useToast();
-  const { data, loading, error, reload, setData } = useAsync(() => (user ? listInboxMessages(user.uid) : Promise.resolve([] as StaffMessage[])), [user?.uid]);
+  const { data, loading, error, reload, refresh, setData } = useAsync(() => (user ? listInboxMessages(user.uid) : Promise.resolve([] as StaffMessage[])), [user?.uid]);
   const [open, setOpen] = useState<StaffMessage | null>(null);
+
+  // Tələbə yeni mesaj göndərən kimi siyahıda görünür (səhifəni yeniləmək lazım deyil).
+  useRealtime<Record<string, unknown>>({ table: 'staff_messages', filter: user ? `recipient_id=eq.${user.uid}` : undefined, enabled: !!user }, (c) => {
+    if (c.eventType === 'DELETE') { const id = String(c.old.id ?? ''); setData((p) => (p ?? []).filter((m) => m.id !== id)); return; }
+    const m = fromRow<StaffMessage>(c.new, ['createdAt', 'readAt']);
+    setData((p) => {
+      const prev = p ?? [];
+      return prev.some((x) => x.id === m.id) ? prev.map((x) => (x.id === m.id ? { ...x, ...m } : x)) : [m, ...prev];
+    });
+  }, refresh);
 
   const openMessage = async (m: StaffMessage) => {
     setOpen(m);
@@ -60,7 +72,7 @@ export function AdminInbox() {
             })}
           </ul>
         ) : <EmptyState icon={<Inbox className="size-7" aria-hidden />} title="Hələ mesaj yoxdur" text="Tələbələr sizə mesaj göndərdikdə burada görünəcək." />}
-      <StaffMessageDialog message={open} perspective="recipient" onClose={() => setOpen(null)} />
+      <StaffMessageDialog message={open} perspective="recipient" viewerId={user?.uid} onClose={() => setOpen(null)} />
     </>
   );
 }

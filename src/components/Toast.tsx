@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { CheckCircle2, XCircle } from 'lucide-react';
+import { Bell, CheckCircle2, XCircle } from 'lucide-react';
 
-type T = { id: number; kind: 'success' | 'error'; text: string };
-const Ctx = createContext<{ success: (t: string) => void; error: (t: string) => void } | null>(null);
+type T = { id: number; kind: 'success' | 'error' | 'info'; text: string };
+const Ctx = createContext<{ success: (t: string) => void; error: (t: string) => void; info: (t: string) => void } | null>(null);
 export const useToast = () => { const v = useContext(Ctx); if (!v) throw new Error('ToastProvider yoxdur'); return v; };
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -13,7 +13,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setItems((s) => [...s, { id, kind, text }]);
     setTimeout(() => setItems((s) => s.filter((x) => x.id !== id)), 4500);
   }, []);
-  const api = useMemo(() => ({ success: (t: string) => push('success', t), error: (t: string) => push('error', t) }), [push]);
+  const api = useMemo(() => ({ success: (t: string) => push('success', t), error: (t: string) => push('error', t), info: (t: string) => push('info', t) }), [push]);
   return (
     <Ctx.Provider value={api}>
       {children}
@@ -22,7 +22,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           {items.map((t) => (
             <motion.div key={t.id} layout initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
               className="pointer-events-auto flex max-w-md items-center gap-2.5 rounded-xl border border-line bg-surface px-4 py-3 text-sm font-semibold shadow-pop">
-              {t.kind === 'success' ? <CheckCircle2 className="size-5 text-success" aria-hidden /> : <XCircle className="size-5 text-danger" aria-hidden />}
+              {t.kind === 'success' ? <CheckCircle2 className="size-5 text-success" aria-hidden /> : t.kind === 'info' ? <Bell className="size-5 text-brand" aria-hidden /> : <XCircle className="size-5 text-danger" aria-hidden />}
               {t.text}
             </motion.div>
           ))}

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Mail, MailOpen, Search, ShieldCheck, Trash2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useAsync } from '@/hooks/useAsync';
+import { useRealtime } from '@/hooks/useRealtime';
 import { useSeo } from '@/hooks/useSeo';
 import { useToast } from '@/components/Toast';
 import { deleteMessage, listMessages, listUsers, markMessageRead, setUserRole } from '@/services/users';
@@ -72,7 +73,8 @@ export function AdminUsers() {
 export function AdminMessages() {
   useSeo('Mesajlar (admin)', undefined, { noindex: true });
   const toast = useToast();
-  const { data, loading, error, reload } = useAsync(() => listMessages(), []);
+  const { data, loading, error, reload, refresh } = useAsync(() => listMessages(), []);
+  useRealtime({ table: 'contact_messages' }, refresh, refresh);
   const [open, setOpen] = useState<ContactMessage | null>(null);
   const [del, setDel] = useState<ContactMessage | null>(null);
   const [busy, setBusy] = useState(false);

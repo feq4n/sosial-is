@@ -143,3 +143,14 @@ export interface StaffMessage {
   senderGroup?: string;
   recipientName: string;
 }
+
+/** Mesaja cavab (əməkdaş ↔ tələbə). readAt yalnız qarşı tərəf açanda təyin olunur. */
+export interface StaffReply {
+  id: string;
+  messageId: string;
+  authorId: string;
+  authorName: string;
+  body: string;
+  createdAt: string;
+  readAt?: string;
+}

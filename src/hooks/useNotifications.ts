@@ -3,6 +3,7 @@ import { useAuth } from '@/context/AuthContext';
 import { announcementsApi, eventsApi } from '@/services/content';
 import { listReadKeys, markRead } from '@/services/personal';
 import { useAsync } from './useAsync';
+import { useRealtime } from './useRealtime';
 import type { NotificationItem } from '@/types';
 
 /** Bildirişlər elan və tədbirlərdən törədilir; oxunma vəziyyəti users/{uid}/notificationReads-də saxlanılır. */
@@ -20,6 +21,10 @@ export function useNotifications() {
     ].sort((a, b) => b.date.localeCompare(a.date));
     return { items };
   }, [user?.uid]);
+
+  // Yeni elan / tədbir dərhal bildiriş kimi görünür.
+  useRealtime({ table: 'announcements', enabled: !!user }, src.refresh, src.refresh);
+  useRealtime({ table: 'events', enabled: !!user }, src.refresh, src.refresh);
 
   const items = src.data?.items ?? [];
   const unread = useMemo(() => items.filter((i) => !i.read).length, [items]);
