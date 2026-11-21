@@ -171,7 +171,8 @@ create table public.notification_prefs (
 alter table public.notification_prefs enable row level security;
 revoke all on public.notification_prefs from anon, authenticated;
 grant select on public.notification_prefs to authenticated;
-grant insert (push_on, email_on), update (push_on, email_on) on public.notification_prefs to authenticated;
+-- user_id də yazılır (upsert göndərir); RLS with check onu auth.uid() ilə məhdudlaşdırır.
+grant insert (user_id, push_on, email_on), update (user_id, push_on, email_on) on public.notification_prefs to authenticated;
 
 create policy notification_prefs_select_own on public.notification_prefs
   for select to authenticated using (user_id = (select auth.uid()));
