@@ -7,7 +7,10 @@ import { Logo } from '@/components/Logo';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { cx } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
+import { usePushSync } from '@/hooks/usePushSync';
 import { useTabBadge } from '@/hooks/useTabBadge';
+import { disablePush } from '@/lib/push';
+import { deletePushSubscription } from '@/services/notifications';
 import { roleLabels } from '@/utils/labels';
 
 export interface NavItem { to: string; label: string; icon: ReactNode; end?: boolean; badge?: number }
@@ -18,11 +21,16 @@ export default function AppShell({ items, title, extra }: { items: NavItem[]; ti
   const { pathname } = useLocation();
   const nav = useNavigate();
   const reduce = useReducedMotion();
+  usePushSync();
   useTabBadge(items.reduce((sum, i) => sum + (i.badge ?? 0), 0));
   useEffect(() => { setOpen(false); window.scrollTo(0, 0); }, [pathname]);
 
   const name = profile ? `${profile.firstName} ${profile.lastName}` : user?.email ?? '';
-  const out = async () => { await logout(); nav('/'); };
+  // Çıxışda bu cihazın push abunəsi hesabdan silinir: ortaq cihazda növbəti şəxs əvvəlkinin bildirişini almasın.
+  const out = async () => {
+    try { const endpoint = await disablePush(); if (endpoint) await deletePushSubscription(endpoint); } catch { /* çıxışı əngəlləmir */ }
+    await logout(); nav('/');
+  };
 
   const sidebar = (
     <div className="flex h-full flex-col gap-6 p-5">
