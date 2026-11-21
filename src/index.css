@@ -10,16 +10,19 @@
   --muted: #55645a;
   --line: #e1e8e3;
   --field: #ffffff;
-  --field-line: #cbd5ce;
-  --placeholder: #7a877e;
+  --field-line: #8a978f;
+  --placeholder: #66736b;
   --overlay: rgb(15 23 18 / 0.5);
   --brand: #087a50;
   --brand-dark: #075c40;
   --brand-ink: #ffffff;
   --brand-soft: #e8f5ee;
-  --accent: #0d8a5c;
+  --accent: #0a7f55;
   --accent-soft: #e1f4ea;
   --accent-ink: #0a4a32;
+  --warn: #92520a;
+  --warn-soft: #fdf1dc;
+  --warn-line: #e8c58a;
   --danger: #b3261e;
   --danger-soft: #fbe4e2;
   --danger-ink: #ffffff;
@@ -48,6 +51,9 @@
   --accent: #7fd6ab;
   --accent-soft: #1c2f26;
   --accent-ink: #062a1c;
+  --warn: #f5b45a;
+  --warn-soft: #2e2412;
+  --warn-line: #6b4d1c;
   --danger: #ff9d95;
   --danger-soft: #35201f;
   --danger-ink: #3a0f0c;
@@ -79,6 +85,9 @@
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
   --color-accent-ink: var(--accent-ink);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-warn-line: var(--warn-line);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-danger-ink: var(--danger-ink);
@@ -86,6 +95,38 @@
   --color-success-soft: var(--success-soft);
   --shadow-card: var(--shadow);
   --shadow-pop: var(--shadow-lg);
+}
+
+/* Panel (kabinet və idarəetmə): Supabase Studio-dan ilhamlanmış sıx, neytral səthlər və yaşıl vurğu. Yalnız .studio daxilində. */
+.studio {
+  --bg: #fcfcfc; --surface: #ffffff; --surface-2: #f4f4f5; --line: #e4e4e7;
+  --field: #ffffff; --field-line: #8b8b8b; --placeholder: #707070;
+  --ink: #171717; --muted: #5c5c5c;
+  --brand: #14754c; --brand-dark: #0f5d3c; --brand-ink: #ffffff; --brand-soft: #e7f1ec;
+  --accent: #14754c; --accent-soft: #e7f1ec; --accent-ink: #0f5d3c;
+  --danger: #c0261c; --danger-soft: #fbe4e2;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+  --shadow-lg: 0 8px 24px -8px rgb(0 0 0 / 0.18);
+}
+.dark .studio {
+  --bg: #171717; --surface: #1c1c1c; --surface-2: #262626; --line: #2e2e2e;
+  --field: #1c1c1c; --field-line: #6f6f6f; --placeholder: #8a8a8a;
+  --ink: #ededed; --muted: #a1a1a1;
+  --brand: #3ecf8e; --brand-dark: #34b97f; --brand-ink: #052e1a; --brand-soft: rgb(62 207 142 / 0.12);
+  --accent: #3ecf8e; --accent-soft: rgb(62 207 142 / 0.12); --accent-ink: #3ecf8e;
+  --danger: #f87171; --danger-soft: #35201f;
+  --shadow: none;
+  --shadow-lg: 0 8px 24px -8px rgb(0 0 0 / 0.6);
+}
+.studio .rounded-3xl, .studio .rounded-2xl { border-radius: 0.625rem; }
+.studio .rounded-xl { border-radius: 0.5rem; }
+.studio .shadow-card { box-shadow: none; }
+body:has(.studio) { background: #fcfcfc; }
+.dark body:has(.studio) { background: #171717; }
+@media (max-width: 1023px) {
+  body:has(.studio-bottom-nav) .chat-fab { bottom: calc(env(safe-area-inset-bottom, 0px) + 4.5rem); }
+  body:has(.studio-bottom-nav) .chat-pop { bottom: calc(env(safe-area-inset-bottom, 0px) + 9rem); }
+  body:has(.studio-bottom-nav) .toast-stack { bottom: calc(env(safe-area-inset-bottom, 0px) + 4.5rem); }
 }
 
 html { scroll-behavior: smooth; }
@@ -119,6 +160,24 @@ h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0
   background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 70%, transparent), transparent);
   animation: shimmer 1.4s infinite;
 }
+
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+.rise { animation: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.rise-2 { animation-delay: 0.08s; }
+.rise-3 { animation-delay: 0.16s; }
+
+.hero-pattern {
+  background-image:
+    radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--brand) 16%, transparent) 1px, transparent 0);
+  background-size: 22px 22px;
+  mask-image: linear-gradient(to bottom, #000 0%, transparent 85%);
+}
+
+.eyebrow {
+  font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--brand);
+}
+
+.tabular { font-variant-numeric: tabular-nums; }
 
 @keyframes drift { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
 .drift { animation: drift 7s ease-in-out infinite; }
