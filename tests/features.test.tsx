@@ -89,7 +89,7 @@ describe('footer', () => {
     expect(link).toHaveAttribute('href', 'https://feqandev.com');
     expect(link).toHaveAttribute('target', '_blank');
     expect(link.getAttribute('rel')).toContain('noopener');
-    expect(link.parentElement?.textContent).toBe('Developed by Feqan Gəraylı');
+    expect(link.parentElement?.textContent).toBe('Developed by Fəqan Gəraylı');
     const nav = screen.getByRole('navigation', { name: 'Alt naviqasiya' });
     const labels = within(nav).getAllByRole('link').map((a) => a.textContent);
     expect(new Set(labels).size).toBe(labels.length);
@@ -164,12 +164,12 @@ describe('Super Admin istifadəçi siyahısında', () => {
   it('Super Admin üçün rol dəyişdirmə seçimi göstərilmir, digərləri üçün göstərilir', async () => {
     signIn('admin');
     h.users = [
-      user({ uid: 'sa', firstName: 'Feqan', lastName: 'Gəraylı', email: 'feqangerayli@gmail.com', role: 'admin', isSuperAdmin: true }),
+      user({ uid: 'sa', firstName: 'Fəqan', lastName: 'Gəraylı', email: 'feqangerayli@gmail.com', role: 'admin', isSuperAdmin: true }),
       user({ uid: 's2', firstName: 'Cavid', lastName: 'Həsənov', email: 'c@b.az' }),
     ];
     renderAt('/admin/users');
-    expect(await screen.findByText('Super Admin')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Feqan Gəraylı üçün rol')).not.toBeInTheDocument();
+    expect(await screen.findByText('Developer')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Fəqan Gəraylı üçün rol')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Cavid Həsənov üçün rol')).toBeInTheDocument();
   });
 });
@@ -224,8 +224,8 @@ describe('fayl yoxlaması (uzantı + MIME + ilk baytlar)', () => {
     expect(friendlyUploadMessage({ message: 'Failed to fetch' })).toContain('Şəbəkə');
   });
 
-  it('Super Admin və fayl xətaları üçün istifadəçi mesajları', () => {
-    expect(friendlyError({ code: '42501', message: 'super-admin-protected' })).toContain('Super Admin');
+  it('Developer və fayl xətaları üçün istifadəçi mesajları', () => {
+    expect(friendlyError({ code: '42501', message: 'super-admin-protected' })).toContain('Developer');
     expect(friendlyError({ code: '23514', message: 'file-too-large' })).toContain('25 MB');
   });
 });

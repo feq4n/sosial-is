@@ -35,7 +35,7 @@ export function useNotifications() {
   useRealtime({ table: 'events', enabled: !!user }, src.refresh, src.refresh);
   useRealtime({ table: 'notifications', filter: user ? `user_id=eq.${user.uid}` : undefined, enabled: !!user }, src.refresh, src.refresh);
 
-  const items = src.data?.items ?? [];
+  const items = useMemo(() => src.data?.items ?? [], [src.data]);
   const unread = useMemo(() => items.filter((i) => !i.read).length, [items]);
 
   const read = useCallback(async (keys: string[]) => {

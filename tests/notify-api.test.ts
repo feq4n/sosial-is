@@ -34,7 +34,7 @@ beforeEach(() => {
       if (!notif) return ok([]);
       const patch = JSON.parse(String(init.body)) as { delivered_at?: string | null; processing_until?: string | null };
       if (url.includes('select=id')) {
-        if (notif.delivered_at || (notif.processing_until && new Date(notif.processing_until) > new Date())) return ok([]);
+        if (notif.delivered_at || (typeof notif.processing_until === 'string' && new Date(notif.processing_until) > new Date())) return ok([]);
         notif = { ...notif, processing_until: patch.processing_until };
         return ok([{ id: NID }]);
       }

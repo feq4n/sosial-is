@@ -193,7 +193,6 @@ export interface WriteSheet {
   lists?: { range: string; list: string[] }[];
 }
 
-// eslint-disable-next-line no-control-regex
 const XML_BAD = /[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g;
 const esc = (s: string) => s.replace(XML_BAD, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 

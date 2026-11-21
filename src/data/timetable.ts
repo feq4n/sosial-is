@@ -24,19 +24,97 @@ export interface Lesson {
   room: string | null;
   pending: boolean;
 }
-interface Timetable {
+export interface TimetableData {
   meta: { academicYear: string; semester: string; source: string };
   specialties: Specialty[];
   groups: Group[];
   lessons: Lesson[];
 }
 
-export const timetable = raw as unknown as Timetable;
-export const specialties = timetable.specialties;
-export const groups = timetable.groups;
-export const lessons = timetable.lessons;
+export const bundledTimetable = raw as unknown as TimetableData;
 
-export const shifts = [...new Set(groups.map((g) => g.shift))].sort((a, b) => a - b);
+const KINDS = new Set<string>(['Mühazirə', 'Seminar', 'Praktika']);
+const WEEKS = new Set<string>(['all', 'upper', 'lower']);
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0;
+const strOrNull = (v: unknown) => v === null || typeof v === 'string';
+
+export function isTimetableData(value: unknown): value is TimetableData {
+  if (!isObj(value)) return false;
+  const { meta, specialties: sp, groups: gr, lessons: ls } = value;
+  if (!isObj(meta) || !nonEmpty(meta.academicYear) || !nonEmpty(meta.semester) || typeof meta.source !== 'string') return false;
+  if (!Array.isArray(sp) || !sp.every((x) => isObj(x) && nonEmpty(x.code))) return false;
+  if (!Array.isArray(gr) || gr.length === 0 || !Array.isArray(ls)) return false;
+  const codes = new Set<string>();
+  for (const g of gr) {
+    if (!isObj(g) || !nonEmpty(g.code) || !nonEmpty(g.specialty) || (g.shift !== 1 && g.shift !== 2) || codes.has(g.code)) return false;
+    codes.add(g.code);
+  }
+  return ls.every((l) => isObj(l)
+    && typeof l.group === 'string' && codes.has(l.group)
+    && Number.isInteger(l.day) && (l.day as number) >= 1 && (l.day as number) <= 5
+    && Number.isInteger(l.lesson) && (l.lesson as number) >= 1
+    && typeof l.start === 'string' && TIME.test(l.start)
+    && typeof l.end === 'string' && TIME.test(l.end)
+    && typeof l.week === 'string' && WEEKS.has(l.week)
+    && (l.subgroup === null || l.subgroup === 1 || l.subgroup === 2)
+    && typeof l.subject === 'string'
+    && (l.kind === null || (typeof l.kind === 'string' && KINDS.has(l.kind)))
+    && strOrNull(l.teacher) && strOrNull(l.room)
+    && typeof l.pending === 'boolean');
+}
+
+export let timetable: TimetableData = bundledTimetable;
+export let specialties: Specialty[] = bundledTimetable.specialties;
+export let groups: Group[] = bundledTimetable.groups;
+export let lessons: Lesson[] = bundledTimetable.lessons;
+export let shifts: number[] = [];
+
+let groupIndex = new Map<string, Group>();
+let lessonIndex = new Map<string, Lesson[]>();
+let version = 0;
+const listeners = new Set<() => void>();
+
+function load(data: TimetableData) {
+  timetable = data;
+  specialties = data.specialties;
+  groups = data.groups;
+  lessons = data.lessons;
+  shifts = [...new Set(groups.map((g) => g.shift))].sort((a, b) => a - b);
+  groupIndex = new Map(groups.map((g) => [g.code, g]));
+  lessonIndex = new Map<string, Lesson[]>();
+  for (const l of [...lessons].sort((x, y) => x.day - y.day || x.lesson - y.lesson)) {
+    const list = lessonIndex.get(l.group);
+    if (list) list.push(l); else lessonIndex.set(l.group, [l]);
+  }
+}
+
+load(bundledTimetable);
+
+const notify = () => {
+  version += 1;
+  listeners.forEach((fn) => fn());
+};
+
+export const timetableVersion = () => version;
+
+export function subscribeTimetable(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+export function applyTimetable(data: unknown): boolean {
+  if (!isTimetableData(data)) return false;
+  load(data);
+  notify();
+  return true;
+}
+
+export function resetTimetable() {
+  load(bundledTimetable);
+  notify();
+}
 
 export const timetableDays = [
   { no: 1, label: 'I gün', weekday: 'Bazar ertəsi' },
@@ -52,13 +130,6 @@ export const dayHeading = (no: number) => {
 };
 
 export const dayFromJsDate = (jsDay: number): number | null => (jsDay >= 1 && jsDay <= 5 ? jsDay : null);
-
-const groupIndex = new Map(groups.map((g) => [g.code, g]));
-const lessonIndex = new Map<string, Lesson[]>();
-for (const l of [...lessons].sort((a, b) => a.day - b.day || a.lesson - b.lesson)) {
-  const list = lessonIndex.get(l.group);
-  if (list) list.push(l); else lessonIndex.set(l.group, [l]);
-}
 
 export const findGroup = (code: string | undefined | null) => (code ? groupIndex.get(code) : undefined);
 export const groupsOfSpecialty = (code: string) => groups.filter((g) => g.specialty === code);
