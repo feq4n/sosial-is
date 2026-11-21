@@ -33,6 +33,8 @@ jobs:
     permissions:
       contents: read
       security-events: write
+      actions: read      # CodeQL nəticəni yükləyərkən workflow run-ı oxuyur
+      packages: read
     steps:
       - uses: actions/checkout@v4
       - uses: github/codeql-action/init@v3

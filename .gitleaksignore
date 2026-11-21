@@ -1,0 +1,2 @@
+# tests/auth.test.tsx: mock çağırışında saxta test parolu ('yeniParol123'), real açar deyil
+2b3f6ac0767ca0d50f1875caca9719e288a12530:tests/auth.test.tsx:generic-api-key:149
