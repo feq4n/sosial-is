@@ -4,6 +4,7 @@ import { MotionConfig } from 'motion/react';
 import { AuthProvider } from '@/context/AuthContext';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { ToastProvider } from '@/components/Toast';
+import { InstallPrompt } from '@/components/InstallPrompt';
 import AppRoutes from '@/routes/AppRoutes';
 import { useTimetable } from '@/services/timetable';
 
@@ -20,6 +21,7 @@ export default function App() {
             <ToastProvider>
               <AppRoutes />
               <Suspense fallback={null}><ChatWidget /></Suspense>
+              <InstallPrompt />
             </ToastProvider>
           </AuthProvider>
         </ThemeProvider>
