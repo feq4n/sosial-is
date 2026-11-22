@@ -23,6 +23,9 @@ const FORM_ERRORS: Record<string, string> = {
   'captcha-failed': 'Təhlükəsizlik yoxlaması (CAPTCHA) uğursuz oldu. Yenidən cəhd edin.',
   'email-domain-not-allowed': 'Qeydiyyat yalnız icazə verilmiş e-poçt domenləri üçün açıqdır.',
   'guest-no-reply': 'Bu mesajı hesabsız istifadəçi göndərib, ona cavab vermək mümkün deyil.',
+  // Kollokvium (supabase/migrations/20261123000001_colloquium.sql)
+  'invalid-colloquium': 'Kollokvium cədvəli düzgün deyil: ad, fənn, qrup, tarix və saatları yoxlayın.',
+  'session-not-found': 'Kollokvium sessiyası tapılmadı və ya aktivdir (aktiv sessiya silinə bilməz).',
   'reply-not-allowed': 'Bu mesaja cavab vermək icazəniz yoxdur.',
 };
 

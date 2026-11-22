@@ -1,4 +1,4 @@
-import { BookOpen, CalendarClock, CalendarDays, CircleHelp, ClipboardList, GraduationCap, Inbox, LayoutDashboard, Mail, Megaphone, PanelBottom, Settings, UserRound, Users } from 'lucide-react';
+import { BookOpen, CalendarCheck, CalendarClock, CalendarDays, CircleHelp, ClipboardList, GraduationCap, Inbox, LayoutDashboard, Mail, Megaphone, PanelBottom, Settings, UserRound, Users } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useStaffUnread } from '@/hooks/useStaffUnread';
 import AppShell, { type NavItem } from './AppShell';
@@ -15,6 +15,7 @@ export default function AdminLayout() {
     ...(role === 'admin' ? [
       { to: '/admin/specialties', label: 'İxtisaslar', icon: <GraduationCap className="size-5" /> },
       { to: '/admin/timetable', label: 'Dərs cədvəli', icon: <CalendarClock className="size-5" /> },
+      { to: '/admin/colloquium', label: 'Kollokvium', icon: <CalendarCheck className="size-5" /> },
       { to: '/admin/forms', label: 'Formlar', icon: <ClipboardList className="size-5" /> },
       { to: '/admin/team', label: 'Şöbə əməkdaşları', icon: <UserRound className="size-5" /> },
       { to: '/admin/faq', label: 'SSS', icon: <CircleHelp className="size-5" /> },

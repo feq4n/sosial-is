@@ -1042,6 +1042,104 @@ select t.as_user(null);
 select t.throws('anon email_domain_allowed funksiyasını çağıra bilmir', $q$select public.email_domain_allowed('a@b.az')$q$, '42501');
 select t.back();
 
+-- ---------- Kollokvium (20261123000001_colloquium.sql)
+-- Bu bölmə üçün ayrıca tələbələr (əvvəlki testlər a/b profillərinin adını dəyişir): a1 qrupu olan, b1 qrupu olmayan
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-0000000000a1', 'ck-a@test.az', '{"first_name":"Aysel","last_name":"Əliyeva","specialty":"Sİ","group":"Sİ26/01SB"}'),
+  ('00000000-0000-0000-0000-0000000000b1', 'ck-b@test.az', '{"first_name":"Bəhruz","last_name":"Quliyev"}');
+select t.ok('_ck_fold: Azərbaycan hərfləri, registr və boşluqlar eyni sayılır',
+  public._ck_fold('  ƏLİYEVA   Aysel ') = 'eliyeva aysel' and public._ck_fold('Əliyeva Könül') = public._ck_fold('ELIYEVA KONUL'));
+select t.ok('_ck_group_key: Sİ26-01SB, Sİ26/01SB və boşluqlu yazılış eynidir',
+  public._ck_group_key('Sİ26-01SB') = public._ck_group_key('Sİ26/01SB') and public._ck_group_key(' sI26-01sb ') = public._ck_group_key('Sİ26/01SB'));
+
+select t.as_user(null);
+select t.throws('anon kollokvium dərc edə bilmir', $q$select public.publish_colloquium('x', null, null, '[]'::jsonb)$q$, '42501');
+select t.throws('anon my_colloquium çağıra bilmir', $q$select public.my_colloquium()$q$, '42501');
+select t.throws('anon kollokvium cədvəllərini oxuya bilmir', $q$select 1 from public.colloquium_entries$q$, '42501');
+select t.back();
+
+select t.as_user('00000000-0000-0000-0000-0000000000a1');
+select t.throws('tələbə kollokvium dərc edə bilmir',
+  $q$select public.publish_colloquium('x', null, null, '[{"name":"Aaa Bbb","grp":"G","subject":"S","status":"pending"}]'::jsonb)$q$, '42501');
+select t.ok('aktiv sessiya yoxdursa my_colloquium boş cavab qaytarır', (public.my_colloquium() -> 'session') = 'null'::jsonb);
+select t.back();
+
+select t.as_user('00000000-0000-0000-0000-00000000000c');
+select t.throws('boş sətir siyahısı rədd edilir', $q$select public.publish_colloquium('x', null, null, '[]'::jsonb)$q$, 'P0001');
+select t.throws_msg('tarixli status tarixsiz rədd edilir',
+  $q$select public.publish_colloquium('x', null, null, '[{"name":"Aaa Bbb","grp":"G","subject":"S","status":"scheduled"}]'::jsonb)$q$, 'invalid-colloquium');
+select t.throws_msg('tarixsiz status tarixlə rədd edilir',
+  $q$select public.publish_colloquium('x', null, null, '[{"name":"Aaa Bbb","grp":"G","subject":"S","status":"pending","exam_date":"2026-11-20"}]'::jsonb)$q$, 'invalid-colloquium');
+select t.throws_msg('yanlış saat rədd edilir',
+  $q$select public.publish_colloquium('x', null, null, '[{"name":"Aaa Bbb","grp":"G","subject":"S","status":"scheduled","exam_date":"2026-11-20","start_time":"9:5"}]'::jsonb)$q$, 'invalid-colloquium');
+select t.throws_msg('boş ad rədd edilir',
+  $q$select public.publish_colloquium('   ', null, null, '[{"name":"Aaa Bbb","grp":"G","subject":"S","status":"pending"}]'::jsonb)$q$, 'invalid-colloquium');
+select t.ok('uğursuz dərc heç nə yazmır', t.cnt('select 1 from public.colloquium_sessions') = 0 and t.cnt('select 1 from public.colloquium_entries') = 0);
+
+select public.publish_colloquium('I kollokvium', 'fayl.xlsx', 'Qeyd', $j$[
+  {"name":"Əliyeva Aysel Rəşad","grp":"Sİ26-01SB","subject":"Sosial iş","shift":1,"status":"scheduled","exam_date":"2026-11-20","start_time":"09:25","end_time":"09:40","format":"Test"},
+  {"name":"ƏLİYEVA AYSEL Rəşad","grp":"Sİ26/01SB","subject":"Etika","shift":1,"status":"teacher","message":"II kollokvium müəllim tərəfindən keçiriləcək","format":"Yazılı"},
+  {"name":"Əliyeva Aysella Nicat","grp":"Sİ26/01SB","subject":"Sosial iş","shift":1,"status":"scheduled","exam_date":"2026-11-20","start_time":"09:50","end_time":"10:05","format":"Test"},
+  {"name":"Əliyeva Aysel Rəşad","grp":"Sİ26-02SB","subject":"Başqa qrupun fənni","shift":1,"status":"pending"},
+  {"name":"Quliyev Bəhruz Elmar","grp":"Sİ26-01SB","subject":"Sosial iş","shift":1,"status":"scheduled","exam_date":"2026-11-20","start_time":"09:25","end_time":"09:40","format":"Test"}
+]$j$::jsonb);
+select t.ok('dərc: sessiya aktivdir, say və tarixlər hesablanıb',
+  (select is_active and entry_count = 5 and student_count = 4 and group_count = 2 and first_date = '2026-11-20' and last_date = '2026-11-20'
+     and groups = array['Sİ26/01SB', 'Sİ26/02SB'] from public.colloquium_sessions where title = 'I kollokvium'));
+select t.ok('admin sətirləri birbaşa oxuyur', t.cnt('select 1 from public.colloquium_entries') = 5);
+select t.ok('admin axtarışı: ad açarı ilə ilike işləyir', t.cnt($q$select 1 from public.colloquium_entries where student_key ilike '%aysel%'$q$) = 4);
+select t.back();
+
+select t.as_user('00000000-0000-0000-0000-0000000000a1');
+select t.ok('tələbə birbaşa cədvəldən oxuya bilmir (RLS)', t.cnt('select 1 from public.colloquium_entries') = 0 and t.cnt('select 1 from public.colloquium_sessions') = 0);
+select t.throws('tələbə cədvələ yaza bilmir',
+  $q$insert into public.colloquium_entries (session_id, student_name, student_key, group_code, group_key, subject, status) values ((select id from public.colloquium_sessions limit 1), 'Xxx Yyy', 'xxx yyy', 'G', 'g', 'S', 'pending')$q$, '42501');
+select t.ok('tələbə yalnız öz iki sətrini görür (qrup -/ və registr fərqinə baxmayaraq)',
+  jsonb_array_length(public.my_colloquium() -> 'mine') = 2
+  and (public.my_colloquium() -> 'mine' -> 0 ->> 'subject') = 'Sosial iş'
+  and (public.my_colloquium() -> 'mine' -> 0 ->> 'date') = '2026-11-20'
+  and (public.my_colloquium() -> 'mine' -> 0 ->> 'start') = '09:25'
+  and (public.my_colloquium() -> 'mine' -> 1 ->> 'status') = 'teacher');
+select t.ok('ad prefiksi başqa tələbəni gətirmir (Aysel ≠ Aysella), başqa qrupun sətri gəlmir',
+  not (public.my_colloquium() -> 'mine')::text like '%Aysella%' and not (public.my_colloquium() -> 'mine')::text like '%Başqa qrupun%');
+select t.ok('qrup cədvəli yalnız ümumi məlumatdır: tələbə adı yoxdur, sətir sayı düzgündür',
+  jsonb_array_length(public.my_colloquium() -> 'group') = 2
+  and public.my_colloquium()::text not like '%Aysella%' and public.my_colloquium()::text not like '%Quliyev%'
+  and (select (e ->> 'students')::int from jsonb_array_elements(public.my_colloquium() -> 'group') e where e ->> 'subject' = 'Sosial iş') = 3);
+select t.back();
+
+select t.as_user('00000000-0000-0000-0000-0000000000b1');
+select t.ok('qrupu olmayan istifadəçi heç nə görmür', (public.my_colloquium() ->> 'hasGroup') = 'false' and jsonb_array_length(public.my_colloquium() -> 'mine') = 0 and jsonb_array_length(public.my_colloquium() -> 'group') = 0);
+select t.back();
+
+-- yeni dərc əvvəlkini əvəz edir; köhnə tarixçədə qalır, bərpa və silmə qaydaları
+select t.as_user('00000000-0000-0000-0000-00000000000c');
+select public.publish_colloquium('II kollokvium', null, null, '[{"name":"Əliyeva Aysel Rəşad","grp":"Sİ26/01SB","subject":"Yeni fənn","status":"pending"}]'::jsonb);
+select t.ok('yalnız bir aktiv sessiya var, köhnə qalır',
+  t.cnt('select 1 from public.colloquium_sessions where is_active') = 1 and t.cnt('select 1 from public.colloquium_sessions') = 2
+  and (select title from public.colloquium_sessions where is_active) = 'II kollokvium');
+select t.throws('aktiv sessiya silinə bilmir', $q$select public.delete_colloquium_session((select id from public.colloquium_sessions where is_active))$q$, 'P0002');
+select t.throws('olmayan sessiya bərpa olunmur', $q$select public.activate_colloquium_session('00000000-0000-0000-0000-000000000000')$q$, 'P0002');
+select public.activate_colloquium_session((select id from public.colloquium_sessions where title = 'I kollokvium'));
+select t.ok('bərpa: I kollokvium yenidən aktivdir', (select title from public.colloquium_sessions where is_active) = 'I kollokvium');
+select public.delete_colloquium_session((select id from public.colloquium_sessions where title = 'II kollokvium'));
+select t.ok('aktiv olmayan sessiya silinir və sətirləri cascade ilə gedir',
+  t.cnt('select 1 from public.colloquium_sessions') = 1 and t.cnt($q$select 1 from public.colloquium_entries where subject = 'Yeni fənn'$q$) = 0);
+select t.back();
+
+select t.as_user('00000000-0000-0000-0000-0000000000a1');
+select t.throws('tələbə sessiya silə bilmir', $q$select public.delete_colloquium_session((select id from public.colloquium_sessions limit 1))$q$, '42501');
+select t.throws('tələbə sessiya bərpa edə bilmir', $q$select public.activate_colloquium_session('00000000-0000-0000-0000-000000000000')$q$, '42501');
+select t.back();
+
+-- tarixçə: aktivdən başqa son 5 sessiya
+select t.as_user('00000000-0000-0000-0000-00000000000c');
+select public.publish_colloquium('S' || g, null, null, '[{"name":"Aaa Bbb","grp":"G1","subject":"S","status":"pending"}]'::jsonb) from generate_series(1, 8) g;
+select t.ok('tarixçə məhduddur: 1 aktiv + ən çox 5 köhnə', t.cnt('select 1 from public.colloquium_sessions') <= 6 and t.cnt('select 1 from public.colloquium_sessions where is_active') = 1);
+select t.back();
+delete from public.colloquium_sessions;
+delete from auth.users where id in ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000b1');
+
 -- ---------- Cascade
 delete from auth.users where id = '00000000-0000-0000-0000-00000000000a';
 select t.ok('istifadəçi silinəndə profil və şəxsi məlumatlar cascade ilə silinir',

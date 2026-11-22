@@ -32,6 +32,7 @@ const Profile = lazy(() => import('@/pages/dashboard/Profile'));
 const Saved = lazy(() => import('@/pages/dashboard/Saved'));
 const Notifications = lazy(() => import('@/pages/dashboard/Notifications'));
 const PersonalSchedule = lazy(() => import('@/pages/dashboard/PersonalSchedule'));
+const Colloquium = lazy(() => import('@/pages/dashboard/Colloquium'));
 const SentMessages = lazy(() => import('@/pages/dashboard/SentMessages'));
 
 const AdminOverview = lazy(() => import('@/pages/admin/Overview'));
@@ -47,6 +48,7 @@ const AdminFooter = lazy(() => named(import('@/pages/admin/Site'), 'AdminFooter'
 const AdminInbox = lazy(() => named(import('@/pages/admin/Inbox'), 'AdminInbox'));
 const AdminTeam = lazy(() => named(import('@/pages/admin/Team'), 'AdminTeam'));
 const AdminTimetable = lazy(() => named(import('@/pages/admin/Timetable'), 'AdminTimetable'));
+const AdminColloquium = lazy(() => named(import('@/pages/admin/Colloquium'), 'AdminColloquium'));
 const AdminForms = lazy(() => named(import('@/pages/admin/Forms'), 'AdminForms'));
 const AdminFormEditor = lazy(() => named(import('@/pages/admin/FormEditor'), 'AdminFormEditor'));
 const AdminFormResponses = lazy(() => named(import('@/pages/admin/FormResponses'), 'AdminFormResponses'));
@@ -93,6 +95,7 @@ export default function AppRoutes() {
             <Route path="saved" element={<Saved />} />
             <Route path="notifications" element={<Notifications />} />
             <Route path="schedule" element={<PersonalSchedule />} />
+            <Route path="colloquium" element={<Colloquium />} />
             <Route path="forms" element={<StudentForms />} />
             <Route path="forms/:formId" element={<FormSubmission />} />
             <Route path="messages" element={<SentMessages />} />
@@ -108,6 +111,7 @@ export default function AppRoutes() {
               <Route element={<RequireRole roles={['admin']} />}>
                 <Route path="specialties" element={<AdminSpecialties />} />
                 <Route path="timetable" element={<AdminTimetable />} />
+                <Route path="colloquium" element={<AdminColloquium />} />
                 <Route path="team" element={<AdminTeam />} />
                 <Route path="faq" element={<AdminFaq />} />
                 <Route path="footer" element={<AdminFooter />} />

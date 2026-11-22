@@ -59,6 +59,24 @@ npm test
 - İstifadəçinin `profiles` sətrində yalnız `specialty` və `group_name` saxlanılır; növbə cədvəldən hesablanır. Tələbə bileti nömrəsi və kurs saxlanılmır (aşağıdakı “Yeniləmə” bölməsinə baxın).
 - `schedule_entries` cədvəli (köhnə admin cədvəli) tətbiqdə artıq istifadə olunmur; məlumat itməsin deyə saxlanılır.
 
+## Kollokvium (dərs cədvəlindən ayrı sistem)
+
+Admin kollokvium cədvəlini Excel (.xlsx) ilə yükləyir; hər tələbə yalnız **öz** fənn, tarix və saatını görür.
+
+**Quraşdırma (bir dəfə):** Supabase SQL Editor-də `supabase/migrations/20261123000001_colloquium.sql` faylını işə salın (yeni mühit dəyişəni yoxdur). Dərs cədvəlinə, `groups` cədvəlinə və profillərə toxunmur.
+
+**Admin:** İdarəetmə paneli → Kollokvium → Excel faylı seç → sistem yoxlayır (xəta/xəbərdarlıq siyahısı, qrup üzrə icmal) → Dərc et. Yeni cədvəl əvvəlkini əvəz edir; son 5 köhnə sessiya tarixçədə qalır (bərpa/silmə mümkündür). Aktiv cədvəldə ad, qrup və tarixlə axtarış var.
+
+**Excel formatı:** sütunlar `№ | Tələbənin soyadı, adı, atasının adı | Fənnin adı | Qrup | Tarix | Saat | Qeyd`; başlıq sətri və sütun sırası avtomatik tapılır, bir neçə vərəq (I/II növbə) birlikdə oxunur. Tarix xanası: tarix → vaxt göstərilir; mətn (məs. «II kollokvium müəllim tərəfindən keçiriləcək») → mesaj kimi göstərilir; boş → «tarix hələ təyin olunmayıb». Qrup kodu `Sİ25-03SB` yazılışı `Sİ25/03SB` ilə eyni sayılır.
+
+**Tələbə:** Tələbə kabineti → Kollokvium. Profilin soyad+ad və qrupu cədvəldəki «Soyad Ad Ata adı» və qrupla uyğunlaşdırılır (Ə/İ/Ş… və registr fərqinə həssas deyil). «Qrupun cədvəli» başqa tələbələrin adı olmadan fənn/tarix/saatı göstərir.
+
+**Təhlükəsizlik:** tələbə adları şəxsi məlumatdır. `colloquium_entries` və `colloquium_sessions` cədvəllərini yalnız admin oxuyur; tələbələr yalnız `my_colloquium()` RPC-si ilə öz sətirlərini alır; yazma yalnız admin RPC-ləri ilə (`publish_colloquium`, `activate_colloquium_session`, `delete_colloquium_session`). Anon heç nə görmür.
+
+**Məhdudiyyət:** tələbə yalnız profilində qrup seçə bilirsə öz vaxtını görür. Profildə qrup siyahısı dərs cədvəlindən gəlir; kollokvium faylındakı bəzi qruplar (məs. DM, DTS, FTM, MKTT, Rəng) dərs cədvəlində yoxdursa, həmin tələbələr qrup seçə bilməyənə qədər vaxtlarını görməyəcək.
+
+**Testlər:** `tests/colloquium.test.ts` (Excel oxuyucu), `supabase/tests/rls_smoke.sql` (kollokvium bölməsi: RLS, uyğunlaşdırma, tarixçə).
+
 ## Test və yoxlama
 
 ```bash

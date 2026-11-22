@@ -1,4 +1,4 @@
-import { Bell, Bookmark, CalendarDays, ClipboardList, LayoutDashboard, Send, Settings2, UserRound } from 'lucide-react';
+import { Bell, Bookmark, CalendarDays, CalendarClock, ClipboardList, LayoutDashboard, Send, Settings2, UserRound } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useNotifications } from '@/hooks/useNotifications';
 import { useStaffUnread } from '@/hooks/useStaffUnread';
@@ -11,6 +11,7 @@ export default function DashboardLayout() {
   const items: NavItem[] = [
     { to: '/dashboard', label: 'İcmal', icon: <LayoutDashboard className="size-5" />, end: true },
     { to: '/dashboard/schedule', label: 'Şəxsi cədvəl', icon: <CalendarDays className="size-5" /> },
+    { to: '/dashboard/colloquium', label: 'Kollokvium', icon: <CalendarClock className="size-5" /> },
     { to: '/dashboard/forms', label: 'Formlar və cavablarım', icon: <ClipboardList className="size-5" /> },
     { to: '/dashboard/messages', label: 'Göndərdiyim mesajlar', icon: <Send className="size-5" />, badge: unreadReplies },
     { to: '/dashboard/saved', label: 'Saxlanılanlar', icon: <Bookmark className="size-5" /> },
