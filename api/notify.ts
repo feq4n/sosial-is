@@ -4,7 +4,7 @@
  *
  * Supabase Database Webhook (public.notifications, INSERT) bu endpoint-i çağırır; burada:
  *   * Web Push (brauzer/telefon, sayt bağlı olsa da) — istifadəçinin bütün abunəliklərinə;
- *   * e-poçt (Resend) — yalnız `message` və `reply` növləri üçün.
+ *   * e-poçt (Resend, bir neçə hesab sıra ilə: limit/xəta olarsa növbətisinə keçir) — yalnız `message` və `reply` növləri üçün.
  *
  * Təhlükəsizlik:
  *   * Yalnız NOTIFY_WEBHOOK_SECRET ilə uyğun gələn sorğu qəbul edilir (sabit vaxtlı müqayisə). Gövdədəki məzmuna
@@ -96,26 +96,153 @@ async function sendPush(cfg: { url: string; key: string }, n: Notification, subs
   return { sent, failed };
 }
 
-/** 'skipped' = e-poçt konfiqurasiya olunmayıb və ya ünvan yoxdur (təkrar cəhd mənasızdır); 'failed' = müvəqqəti xəta. */
+interface MailAccount { apiKey: string; from: string; label: string }
+
+/** Limitə düşmüş/xətalı hesabların "soyuma" vaxtı (yaddaşda, instansa görə). Açar → bitmə vaxtı (ms). */
+const MAIL_COOLDOWN = new Map<string, number>();
+const MAX_MAIL_ATTEMPTS = 8;
+const DOMAIN_RE = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i;
+
+/**
+ * Resend hesabları sıra ilə. İki mənbə:
+ *   1) köhnə cüt: RESEND_API_KEY + NOTIFY_EMAIL_FROM (varsa siyahının əvvəlində);
+ *   2) RESEND_ACCOUNTS: `açar|hədəf` qeydləri, `;` və ya yeni sətirlə ayrılır. Hədəf ya domendir
+ *      (mail.sosial-is.info → "Sosial İş <noreply@mail.sosial-is.info>"), ya da tam "Ad <ünvan>".
+ */
+function mailAccounts(): MailAccount[] {
+  const name = process.env.NOTIFY_EMAIL_FROM_NAME?.trim() || 'Sosial İş';
+  const local = process.env.NOTIFY_EMAIL_LOCAL?.trim() || 'noreply';
+  const out: MailAccount[] = [];
+  const add = (apiKey: string, target: string) => {
+    if (!apiKey || /\s/.test(apiKey) || out.some((a) => a.apiKey === apiKey)) return;
+    const from = target.includes('<') ? target : DOMAIN_RE.test(target) ? `${name} <${local}@${target.toLowerCase()}>` : '';
+    if (!from) { console.error('notify: invalid RESEND_ACCOUNTS entry', { index: out.length }); return; }
+    out.push({ apiKey, from, label: /@([^>\s]+)/.exec(from)?.[1] ?? 'unknown' });
+  };
+  const legacyKey = process.env.RESEND_API_KEY?.trim();
+  const legacyFrom = process.env.NOTIFY_EMAIL_FROM?.trim();
+  if (legacyKey && legacyFrom) add(legacyKey, legacyFrom);
+  for (const entry of (process.env.RESEND_ACCOUNTS ?? '').split(/[;\n]+/)) {
+    const i = entry.indexOf('|');
+    if (i > 0) add(entry.slice(0, i).trim(), entry.slice(i + 1).trim());
+  }
+  return out;
+}
+
+/** Hesabın nə qədər kənarda saxlanacağı (ms). 0 = soyuma yoxdur (məs. alıcı ünvanı səhvdir). */
+function mailCooldownMs(status: number, errName: string): number {
+  if (status === 429) {
+    if (errName === 'rate_limit_exceeded') return 10_000; // saniyəlik sürət limiti
+    if (errName === 'daily_quota_exceeded') { // gündəlik kvota: UTC gecəyarısına qədər
+      const now = Date.now(); const d = new Date(now);
+      return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1) - now;
+    }
+    if (errName === 'monthly_quota_exceeded') return 6 * 3_600_000;
+    return 5 * 60_000;
+  }
+  if (status === 401 || status === 403) return 15 * 60_000; // açar etibarsız və ya domen təsdiqlənməyib
+  if (status >= 500 || status === 0) return 60_000;
+  return 0;
+}
+
+const LOGO_URL = `${SITE_URL}/email-logo.png`;
+const ORG_NAME = 'ADPU-nun nəzdində Azərbaycan Dövlət Pedaqoji Kolleci';
+const DEPT_NAME = 'Sosial İş şöbəsi';
+const BRAND = '#087a50';
+
+interface EmailView {
+  preheader: string;
+  kicker: string;
+  title: string;
+  paragraphs: string[];
+  action?: { label: string; url: string };
+  code?: string;
+  note?: string;
+}
+
+/** Rəsmi məktub şablonu: loqolu başlıq, məzmun, düymə, xəbərdarlıq qeydi, rəsmi altlıq. Cədvəl düzəni və inline CSS (e-poçt klientləri üçün). */
+function renderEmail(v: EmailView): { html: string; text: string } {
+  const paras = v.paragraphs.map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#2b3a34;white-space:pre-wrap">${esc(p)}</p>`).join('');
+  const code = v.code
+    ? `<p style="margin:6px 0 20px;text-align:center"><span style="display:inline-block;padding:12px 22px;border:1px dashed ${BRAND};border-radius:8px;background:#f1f8f4;font-family:Consolas,Menlo,monospace;font-size:28px;font-weight:700;letter-spacing:6px;color:#075c40">${esc(v.code)}</span></p>`
+    : '';
+  const button = v.action
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 18px"><tr><td style="border-radius:8px;background:${BRAND}"><a href="${esc(v.action.url)}" target="_blank" style="display:inline-block;padding:13px 26px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px">${esc(v.action.label)}</a></td></tr></table>
+<p style="margin:0 0 16px;font-size:12px;line-height:1.5;color:#6b7a73">Düymə işləmirsə, bu ünvanı brauzerin ünvan sətrinə köçürün:<br><a href="${esc(v.action.url)}" style="color:${BRAND};word-break:break-all">${esc(v.action.url)}</a></p>`
+    : '';
+  const note = v.note
+    ? `<p style="margin:0 0 6px;padding:12px 14px;border-left:3px solid #c9d6cf;background:#f6f8f7;font-size:13px;line-height:1.5;color:#4a5a53">${esc(v.note)}</p>`
+    : '';
+  const html = `<!doctype html>
+<html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${esc(v.title)}</title></head>
+<body style="margin:0;padding:0;background:#eef2f0;font-family:'Segoe UI',Roboto,Arial,sans-serif">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${esc(v.preheader)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f0"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#ffffff;border:1px solid #d9e2dd;border-radius:12px;overflow:hidden">
+<tr><td style="height:5px;background:${BRAND};font-size:0;line-height:0">&nbsp;</td></tr>
+<tr><td style="padding:22px 32px 18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td width="88" valign="middle"><img src="${LOGO_URL}" width="80" height="80" alt="${esc(ORG_NAME)}" style="display:block;width:80px;height:80px;border:0"></td>
+<td valign="middle" style="padding-left:16px"><div style="font-size:13px;font-weight:700;line-height:1.4;color:#075c40">${esc(ORG_NAME)}</div><div style="margin-top:2px;font-size:12px;color:#6b7a73">${esc(DEPT_NAME)}</div></td>
+</tr></table></td></tr>
+<tr><td style="padding:0 32px"><div style="height:1px;background:#e3ebe6;line-height:1px;font-size:0">&nbsp;</div></td></tr>
+<tr><td style="padding:24px 32px 12px">
+<div style="margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:1.5px;color:${BRAND}">${esc(v.kicker)}</div>
+<h1 style="margin:0 0 16px;font-size:21px;line-height:1.35;color:#12201a">${esc(v.title)}</h1>
+${paras}${code}${button}${note}
+</td></tr>
+<tr><td style="padding:18px 32px 24px;background:#f6f8f7;border-top:1px solid #e3ebe6;font-size:12px;line-height:1.6;color:#6b7a73">
+Bu məktub <a href="${SITE_URL}" style="color:${BRAND}">sosial-is.info</a> saytı tərəfindən avtomatik göndərilib. Zəhmət olmasa cavab yazmayın.<br>
+<strong style="color:#4a5a53">${esc(ORG_NAME)}</strong><br>${esc(DEPT_NAME)}
+</td></tr>
+</table></td></tr></table></body></html>`;
+  const text = [
+    ORG_NAME, DEPT_NAME, '', v.kicker, v.title, '', ...v.paragraphs,
+    ...(v.code ? ['', `Kod: ${v.code}`] : []),
+    ...(v.action ? ['', `${v.action.label}: ${v.action.url}`] : []),
+    ...(v.note ? ['', v.note] : []),
+    '', '--', 'Bu məktub Sosial İş saytı tərəfindən avtomatik göndərilib. Cavab yazmayın.', SITE_URL,
+  ].join('\n');
+  return { html, text };
+}
+
+const EMAIL_KICKER: Record<string, string> = { message: 'YENİ MESAJ', reply: 'MESAJA CAVAB' };
+
+/** 'skipped' = e-poçt konfiqurasiya olunmayıb və ya ünvan yoxdur (təkrar cəhd mənasızdır); 'failed' = bütün hesablar uğursuz oldu. */
 async function sendEmail(to: string, n: Notification): Promise<'sent' | 'failed' | 'skipped'> {
-  const apiKey = process.env.RESEND_API_KEY?.trim();
-  const from = process.env.NOTIFY_EMAIL_FROM?.trim();
-  if (!apiKey || !from || !to) return 'skipped';
+  const accounts = mailAccounts();
+  if (!accounts.length || !to) return 'skipped';
   const link = absolute(n.href);
-  const html = `<div style="font-family:system-ui,Segoe UI,Arial,sans-serif;max-width:520px;margin:0 auto;padding:16px;color:#111">
-<h2 style="margin:0 0 8px;font-size:18px">${esc(n.title)}</h2>
-<p style="margin:0 0 16px;color:#444;white-space:pre-wrap">${esc(n.body)}</p>
-<p style="margin:0 0 24px"><a href="${esc(link)}" style="background:#1d4ed8;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;display:inline-block">Sosial İş-də aç</a></p>
-<p style="margin:0;font-size:12px;color:#777">Bu bildirişi Sosial İş saytından aldınız. Bildiriş seçimlərini kabinetdə dəyişə bilərsiniz.</p></div>`;
-  try {
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to: [to], subject: n.title.slice(0, 150), html, text: `${n.title}\n\n${n.body}\n\n${link}` }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    return res.ok ? 'sent' : 'failed';
-  } catch { return 'failed'; }
+  const { html, text } = renderEmail({
+    preheader: n.body.slice(0, 110),
+    kicker: EMAIL_KICKER[n.kind] ?? 'BİLDİRİŞ',
+    title: n.title,
+    paragraphs: [n.body],
+    action: { label: 'Sosial İş-də aç', url: link },
+    note: 'Bildiriş seçimlərini kabinetdə «Bildirişlər» bölməsindən dəyişə bilərsiniz.',
+  });
+
+  // Soyumada olmayanlar sıra ilə; hamısı soyumadadırsa, soyuma optimallaşdırmadır, bloklamır: hamısı yoxlanılır.
+  const now = Date.now();
+  const ready = accounts.filter((a) => (MAIL_COOLDOWN.get(a.apiKey) ?? 0) <= now);
+  for (const a of (ready.length ? ready : accounts).slice(0, MAX_MAIL_ATTEMPTS)) {
+    let status = 0;
+    let errName = '';
+    try {
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${a.apiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from: a.from, to: [to], subject: n.title.slice(0, 150), html, text }),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      status = res.status;
+      if (res.ok) return 'sent';
+      errName = await res.json().then((d: { name?: unknown }) => (typeof d?.name === 'string' ? d.name : '')).catch(() => '');
+    } catch { status = 0; }
+    const wait = mailCooldownMs(status, errName);
+    if (wait > 0) MAIL_COOLDOWN.set(a.apiKey, Date.now() + wait);
+    console.error('notify: email failed', { account: a.label, status, error: errName || undefined, kind: n.kind });
+  }
+  return 'failed';
 }
 
 export async function POST(request: Request): Promise<Response> {

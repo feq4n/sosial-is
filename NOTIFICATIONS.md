@@ -22,3 +22,41 @@
 
 ## Yeni bildiriş növü əlavə etmək
 SQL-də istənilən tətikdən `public.push_notification(user_id, kind, title, body, href)` çağırın (`kind` cədvəlin `check` siyahısındadır: `schedule` və `system` artıq hazırdır). Dərs cədvəli dəyişəndə qrupa bildiriş üçün eyni funksiyadan istifadə edilə bilər.
+
+
+## Bir neçə Resend hesabı (limit olduqda avtomatik keçid)
+
+`RESEND_ACCOUNTS` dəyişəni ilə istənilən sayda hesab əlavə edilir: `açar|domen` qeydləri `;` və ya yeni sətirlə ayrılır.
+
+```
+RESEND_ACCOUNTS=re_aaa|mail.sosial-is.info;re_bbb|mail1.sosial-is.info;re_ccc|mail2.sosial-is.info
+```
+
+- Hər açarın hesabında həmin alt domen **təsdiqlənmiş** (SPF/DKIM) olmalıdır; göndərən ünvan avtomatik `Sosial İş <noreply@domen>` olur (`NOTIFY_EMAIL_FROM_NAME`, `NOTIFY_EMAIL_LOCAL` ilə dəyişir).
+- Sıra ilə işləyir: ilk hesab, o limitə düşsə (429), 401/403 və ya 5xx/şəbəkə xətası versə, növbətisi. Köhnə `RESEND_API_KEY` + `NOTIFY_EMAIL_FROM` varsa, siyahının əvvəlində yer alır.
+- Xətalı hesab müvəqqəti kənarda saxlanır (saniyəlik limit 10 san, gündəlik kvota UTC gecəyarısına qədər, aylıq 6 saat, açar/domen xətası 15 dəq, 5xx 1 dəq). Bu, yaddaşdadır və instansa görə qurulur.
+- Bir mesaj üçün ən çox 8 hesab yoxlanılır. Hamısı uğursuzdursa bildiriş təkrar cəhd üçün qalır.
+- Yalnız bu saytın bildirişləri üçündür. Şifrə bərpası/qeydiyyat təsdiqi məktubları Supabase-in SMTP ayarı ilə gedir (tək server).
+- Yeni hesab əlavə etmək: yeni qeydi siyahının sonuna yazın və yenidən deploy edin.
+
+
+## Rəsmi məktub şablonu, loqo və Supabase Auth məktubları
+
+Bütün məktublar eyni rəsmi şablondadır: üstdə kollecin loqosu və adı (`public/email-logo.png` → `https://sosial-is.info/email-logo.png`), məzmun, düymə, xəbərdarlıq qeydi və "avtomatik göndərilib, cavab yazmayın" altlığı. Mətn versiyası da göndərilir.
+
+| Məktub | Haradan gedir | Rotasiya |
+| --- | --- | --- |
+| Əməkdaşa mesaj / cavab bildirişi | `api/notify.ts` | Bəli |
+| Qeydiyyat təsdiqi, şifrə bərpası, giriş keçidi, dəvət, e-poçt dəyişikliyi, təsdiq kodu | `api/auth-email.ts` (Supabase Send Email Hook) | Bəli |
+
+### Auth məktublarını rotasiyaya qoşmaq (Send Email Hook)
+
+1. Vercel: `SEND_EMAIL_HOOK_SECRET` (aşağıdakı 3-cü addımda alınır) və artıq təyin etdiyiniz `SUPABASE_URL`, `RESEND_ACCOUNTS`. Yenidən deploy edin.
+2. Supabase → Authentication → **Hooks** → **Send Email** → HTTPS: URL `https://sosial-is.info/api/auth-email`.
+3. **Generate secret** edib `v1,whsec_...` dəyərini `SEND_EMAIL_HOOK_SECRET`-ə yazın.
+4. Hook aktiv olanda Supabase-in öz SMTP-si və Email Templates işləmir: bütün Auth məktubları bu endpoint-dən gedir. Endpoint xəta qaytarsa qeydiyyat/şifrə bərpası alınmaz, ona görə əvvəlcə test hesabı ilə yoxlayın.
+5. Hook cavabı üçün Supabase qısa vaxt (təxminən 5 saniyə) gözləyir: hər Resend cəhdi 2,5 san, ən çox 3 hesab yoxlanılır.
+
+### Hook olmadan (Supabase SMTP ilə)
+
+`supabase/email-templates/*.html` faylları eyni dizaynda hazır Supabase şablonlarıdır (mövzular `README.md`-dədir). Onları Authentication → Email Templates bölməsinə yapışdırın. Bu yolda rotasiya yoxdur (Supabase-də tək SMTP server yazılır). Şablonları yenidən yaratmaq: `node scripts/build-email-templates.mjs`.
