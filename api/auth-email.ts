@@ -48,6 +48,7 @@ function renderEmail(v: EmailView): { html: string; text: string } {
   const paras = v.paragraphs.map((p) => `<p class="lm-p" style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#2b3a34;white-space:pre-wrap">${esc(p)}</p>`).join('');
   const code = v.code
     ? `<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:10px auto 8px"><tr><td class="lm-code" align="center" bgcolor="#ecf7f1" style="padding:16px 22px 16px 32px;border:2px solid ${BRAND};border-radius:12px;${solid('#ecf7f1')}"><span class="lm-codetxt" style="display:block;font-family:Consolas,'SF Mono',Menlo,monospace;font-size:34px;line-height:1.2;font-weight:700;letter-spacing:10px;color:#075c40;white-space:nowrap;-webkit-user-select:all;user-select:all">${esc(v.code)}</span></td></tr></table>
+<p style="margin:0 0 6px;text-align:center;font-size:13px;color:#4a5a53">Your verification code: ${esc(v.code)}</p>
 <p style="margin:0 0 20px;text-align:center;font-size:12px;line-height:1.5;color:#6b7a73">Kodu kopyalamaq üçün üzərinə toxunun (və ya toxunub saxlayın), sonra saytda xanalara toxunun, kod avtomatik yapışacaq.</p>`
     : '';
   const button = v.action
@@ -81,7 +82,7 @@ Bu məktub <a href="${SITE_URL}" style="color:${BRAND}">sosial-is.info</a> sayt�
 </table></td></tr></table></body></html>`;
   const text = [
     ORG_NAME, DEPT_NAME, '', v.kicker, v.title, '', ...v.paragraphs,
-    ...(v.code ? ['', `Kod: ${v.code}`] : []),
+    ...(v.code ? ['', `Your verification code: ${v.code}`, `Təsdiq kodu: ${v.code}`] : []),
     ...(v.action ? ['', `${v.action.label}: ${v.action.url}`] : []),
     ...(v.note ? ['', v.note] : []),
     '', '--', 'Bu məktub Sosial İş saytı tərəfindən avtomatik göndərilib. Cavab yazmayın.', SITE_URL,
@@ -187,11 +188,11 @@ function authView(type: string, url: string, code: string, forNew: boolean): { s
   const base = { preheader: AUTH_PREHEADER };
   switch (type) {
     case 'signup':
-      return { subject: `Your Sosial İş verification code: ${code}`, view: { ...base, preheader: `Your verification code is ${code}`, kicker: 'QEYDİYYATIN TƏSDİQİ', title: 'Təsdiq kodunuz',
+      return { subject: `Sosial İş verification code: ${code}`, view: { ...base, preheader: `Your verification code is ${code}`, kicker: 'QEYDİYYATIN TƏSDİQİ', title: 'Təsdiq kodunuz',
         paragraphs: ['Sosial İş saytında qeydiyyatı tamamlamaq üçün aşağıdakı 6 rəqəmli kodu qeydiyyat səhifəsindəki sahəyə daxil edin.'], code,
         note: 'Bu kodu heç kimlə bölüşməyin. Qeydiyyat sizin tərəfinizdən edilməyibsə, məktuba məhəl qoymayın.' } };
     case 'recovery':
-      return { subject: `Your Sosial İş verification code: ${code}`, view: { ...base, preheader: `Your verification code is ${code}`, kicker: 'ŞİFRƏNİN BƏRPASI', title: 'Şifrənizi yeniləyin',
+      return { subject: `Sosial İş verification code: ${code}`, view: { ...base, preheader: `Your verification code is ${code}`, kicker: 'ŞİFRƏNİN BƏRPASI', title: 'Şifrənizi yeniləyin',
         paragraphs: ['Hesabınız üçün şifrənin yenilənməsi tələb olunub. Yeni şifrə təyin etmək üçün aşağıdakı 6 rəqəmli kodu şifrə bərpası səhifəsindəki sahəyə daxil edin.'], code,
         note: `Bu kodu heç kimlə bölüşməyin. ${IGNORE} Şifrəniz dəyişməyəcək.` } };
     case 'magiclink':
@@ -209,7 +210,7 @@ function authView(type: string, url: string, code: string, forNew: boolean): { s
           : 'Hesabınızın e-poçt ünvanının dəyişdirilməsi üçün sorğu göndərilib. Dəyişikliyi təsdiqləmək üçün düyməyə basın.'],
         action: { label: 'Dəyişikliyi təsdiqlə', url }, note: `${IGNORE} E-poçt ünvanınız dəyişməyəcək.` } };
     case 'reauthentication':
-      return { subject: `Your Sosial İş verification code: ${code}`, view: { ...base, preheader: `Your verification code is ${code}`, kicker: 'TƏSDİQ KODU', title: 'Təsdiq kodunuz',
+      return { subject: `Sosial İş verification code: ${code}`, view: { ...base, preheader: `Your verification code is ${code}`, kicker: 'TƏSDİQ KODU', title: 'Təsdiq kodunuz',
         paragraphs: ['Əməliyyatı təsdiqləmək üçün aşağıdakı kodu daxil edin.'], code,
         note: 'Bu kodu heç kimlə bölüşməyin. Siz tələb etməmisinizsə, məktuba məhəl qoymayın.' } };
     default:

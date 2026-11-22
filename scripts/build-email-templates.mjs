@@ -57,10 +57,10 @@ Bu məktub <a href="${SITE_URL}" style="color:${BRAND}">sosial-is.info</a> sayt�
 
 const link = '{{ .ConfirmationURL }}';
 export const TEMPLATES = {
-  'confirm-signup': { subject: 'Your Sosial İş verification code: {{ .Token }}', kicker: 'QEYDİYYATIN TƏSDİQİ', title: 'Təsdiq kodunuz',
+  'confirm-signup': { subject: 'Sosial İş verification code: {{ .Token }}', kicker: 'QEYDİYYATIN TƏSDİQİ', title: 'Təsdiq kodunuz',
     paragraphs: ['Sosial İş saytında qeydiyyatı tamamlamaq üçün aşağıdakı 6 rəqəmli kodu qeydiyyat səhifəsindəki sahəyə daxil edin.'], code: '{{ .Token }}',
     note: 'Bu kodu heç kimlə bölüşməyin. Qeydiyyat sizin tərəfinizdən edilməyibsə, məktuba məhəl qoymayın.' },
-  recovery: { subject: 'Your Sosial İş verification code: {{ .Token }}', kicker: 'ŞİFRƏNİN BƏRPASI', title: 'Şifrənizi yeniləyin',
+  recovery: { subject: 'Sosial İş verification code: {{ .Token }}', kicker: 'ŞİFRƏNİN BƏRPASI', title: 'Şifrənizi yeniləyin',
     paragraphs: ['Hesabınız üçün şifrənin yenilənməsi tələb olunub. Yeni şifrə təyin etmək üçün aşağıdakı 6 rəqəmli kodu şifrə bərpası səhifəsindəki sahəyə daxil edin.'], code: '{{ .Token }}',
     note: `Bu kodu heç kimlə bölüşməyin. ${IGNORE} Şifrəniz dəyişməyəcək.` },
   'magic-link': { subject: 'Sosial İş: giriş keçidi', kicker: 'GİRİŞ KEÇİDİ', title: 'Hesabınıza daxil olun',
@@ -71,7 +71,7 @@ export const TEMPLATES = {
   'email-change': { subject: 'Sosial İş: e-poçt dəyişikliyinin təsdiqi', kicker: 'E-POÇT DƏYİŞİKLİYİ', title: 'E-poçt ünvanının dəyişdirilməsini təsdiqləyin',
     paragraphs: ['Sosial İş hesabının e-poçt ünvanı {{ .Email }} ünvanından {{ .NewEmail }} ünvanına dəyişdirilir. Dəyişikliyi təsdiqləmək üçün düyməyə basın.'],
     action: { label: 'Dəyişikliyi təsdiqlə', url: link }, note: `${IGNORE} E-poçt ünvanınız dəyişməyəcək.` },
-  reauthentication: { subject: 'Your Sosial İş verification code: {{ .Token }}', kicker: 'TƏSDİQ KODU', title: 'Təsdiq kodunuz',
+  reauthentication: { subject: 'Sosial İş verification code: {{ .Token }}', kicker: 'TƏSDİQ KODU', title: 'Təsdiq kodunuz',
     paragraphs: ['Əməliyyatı təsdiqləmək üçün aşağıdakı kodu daxil edin.'], code: '{{ .Token }}',
     note: 'Bu kodu heç kimlə bölüşməyin. Siz tələb etməmisinizsə, məktuba məhəl qoymayın.' },
 };
