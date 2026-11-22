@@ -8,7 +8,7 @@ import { PageLoader } from '@/components/PageLoader';
 import { friendlyError } from '@/utils/errors';
 import { AuthLayout } from './AuthLayout';
 
-/** Şifrə bərpası e-poçtundakı keçid buraya yönləndirir; Supabase müvəqqəti sessiya yaradır. */
+/** Şifrə bərpası kodu təsdiqləndikdən sonra buraya keçilir; Supabase müvəqqəti sessiya yaradır (köhnə e-poçt keçidi də işləyir). */
 export default function ResetPassword() {
   useSeo('Yeni şifrə', undefined, { noindex: true });
   const { user, loading, updatePassword } = useAuth();
@@ -32,8 +32,8 @@ export default function ResetPassword() {
     <AuthLayout title="Yeni şifrə" text={user ? 'Hesabınız üçün yeni şifrə təyin edin.' : undefined}>
       {!user ? (
         <div className="grid gap-4">
-          <ErrorBanner>Keçid etibarsızdır və ya müddəti bitib. Şifrənin bərpasını yenidən sorğulayın.</ErrorBanner>
-          <ButtonLink to="/forgot-password" size="lg">Yeni keçid istə</ButtonLink>
+          <ErrorBanner>Sessiya etibarsızdır və ya müddəti bitib. Şifrənin bərpasını yenidən sorğulayın.</ErrorBanner>
+          <ButtonLink to="/forgot-password" size="lg">Yeni kod istə</ButtonLink>
           <p className="text-center text-sm"><Link to="/login" className="font-semibold text-brand hover:underline">← Girişə qayıt</Link></p>
         </div>
       ) : (

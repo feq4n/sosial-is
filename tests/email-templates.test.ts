@@ -23,16 +23,16 @@ describe('Supabase Auth məktub şablonları', () => {
     expect(hosts.every((h) => h === 'sosial-is.info')).toBe(true);
   });
 
-  it.each(files.filter((f) => f !== 'reauthentication' && f !== 'confirm-signup'))('%s: təsdiq keçidi dəyişəni var', (name) => {
+  it.each(files.filter((f) => !['reauthentication', 'confirm-signup', 'recovery'].includes(f)))('%s: təsdiq keçidi dəyişəni var', (name) => {
     expect(read(name)).toContain('{{ .ConfirmationURL }}');
   });
 
-  it.each(['reauthentication', 'confirm-signup'])('%s: 6 rəqəmli kodu göstərir', (name) => {
+  it.each(['reauthentication', 'confirm-signup', 'recovery'])('%s: 6 rəqəmli kodu göstərir', (name) => {
     expect(read(name)).toContain('{{ .Token }}');
   });
 
-  it('confirm-signup: keçid yoxdur, yalnız kod', () => {
-    expect(read('confirm-signup')).not.toContain('{{ .ConfirmationURL }}');
+  it.each(['confirm-signup', 'recovery'])('%s: keçid yoxdur, yalnız kod', (name) => {
+    expect(read(name)).not.toContain('{{ .ConfirmationURL }}');
   });
 
   it('email-change köhnə və yeni ünvanı göstərir', () => {

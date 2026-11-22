@@ -107,13 +107,18 @@ describe('POST /api/auth-email: məktublar', () => {
     expect(sent).toHaveLength(0);
   });
 
-  it('recovery: şifrə bərpası məktubu (keçidlə)', async () => {
+  it('recovery: şifrə bərpası məktubu (yalnız 6 rəqəmli kod, keçid yoxdur)', async () => {
     await POST(signed(hook('recovery')));
     expect(sent[0].subject).toBe('Sosial İş: şifrənin bərpası');
-    const url = `${SUPABASE}/auth/v1/verify?token=HASH1&type=recovery&redirect_to=${encodeURIComponent(REDIRECT)}`;
-    expect(sent[0].text).toContain(url);
-    expect(sent[0].html).toContain(url.replace(/&/g, '&amp;'));
-    expect(sent[0].html).toContain('Şifrəni yenilə');
+    expect(sent[0].text).toContain('Kod: 123456');
+    expect(sent[0].html).toContain('123456');
+    expect(sent[0].html).not.toContain('/auth/v1/verify');
+    expect(sent[0].text).not.toContain('HASH1');
+  });
+
+  it('recovery: kod yoxdursa 400', async () => {
+    expect((await POST(signed(hook('recovery', { token: '' })))).status).toBe(400);
+    expect(sent).toHaveLength(0);
   });
 
   it('reauthentication: yalnız kod, keçid yoxdur', async () => {

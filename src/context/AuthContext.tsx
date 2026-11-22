@@ -33,6 +33,7 @@ interface AuthState {
   resendSignupCode: (email: string, captchaToken?: string) => Promise<void>;
   logout: () => Promise<void>;
   resetPassword: (email: string, captchaToken?: string) => Promise<void>;
+  verifyRecoveryCode: (email: string, code: string) => Promise<void>;
   updatePassword: (password: string) => Promise<void>;
   updateProfile: (data: ProfileUpdate) => Promise<void>;
 }
@@ -141,6 +142,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async resetPassword(email, captchaToken) {
       if (!isConfigured) throw new NotConfiguredError();
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${origin()}/reset-password`, ...(captchaToken ? { captchaToken } : {}) });
+      if (error) throw error;
+    },
+    async verifyRecoveryCode(email, code) {
+      if (!isConfigured) throw new NotConfiguredError();
+      const token = code.replace(/\s/g, '');
+      if (!/^\d{6}$/.test(token)) throw Object.assign(new Error('otp-invalid'), { code: 'otp_expired' });
+      const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token, type: 'recovery' });
       if (error) throw error;
     },
     async updatePassword(password) {
