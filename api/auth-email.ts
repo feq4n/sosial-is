@@ -187,11 +187,11 @@ function authView(type: string, url: string, code: string, forNew: boolean): { s
   const base = { preheader: AUTH_PREHEADER };
   switch (type) {
     case 'signup':
-      return { subject: `Sosial İş təsdiq kodu: ${code}`, view: { ...base, kicker: 'QEYDİYYATIN TƏSDİQİ', title: 'Təsdiq kodunuz',
+      return { subject: `Your Sosial İş verification code: ${code}`, view: { ...base, preheader: `Your verification code is ${code}`, kicker: 'QEYDİYYATIN TƏSDİQİ', title: 'Təsdiq kodunuz',
         paragraphs: ['Sosial İş saytında qeydiyyatı tamamlamaq üçün aşağıdakı 6 rəqəmli kodu qeydiyyat səhifəsindəki sahəyə daxil edin.'], code,
         note: 'Bu kodu heç kimlə bölüşməyin. Qeydiyyat sizin tərəfinizdən edilməyibsə, məktuba məhəl qoymayın.' } };
     case 'recovery':
-      return { subject: `Sosial İş şifrə bərpası kodu: ${code}`, view: { ...base, kicker: 'ŞİFRƏNİN BƏRPASI', title: 'Şifrənizi yeniləyin',
+      return { subject: `Your Sosial İş verification code: ${code}`, view: { ...base, preheader: `Your verification code is ${code}`, kicker: 'ŞİFRƏNİN BƏRPASI', title: 'Şifrənizi yeniləyin',
         paragraphs: ['Hesabınız üçün şifrənin yenilənməsi tələb olunub. Yeni şifrə təyin etmək üçün aşağıdakı 6 rəqəmli kodu şifrə bərpası səhifəsindəki sahəyə daxil edin.'], code,
         note: `Bu kodu heç kimlə bölüşməyin. ${IGNORE} Şifrəniz dəyişməyəcək.` } };
     case 'magiclink':
@@ -209,7 +209,7 @@ function authView(type: string, url: string, code: string, forNew: boolean): { s
           : 'Hesabınızın e-poçt ünvanının dəyişdirilməsi üçün sorğu göndərilib. Dəyişikliyi təsdiqləmək üçün düyməyə basın.'],
         action: { label: 'Dəyişikliyi təsdiqlə', url }, note: `${IGNORE} E-poçt ünvanınız dəyişməyəcək.` } };
     case 'reauthentication':
-      return { subject: `Sosial İş təsdiq kodu: ${code}`, view: { ...base, kicker: 'TƏSDİQ KODU', title: 'Təsdiq kodunuz',
+      return { subject: `Your Sosial İş verification code: ${code}`, view: { ...base, preheader: `Your verification code is ${code}`, kicker: 'TƏSDİQ KODU', title: 'Təsdiq kodunuz',
         paragraphs: ['Əməliyyatı təsdiqləmək üçün aşağıdakı kodu daxil edin.'], code,
         note: 'Bu kodu heç kimlə bölüşməyin. Siz tələb etməmisinizsə, məktuba məhəl qoymayın.' } };
     default:
