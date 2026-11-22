@@ -22,7 +22,7 @@ const page = ({ subject, kicker, title, paragraphs, action, code, note }) => {
   const paras = paragraphs.map((p) => `<p class="lm-p" style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#2b3a34;white-space:pre-wrap">${p}</p>`).join('');
   const codeBlock = code
     ? `<table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin:10px auto 8px"><tr><td class="lm-code" align="center" bgcolor="#ecf7f1" style="padding:16px 22px 16px 32px;border:2px solid ${BRAND};border-radius:12px;${solid('#ecf7f1')}"><span class="lm-codetxt" style="display:block;font-family:Consolas,'SF Mono',Menlo,monospace;font-size:34px;line-height:1.2;font-weight:700;letter-spacing:10px;color:#075c40;white-space:nowrap;-webkit-user-select:all;user-select:all">${code}</span></td></tr></table>
-<p style="margin:0 0 20px;text-align:center;font-size:12px;line-height:1.5;color:#6b7a73">Kodu kopyalamaq üçün üzərinə toxunun (və ya toxunub saxlayın), sonra saytda xanalara toxunun, kod avtomatik yapışacaq.</p>`
+<p style="margin:0 0 20px;text-align:center;font-size:12px;line-height:1.5;color:#6b7a73">Kodu kopyalamaq üçün üzərinə toxunub saxlayın (kompüterdə iki dəfə klikləyin).</p>`
     : '';
   const button = action
     ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 18px"><tr><td class="lm-btn" bgcolor="${BRAND}" style="border-radius:8px;${solid(BRAND)}"><a href="${action.url}" target="_blank" style="display:inline-block;padding:13px 26px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px">${action.label}</a></td></tr></table>
@@ -57,10 +57,10 @@ Bu məktub <a href="${SITE_URL}" style="color:${BRAND}">sosial-is.info</a> sayt�
 
 const link = '{{ .ConfirmationURL }}';
 export const TEMPLATES = {
-  'confirm-signup': { subject: 'Sosial İş verification code: {{ .Token }}', kicker: 'QEYDİYYATIN TƏSDİQİ', title: 'Təsdiq kodunuz',
+  'confirm-signup': { subject: 'Sosial İş: qeydiyyat təsdiq kodu', kicker: 'QEYDİYYATIN TƏSDİQİ', title: 'Təsdiq kodunuz',
     paragraphs: ['Sosial İş saytında qeydiyyatı tamamlamaq üçün aşağıdakı 6 rəqəmli kodu qeydiyyat səhifəsindəki sahəyə daxil edin.'], code: '{{ .Token }}',
     note: 'Bu kodu heç kimlə bölüşməyin. Qeydiyyat sizin tərəfinizdən edilməyibsə, məktuba məhəl qoymayın.' },
-  recovery: { subject: 'Sosial İş verification code: {{ .Token }}', kicker: 'ŞİFRƏNİN BƏRPASI', title: 'Şifrənizi yeniləyin',
+  recovery: { subject: 'Sosial İş: şifrənin bərpası', kicker: 'ŞİFRƏNİN BƏRPASI', title: 'Şifrənizi yeniləyin',
     paragraphs: ['Hesabınız üçün şifrənin yenilənməsi tələb olunub. Yeni şifrə təyin etmək üçün aşağıdakı 6 rəqəmli kodu şifrə bərpası səhifəsindəki sahəyə daxil edin.'], code: '{{ .Token }}',
     note: `Bu kodu heç kimlə bölüşməyin. ${IGNORE} Şifrəniz dəyişməyəcək.` },
   'magic-link': { subject: 'Sosial İş: giriş keçidi', kicker: 'GİRİŞ KEÇİDİ', title: 'Hesabınıza daxil olun',
@@ -71,7 +71,7 @@ export const TEMPLATES = {
   'email-change': { subject: 'Sosial İş: e-poçt dəyişikliyinin təsdiqi', kicker: 'E-POÇT DƏYİŞİKLİYİ', title: 'E-poçt ünvanının dəyişdirilməsini təsdiqləyin',
     paragraphs: ['Sosial İş hesabının e-poçt ünvanı {{ .Email }} ünvanından {{ .NewEmail }} ünvanına dəyişdirilir. Dəyişikliyi təsdiqləmək üçün düyməyə basın.'],
     action: { label: 'Dəyişikliyi təsdiqlə', url: link }, note: `${IGNORE} E-poçt ünvanınız dəyişməyəcək.` },
-  reauthentication: { subject: 'Sosial İş verification code: {{ .Token }}', kicker: 'TƏSDİQ KODU', title: 'Təsdiq kodunuz',
+  reauthentication: { subject: 'Sosial İş: təsdiq kodu', kicker: 'TƏSDİQ KODU', title: 'Təsdiq kodunuz',
     paragraphs: ['Əməliyyatı təsdiqləmək üçün aşağıdakı kodu daxil edin.'], code: '{{ .Token }}',
     note: 'Bu kodu heç kimlə bölüşməyin. Siz tələb etməmisinizsə, məktuba məhəl qoymayın.' },
 };
