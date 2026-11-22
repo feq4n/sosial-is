@@ -28,6 +28,9 @@ interface AuthState {
   configured: boolean;
   login: (email: string, password: string, captchaToken?: string) => Promise<void>;
   register: (input: RegisterInput) => Promise<RegisterResult>;
+  /** Qeydiyyatdan sonra e-poçta gələn 6 rəqəmli kodu təsdiqləyir; uğurlu olarsa sessiya açılır. */
+  verifySignupCode: (email: string, code: string) => Promise<void>;
+  resendSignupCode: (email: string, captchaToken?: string) => Promise<void>;
   logout: () => Promise<void>;
   resetPassword: (email: string, captchaToken?: string) => Promise<void>;
   updatePassword: (password: string) => Promise<void>;
@@ -119,6 +122,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // E-poçt təsdiqi aktivdirsə, mövcud e-poçt xəta vermir, lakin identities boş qayıdır.
       if (data.user && data.user.identities?.length === 0) throw { code: 'user_already_exists', message: 'user_already_exists' };
       return { needsEmailConfirmation: !data.session };
+    },
+    async verifySignupCode(email, code) {
+      if (!isConfigured) throw new NotConfiguredError();
+      const token = code.replace(/\s/g, '');
+      if (!/^\d{6}$/.test(token)) throw Object.assign(new Error('otp-invalid'), { code: 'otp_expired' });
+      const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token, type: 'signup' });
+      if (error) throw error;
+    },
+    async resendSignupCode(email, captchaToken) {
+      if (!isConfigured) throw new NotConfiguredError();
+      const { error } = await supabase.auth.resend({ type: 'signup', email: email.trim(), ...(captchaToken ? { options: { captchaToken } } : {}) });
+      if (error) throw error;
     },
     async logout() {
       if (isConfigured) await supabase.auth.signOut();

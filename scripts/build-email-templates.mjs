@@ -49,9 +49,9 @@ Bu məktub <a href="${SITE_URL}" style="color:${BRAND}">sosial-is.info</a> sayt�
 
 const link = '{{ .ConfirmationURL }}';
 export const TEMPLATES = {
-  'confirm-signup': { subject: 'Sosial İş: e-poçt ünvanının təsdiqi', kicker: 'QEYDİYYATIN TƏSDİQİ', title: 'E-poçt ünvanınızı təsdiqləyin',
-    paragraphs: ['Sosial İş saytında qeydiyyatı tamamlamaq üçün e-poçt ünvanınızı təsdiqləyin.'], action: { label: 'E-poçtu təsdiqlə', url: link },
-    note: 'Bu qeydiyyat sizin tərəfinizdən edilməyibsə, məktuba məhəl qoymayın.' },
+  'confirm-signup': { subject: 'Sosial İş: qeydiyyat təsdiq kodu', kicker: 'QEYDİYYATIN TƏSDİQİ', title: 'Təsdiq kodunuz',
+    paragraphs: ['Sosial İş saytında qeydiyyatı tamamlamaq üçün aşağıdakı 6 rəqəmli kodu qeydiyyat səhifəsindəki sahəyə daxil edin.'], code: '{{ .Token }}',
+    note: 'Bu kodu heç kimlə bölüşməyin. Qeydiyyat sizin tərəfinizdən edilməyibsə, məktuba məhəl qoymayın.' },
   recovery: { subject: 'Sosial İş: şifrənin bərpası', kicker: 'ŞİFRƏNİN BƏRPASI', title: 'Şifrənizi yeniləyin',
     paragraphs: ['Hesabınız üçün şifrənin yenilənməsi tələb olunub. Yeni şifrə təyin etmək üçün aşağıdakı düyməyə basın.'], action: { label: 'Şifrəni yenilə', url: link },
     note: `${IGNORE} Şifrəniz dəyişməyəcək.` },

@@ -12,6 +12,8 @@ const h = vi.hoisted(() => {
     signUp: vi.fn(),
     signOut: vi.fn(),
     reset: vi.fn(),
+    verifyOtp: vi.fn(),
+    resend: vi.fn(),
     update: vi.fn(),
     fetchProfile: vi.fn(),
     updateOwnProfile: vi.fn(),
@@ -22,6 +24,8 @@ const h = vi.hoisted(() => {
     signUp: s.signUp,
     signOut: s.signOut,
     resetPasswordForEmail: s.reset,
+    verifyOtp: s.verifyOtp,
+    resend: s.resend,
     updateUser: s.update,
   };
   return { s, auth };
@@ -138,6 +142,27 @@ describe('giriş / qeydiyyat / şifrə', () => {
     h.s.signUp.mockResolvedValue({ data: { user: { identities: [] }, session: null }, error: null });
     await expect(ctx.register({ firstName: 'A', lastName: 'M', email: 'a@b.az', password: 'parol1234', specialty: 'Sİ', group: 'Sİ26/01SB' }))
       .rejects.toMatchObject({ code: 'user_already_exists' });
+  });
+
+  it('verifySignupCode: 6 rəqəmli kod Supabase verifyOtp(type=signup) ilə yoxlanılır', async () => {
+    h.s.verifyOtp.mockResolvedValue({ error: null });
+    await ctx.verifySignupCode(' a@b.az ', '123 456');
+    expect(h.s.verifyOtp).toHaveBeenCalledWith({ email: 'a@b.az', token: '123456', type: 'signup' });
+  });
+
+  it('verifySignupCode: format səhvdirsə Supabase-ə müraciət edilmir; yanlış kod xətası atılır', async () => {
+    await expect(ctx.verifySignupCode('a@b.az', '12ab')).rejects.toMatchObject({ code: 'otp_expired' });
+    expect(h.s.verifyOtp).not.toHaveBeenCalled();
+    h.s.verifyOtp.mockResolvedValue({ error: { code: 'otp_expired', message: 'Token has expired or is invalid' } });
+    await expect(ctx.verifySignupCode('a@b.az', '000000')).rejects.toMatchObject({ code: 'otp_expired' });
+  });
+
+  it('resendSignupCode: captcha tokeni varsa ötürülür', async () => {
+    h.s.resend.mockResolvedValue({ error: null });
+    await ctx.resendSignupCode(' a@b.az ');
+    expect(h.s.resend).toHaveBeenLastCalledWith({ type: 'signup', email: 'a@b.az' });
+    await ctx.resendSignupCode('a@b.az', 'cf-token');
+    expect(h.s.resend).toHaveBeenLastCalledWith({ type: 'signup', email: 'a@b.az', options: { captchaToken: 'cf-token' } });
   });
 
   it('şifrə sıfırlama /reset-password ünvanına yönləndirir; yeni şifrə updateUser ilə yazılır', async () => {

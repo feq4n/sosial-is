@@ -2,7 +2,7 @@
 
 Hər faylı Supabase Dashboard → Authentication → Email Templates bölməsində uyğun şablona yapışdırın və mövzunu yazın:
 
-- confirm-signup.html → mövzu: Sosial İş: e-poçt ünvanının təsdiqi
+- confirm-signup.html → mövzu: Sosial İş: qeydiyyat təsdiq kodu
 - recovery.html → mövzu: Sosial İş: şifrənin bərpası
 - magic-link.html → mövzu: Sosial İş: giriş keçidi
 - invite.html → mövzu: Sosial İş: dəvət

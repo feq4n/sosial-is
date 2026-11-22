@@ -61,6 +61,9 @@ export function friendlyError(err: unknown): string {
     case 'user_already_exists':
     case 'email_exists':
       return 'Bu e-poçt ünvanı ilə artıq qeydiyyatdan keçilib.';
+    case 'otp_expired':
+    case 'otp_disabled':
+      return 'Kod yanlışdır və ya müddəti bitib. Yeni kod istəyin.';
     case 'captcha_failed':
       return 'Təhlükəsizlik yoxlaması (CAPTCHA) uğursuz oldu. Yenidən cəhd edin.';
     case 'weak_password':

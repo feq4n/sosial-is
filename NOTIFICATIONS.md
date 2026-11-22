@@ -60,3 +60,9 @@ Bütün məktublar eyni rəsmi şablondadır: üstdə kollecin loqosu və adı (
 ### Hook olmadan (Supabase SMTP ilə)
 
 `supabase/email-templates/*.html` faylları eyni dizaynda hazır Supabase şablonlarıdır (mövzular `README.md`-dədir). Onları Authentication → Email Templates bölməsinə yapışdırın. Bu yolda rotasiya yoxdur (Supabase-də tək SMTP server yazılır). Şablonları yenidən yaratmaq: `node scripts/build-email-templates.mjs`.
+
+### Qeydiyyat: 6 rəqəmli kodla təsdiq
+
+Qeydiyyatdan sonra sayt e-poçta 6 rəqəmli kod göndərir və tələbə onu qeydiyyat səhifəsindəki sahəyə yazır; kod təsdiqlənəndə hesab açılır və tələbə kabinetə düşür. Kodu yenidən göndərmək üçün 60 saniyəlik gözləmə var (CAPTCHA aktivdirsə o da tələb olunur).
+
+Supabase tərəfi: Authentication → Sign In / Providers → **Email** → **Confirm email** aktiv, **Email OTP Length = 6**. Authentication → URL Configuration → **Site URL = https://sosial-is.info** (şifrə bərpası keçidi buna görə yönləndirir). Qeydiyyat təsdiqi məktubunda keçid yoxdur, yalnız kod var. Şifrə bərpası keçidlə qalır.

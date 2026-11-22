@@ -3,13 +3,14 @@ import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useSeo } from '@/hooks/useSeo';
-import { Button, ErrorBanner, SuccessBanner, TextField } from '@/components/ui';
+import { Button, ErrorBanner, TextField } from '@/components/ui';
 import { hasPlacementErrors, PlacementFields, validatePlacement, type Placement, type PlacementErrors } from '@/components/PlacementFields';
 import { ALLOWED_EMAIL_DOMAINS } from '@/config/site';
 import { isEmailDomainAllowed } from '@/lib/emailDomain';
 import { friendlyError } from '@/utils/errors';
 import { CAPTCHA_REQUIRED_MESSAGE, Turnstile, useCaptcha } from '@/components/Turnstile';
 import { AuthLayout } from './AuthLayout';
+import { VerifyCodeStep } from './VerifyCodeStep';
 
 interface Form { firstName: string; lastName: string; email: string; password: string; confirm: string }
 
@@ -21,7 +22,7 @@ export default function Register() {
   const [placement, setPlacement] = useState<Placement>({ specialty: '', group: '' });
   const [placementErrors, setPlacementErrors] = useState<PlacementErrors>({});
   const [err, setErr] = useState('');
-  const [info, setInfo] = useState('');
+  const [pendingEmail, setPendingEmail] = useState('');
   const cap = useCaptcha();
 
   const run = handleSubmit(async (v) => {
@@ -30,8 +31,8 @@ export default function Register() {
     if (cap.missing) { setErr(CAPTCHA_REQUIRED_MESSAGE); return; }
     try {
       const res = await signUp({ firstName: v.firstName, lastName: v.lastName, email: v.email, password: v.password, specialty: placement.specialty, group: placement.group, captchaToken: cap.token ?? undefined });
-      // Supabase-də e-poçt təsdiqi aktivdirsə, sessiya təsdiq keçidindən sonra açılır.
-      if (res?.needsEmailConfirmation) { setInfo('Hesab yaradıldı. E-poçtunuza göndərilən təsdiq keçidinə klikləyin, sonra daxil olun.'); return; }
+      // Supabase-də e-poçt təsdiqi aktivdirsə, sessiya e-poçta gələn 6 rəqəmli kod təsdiqlənəndən sonra açılır.
+      if (res?.needsEmailConfirmation) { cap.reset(); setPendingEmail(v.email.trim()); return; }
       nav('/dashboard', { replace: true });
     } catch (e) { setErr(friendlyError(e)); cap.reset(); }
   });
@@ -40,6 +41,14 @@ export default function Register() {
     setPlacementErrors(validatePlacement(placement));
     return run(e);
   };
+
+  if (pendingEmail) {
+    return (
+      <AuthLayout title="E-poçtu təsdiqləyin" text={`${pendingEmail} ünvanına 6 rəqəmli təsdiq kodu göndərildi. Kodu aşağıya yazın, hesabınız açılacaq.`}>
+        <VerifyCodeStep email={pendingEmail} onVerified={() => nav('/dashboard', { replace: true })} onBack={() => setPendingEmail('')} />
+      </AuthLayout>
+    );
+  }
 
   return (
     <AuthLayout title="Qeydiyyat" text="Tələbə hesabı yaradın. Hər yeni hesab “Tələbə” rolu ilə açılır.">
@@ -56,8 +65,7 @@ export default function Register() {
           {...register('confirm', { required: 'Şifrəni təkrar yazın', validate: (c) => c === watch('password') || 'Şifrələr eyni deyil' })} />
         <Turnstile onToken={cap.setToken} resetSignal={cap.resetSignal} />
         {err && <ErrorBanner>{err}</ErrorBanner>}
-        {info && <SuccessBanner>{info}</SuccessBanner>}
-        <Button type="submit" size="lg" loading={isSubmitting} disabled={!!info}>Hesab yarat</Button>
+        <Button type="submit" size="lg" loading={isSubmitting}>Hesab yarat</Button>
       </form>
       <p className="mt-6 text-center text-sm text-muted">Artıq hesabınız var? <Link to="/login" className="font-semibold text-brand hover:underline">Daxil olun</Link></p>
     </AuthLayout>

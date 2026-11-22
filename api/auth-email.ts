@@ -185,9 +185,9 @@ function authView(type: string, url: string, code: string, forNew: boolean): { s
   const base = { preheader: AUTH_PREHEADER };
   switch (type) {
     case 'signup':
-      return { subject: 'Sosial İş: e-poçt ünvanının təsdiqi', view: { ...base, kicker: 'QEYDİYYATIN TƏSDİQİ', title: 'E-poçt ünvanınızı təsdiqləyin',
-        paragraphs: ['Sosial İş saytında qeydiyyatı tamamlamaq üçün e-poçt ünvanınızı təsdiqləyin.'], action: { label: 'E-poçtu təsdiqlə', url },
-        note: 'Bu qeydiyyat sizin tərəfinizdən edilməyibsə, məktuba məhəl qoymayın.' } };
+      return { subject: 'Sosial İş: qeydiyyat təsdiq kodu', view: { ...base, kicker: 'QEYDİYYATIN TƏSDİQİ', title: 'Təsdiq kodunuz',
+        paragraphs: ['Sosial İş saytında qeydiyyatı tamamlamaq üçün aşağıdakı 6 rəqəmli kodu qeydiyyat səhifəsindəki sahəyə daxil edin.'], code,
+        note: 'Bu kodu heç kimlə bölüşməyin. Qeydiyyat sizin tərəfinizdən edilməyibsə, məktuba məhəl qoymayın.' } };
     case 'recovery':
       return { subject: 'Sosial İş: şifrənin bərpası', view: { ...base, kicker: 'ŞİFRƏNİN BƏRPASI', title: 'Şifrənizi yeniləyin',
         paragraphs: ['Hesabınız üçün şifrənin yenilənməsi tələb olunub. Yeni şifrə təyin etmək üçün aşağıdakı düyməyə basın.'], action: { label: 'Şifrəni yenilə', url },
@@ -261,7 +261,7 @@ export async function POST(request: Request): Promise<Response> {
   const type = str(data.email_action_type);
 
   const targets = targetsFor(type, user, data).filter((t) => EMAIL_RE.test(t.to));
-  if (!targets.length || (type !== 'reauthentication' && targets.some((t) => !t.hash)) || (type === 'reauthentication' && !targets[0].code)) {
+  if (!targets.length || (type !== 'reauthentication' && targets.some((t) => !t.hash)) || ((type === 'reauthentication' || type === 'signup') && !targets[0].code)) {
     return hookError(400, 'invalid_request');
   }
 

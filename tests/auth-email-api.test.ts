@@ -83,7 +83,7 @@ describe('POST /api/auth-email: imza və konfiqurasiya', () => {
 });
 
 describe('POST /api/auth-email: məktublar', () => {
-  it('signup: təsdiq keçidi Supabase verify ünvanından qurulur; rəsmi şablon və loqo var', async () => {
+  it('signup: 6 rəqəmli kod göndərilir (keçid yoxdur); rəsmi şablon və loqo var', async () => {
     const res = await POST(signed(hook('signup')));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({});
@@ -91,20 +91,28 @@ describe('POST /api/auth-email: məktublar', () => {
     const m = sent[0];
     expect(m.to).toEqual(['stu@example.com']);
     expect(m.from).toBe('Sosial İş <noreply@mail.sosial-is.info>');
-    expect(m.subject).toBe('Sosial İş: e-poçt ünvanının təsdiqi');
-    const url = `${SUPABASE}/auth/v1/verify?token=HASH1&type=signup&redirect_to=${encodeURIComponent(REDIRECT)}`;
-    expect(m.text).toContain(url);
-    expect(m.html).toContain(url.replace(/&/g, '&amp;'));
+    expect(m.subject).toBe('Sosial İş: qeydiyyat təsdiq kodu');
+    expect(m.text).toContain('Kod: 123456');
+    expect(m.html).toContain('123456');
+    expect(m.html).not.toContain('/auth/v1/verify');
+    expect(m.text).not.toContain('HASH1');
     expect(m.html).toContain(LOGO);
     expect(m.html).toContain('ADPU-nun nəzdində Azərbaycan Dövlət Pedaqoji Kolleci');
     expect(m.html).toContain('lang="az"');
     expect(m.text).toContain('Sosial İş şöbəsi');
   });
 
-  it('recovery: şifrə bərpası məktubu', async () => {
+  it('signup: kod yoxdursa 400', async () => {
+    expect((await POST(signed(hook('signup', { token: '' })))).status).toBe(400);
+    expect(sent).toHaveLength(0);
+  });
+
+  it('recovery: şifrə bərpası məktubu (keçidlə)', async () => {
     await POST(signed(hook('recovery')));
     expect(sent[0].subject).toBe('Sosial İş: şifrənin bərpası');
-    expect(sent[0].text).toContain('type=recovery');
+    const url = `${SUPABASE}/auth/v1/verify?token=HASH1&type=recovery&redirect_to=${encodeURIComponent(REDIRECT)}`;
+    expect(sent[0].text).toContain(url);
+    expect(sent[0].html).toContain(url.replace(/&/g, '&amp;'));
     expect(sent[0].html).toContain('Şifrəni yenilə');
   });
 
