@@ -37,17 +37,17 @@ export default function PublicLayout() {
         <p className="mx-auto max-w-7xl px-6 py-1.5 text-xs font-semibold tracking-wide">{ADPK_NAME} · Sosial iş şöbəsi</p>
       </div>
       <header className="sticky top-0 z-40 border-b border-line bg-bg/90 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
-          <Logo logoClass="size-9 sm:size-10" textClass="text-lg sm:text-xl" />
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
+          <div className="min-w-0 shrink"><Logo logoClass="size-9 sm:size-10" textClass="text-lg sm:text-xl" /></div>
           <nav aria-label="Əsas naviqasiya" className="hidden items-center gap-1 xl:flex">
             {links.map((l) => <NavLink key={l.to} to={l.to} end={l.end} className={linkCls}>{l.label}</NavLink>)}
           </nav>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <ThemeToggle />
             {user ? (
-              <Link to="/dashboard" className={btnClass('primary', 'sm', 'hidden sm:inline-flex')}><LayoutDashboard className="size-4" aria-hidden />Kabinet</Link>
+              <Link to="/dashboard" className={btnClass('primary', 'sm', 'whitespace-nowrap')}><LayoutDashboard className="hidden size-4 min-[420px]:block" aria-hidden />Kabinet</Link>
             ) : (
-              <Link to="/login" className={btnClass('primary', 'sm', 'hidden sm:inline-flex')}><LogIn className="size-4" aria-hidden />Daxil ol</Link>
+              <Link to="/login" className={btnClass('primary', 'sm', 'whitespace-nowrap')}><LogIn className="hidden size-4 min-[420px]:block" aria-hidden />Daxil ol</Link>
             )}
             <button className="grid size-11 place-items-center rounded-xl border border-line bg-surface transition hover:bg-surface-2 xl:hidden" aria-label={open ? 'Menyunu bağla' : 'Menyunu aç'} aria-expanded={open} aria-controls="mobile-nav" onClick={() => setOpen((o) => !o)}>
               {open ? <X className="size-5" /> : <Menu className="size-5" />}

@@ -38,11 +38,11 @@ export default function Overview() {
           <Card className="p-5">
             <h2 className="flex items-center gap-2 text-lg font-bold"><GraduationCap className="size-5 text-brand" aria-hidden />Profil xülasəsi</h2>
             <dl className="mt-4 grid gap-2 text-sm">
-              <div className="flex justify-between gap-3"><dt className="text-muted">Ad</dt><dd className="font-semibold">{profile?.firstName} {profile?.lastName}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-muted">E-poçt</dt><dd className="truncate font-semibold">{user?.email}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-muted">İxtisas</dt><dd className="font-semibold">{group ? specialtyLabel(group.specialty) : '—'}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-muted">Qrup</dt><dd className="font-semibold">{group?.code ?? '—'}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-muted">Növbə</dt><dd className="font-semibold">{group ? shiftLabel(group.shift) : '—'}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="shrink-0 text-muted">Ad</dt><dd className="min-w-0 text-right font-semibold">{profile?.firstName} {profile?.lastName}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="shrink-0 text-muted">E-poçt</dt><dd className="min-w-0 truncate font-semibold" title={user?.email ?? undefined}>{user?.email}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="shrink-0 text-muted">İxtisas</dt><dd className="min-w-0 text-right font-semibold">{group ? specialtyLabel(group.specialty) : '—'}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="shrink-0 text-muted">Qrup</dt><dd className="min-w-0 text-right font-semibold">{group?.code ?? '—'}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="shrink-0 text-muted">Növbə</dt><dd className="min-w-0 text-right font-semibold">{group ? shiftLabel(group.shift) : '—'}</dd></div>
             </dl>
             <Link to="/dashboard/notifications" className="mt-4 flex items-center justify-between rounded-xl bg-brand-soft px-3 py-2.5 text-sm font-semibold text-brand"><span className="flex items-center gap-2"><Bell className="size-4" aria-hidden />Bildirişlər</span>{n.unread > 0 ? <Badge tone="accent">{n.unread} yeni</Badge> : <span className="text-muted">Yeni yoxdur</span>}</Link>
           </Card>

@@ -52,7 +52,7 @@ export function AnnouncementDetail() {
   useSeo(data?.title ?? 'Elan', data?.summary);
   return (
     <article className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
-      <Link to="/announcements" className="mb-6 inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:underline"><ArrowLeft className="size-4" aria-hidden />Bütün elanlar</Link>
+      <Link to="/announcements" className="-ml-1 mb-4 flex min-h-11 w-fit items-center gap-1.5 rounded-lg px-1 text-sm font-semibold text-brand hover:underline"><ArrowLeft className="size-4" aria-hidden />Bütün elanlar</Link>
       {loading ? <div className="grid gap-3"><Skeleton className="h-8 w-3/4" /><Skeleton className="h-4 w-1/3" /><Skeleton className="h-40" /></div> :
         error ? <ErrorState message={error} onRetry={reload} /> :
           !data ? <EmptyState title="Elan tapılmadı" text="Elan silinmiş və ya gizlədilmiş ola bilər." action={<ButtonLink to="/announcements">Elanlara qayıt</ButtonLink>} /> : (

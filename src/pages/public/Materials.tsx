@@ -54,7 +54,7 @@ export function MaterialDetail() {
   const action = data ? materialAction(data) : null;
   return (
     <article className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
-      <Link to="/materials" className="mb-6 inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:underline"><ArrowLeft className="size-4" aria-hidden />Bütün materiallar</Link>
+      <Link to="/materials" className="-ml-1 mb-4 flex min-h-11 w-fit items-center gap-1.5 rounded-lg px-1 text-sm font-semibold text-brand hover:underline"><ArrowLeft className="size-4" aria-hidden />Bütün materiallar</Link>
       {loading ? <div className="grid gap-3"><Skeleton className="h-8 w-3/4" /><Skeleton className="h-32" /></div> : error ? <ErrorState message={error} onRetry={reload} /> :
         !data ? <EmptyState title="Material tapılmadı" action={<ButtonLink to="/materials">Materiallara qayıt</ButtonLink>} /> : (
           <>

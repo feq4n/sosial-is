@@ -7,9 +7,9 @@ import { isConfigured } from '@/lib/supabase';
 
 export function AuthLayout({ title, text, children }: { title: string; text?: string; children: ReactNode }) {
   return (
-    <div className="grid min-h-dvh place-items-center px-4 py-10">
-      <div className="absolute right-4 top-4"><ThemeToggle /></div>
-      <div className="w-full max-w-md">
+    <div className="flex min-h-dvh flex-col px-4 pb-10 pt-4">
+      <div className="flex justify-end"><ThemeToggle /></div>
+      <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-6">
         <div className="mb-6 flex flex-col items-center gap-2 text-center"><Logo logoClass="size-14" textClass="text-2xl" /><p className="max-w-xs text-xs font-medium text-muted">{ADPK_NAME}</p></div>
         <Card className="p-6 shadow-pop sm:p-8">
           <h1 className="text-2xl font-extrabold">{title}</h1>

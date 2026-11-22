@@ -227,7 +227,7 @@ async function sendEmail(to: string, n: Notification): Promise<'sent' | 'failed'
   const now = Date.now();
   const ready = accounts.filter((a) => (MAIL_COOLDOWN.get(a.apiKey) ?? 0) <= now);
   for (const a of (ready.length ? ready : accounts).slice(0, MAX_MAIL_ATTEMPTS)) {
-    let status = 0;
+    let status: number;
     let errName = '';
     try {
       const res = await fetch('https://api.resend.com/emails', {

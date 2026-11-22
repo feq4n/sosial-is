@@ -4,15 +4,16 @@ import { ADPK_NAME, AdpkLogo, Logo } from '@/components/Logo';
 import { DEVELOPER } from '@/config/site';
 import { useContactInfo, useFooterLinks, useSiteSettings } from '@/services/site';
 
-const linkCls = 'inline-flex min-h-8 items-center gap-1 transition hover:text-brand hover:underline';
+const linkCls = 'inline-flex min-h-9 items-center gap-1 transition hover:text-brand hover:underline';
 
 export function SiteFooter() {
   const s = useSiteSettings();
   const links = useFooterLinks();
   const c = useContactInfo();
+  const hasContact = Boolean(c.email || c.phone || c.address);
   return (
-    <footer className="mt-20 border-t-4 border-t-brand border-b-0 bg-surface-2">
-      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr]">
+    <footer className="mt-16 border-t-4 border-t-brand border-b-0 bg-surface-2">
+      <div className={`mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-2 ${hasContact ? 'lg:grid-cols-[1.4fr_1.2fr_1fr]' : 'lg:grid-cols-[1.4fr_1.6fr]'}`}>
         <div>
           <Logo />
           {s.footerText && <p className="mt-4 max-w-sm text-sm text-muted">{s.footerText}</p>}
@@ -24,7 +25,7 @@ export function SiteFooter() {
 
         <nav aria-label="Alt naviqasiya">
           <h2 className="eyebrow">Bölmələr</h2>
-          <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm text-muted md:grid-cols-1">
+          <ul className="mt-3 grid grid-cols-2 gap-x-6 gap-y-0.5 text-sm text-muted">
             {links.map((l) => (
               <li key={l.id}>
                 {l.url.startsWith('/')
@@ -35,18 +36,18 @@ export function SiteFooter() {
           </ul>
         </nav>
 
-        <div>
+        {hasContact && <div>
           <h2 className="eyebrow">Əlaqə</h2>
           <ul className="mt-3 grid gap-2.5 text-sm text-muted">
             {c.email && <li className="flex gap-2"><Mail className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden /><a className={`${linkCls} break-all`} href={`mailto:${c.email}`}>{c.email}</a></li>}
             {c.phone && <li className="flex gap-2"><Phone className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden /><a className={linkCls} href={`tel:${c.phone.replace(/\s/g, '')}`}>{c.phone}</a></li>}
             {c.address && <li className="flex gap-2"><MapPin className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden /><span>{c.address}</span></li>}
           </ul>
-        </div>
+        </div>}
       </div>
 
       <div className="border-t border-line">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 py-5 text-center text-xs text-muted sm:flex-row sm:px-6 sm:text-left">
+        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 pb-24 pt-5 text-center text-xs text-muted sm:flex-row sm:px-6 sm:py-5 sm:text-left">
           <p>© {new Date().getFullYear()} {s.siteName} · {ADPK_NAME}</p>
           <p>
             {DEVELOPER.label}{' '}

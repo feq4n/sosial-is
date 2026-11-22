@@ -13,7 +13,7 @@ export default function SpecialtyDetail() {
   useSeo(s ? s.fullName : 'İxtisas', s?.description);
   return (
     <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
-      <Link to="/about" className="mb-6 inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:underline"><ArrowLeft className="size-4" aria-hidden />Bütün ixtisaslar</Link>
+      <Link to="/about" className="-ml-1 mb-4 flex min-h-11 w-fit items-center gap-1.5 rounded-lg px-1 text-sm font-semibold text-brand hover:underline"><ArrowLeft className="size-4" aria-hidden />Bütün ixtisaslar</Link>
       {s ? <SpecialtyCard s={s} /> : <EmptyState title="İxtisas tapılmadı" text="Bu ixtisas mövcud deyil və ya aktiv deyil." action={<ButtonLink to="/about">İxtisaslar</ButtonLink>} />}
     </div>
   );
