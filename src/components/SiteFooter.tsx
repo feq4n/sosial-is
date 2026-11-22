@@ -39,9 +39,9 @@ export function SiteFooter() {
         {hasContact && <div>
           <h2 className="eyebrow">Əlaqə</h2>
           <ul className="mt-3 grid gap-2.5 text-sm text-muted">
-            {c.email && <li className="flex gap-2"><Mail className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden /><a className={`${linkCls} break-all`} href={`mailto:${c.email}`}>{c.email}</a></li>}
-            {c.phone && <li className="flex gap-2"><Phone className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden /><a className={linkCls} href={`tel:${c.phone.replace(/\s/g, '')}`}>{c.phone}</a></li>}
-            {c.address && <li className="flex gap-2"><MapPin className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden /><span>{c.address}</span></li>}
+            {c.email && <li className="flex items-center gap-2"><Mail className="size-4 shrink-0 text-brand" aria-hidden /><a className={`${linkCls} break-all`} href={`mailto:${c.email}`}>{c.email}</a></li>}
+            {c.phone && <li className="flex items-center gap-2"><Phone className="size-4 shrink-0 text-brand" aria-hidden /><a className={linkCls} href={`tel:${c.phone.replace(/\s/g, '')}`}>{c.phone}</a></li>}
+            {c.address && <li className="flex items-center gap-2"><MapPin className="size-4 shrink-0 text-brand" aria-hidden /><span>{c.address}</span></li>}
           </ul>
         </div>}
       </div>
