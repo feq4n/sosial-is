@@ -81,7 +81,7 @@ export function AdminMessages() {
 
   const view = async (m: ContactMessage) => {
     setOpen(m);
-    if (m.status === 'new') { try { await markMessageRead(m.id, 'read'); reload(); } catch { /* sakit */ } }
+    if (m.status === 'new') { try { await markMessageRead(m.id, 'read'); refresh(); } catch { /* sakit */ } }
   };
   const remove = async () => {
     if (!del) return;

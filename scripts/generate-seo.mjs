@@ -29,13 +29,7 @@ mkdirSync('public', { recursive: true });
 const robots = [
   'User-agent: *',
   'Allow: /',
-  'Disallow: /admin',
-  'Disallow: /dashboard',
-  'Disallow: /f/',
-  'Disallow: /login',
-  'Disallow: /register',
-  'Disallow: /forgot-password',
-  'Disallow: /reset-password',
+  // Şəxsi yollar robots.txt ilə bağlanmır: robot səhifəyə girə bilməsə vercel.json-dakı X-Robots-Tag: noindex başlığını görmür.
   '',
   `Sitemap: ${SITE_URL}/sitemap.xml`,
 ];

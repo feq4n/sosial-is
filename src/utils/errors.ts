@@ -61,6 +61,8 @@ export function friendlyError(err: unknown): string {
     case 'user_already_exists':
     case 'email_exists':
       return 'Bu e-poçt ünvanı ilə artıq qeydiyyatdan keçilib.';
+    case 'otp_invalid':
+      return 'Kod 6 rəqəmdən ibarət olmalıdır.';
     case 'otp_expired':
     case 'otp_disabled':
       return 'Kod yanlışdır və ya müddəti bitib. Yeni kod istəyin.';

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { OG_IMAGE_ALT, OG_IMAGE_URL, PRIVATE_PATH_RE, SITE_NAME, SITE_URL } from '@/config/site';
+import { DEFAULT_DESCRIPTION, OG_IMAGE_ALT, OG_IMAGE_URL, PRIVATE_PATH_RE, SITE_NAME, SITE_URL } from '@/config/site';
 import { useSiteSettings } from '@/services/site';
 
 function setMeta(selector: string, attr: 'name' | 'property', key: string, content: string) {
@@ -44,11 +44,10 @@ export function useSeo(title: string, description?: string, opts: { noindex?: bo
     setMeta('meta[property="og:image:alt"]', 'property', 'og:image:alt', OG_IMAGE_ALT);
     setMeta('meta[name="twitter:image"]', 'name', 'twitter:image', OG_IMAGE_URL);
     setCanonical(url);
-    if (description) {
-      setMeta('meta[name="description"]', 'name', 'description', description);
-      setMeta('meta[property="og:description"]', 'property', 'og:description', description);
-      setMeta('meta[name="twitter:description"]', 'name', 'twitter:description', description);
-    }
+    const desc = description || DEFAULT_DESCRIPTION;
+    setMeta('meta[name="description"]', 'name', 'description', desc);
+    setMeta('meta[property="og:description"]', 'property', 'og:description', desc);
+    setMeta('meta[name="twitter:description"]', 'name', 'twitter:description', desc);
     setMeta('meta[name="robots"]', 'name', 'robots', noindex ? 'noindex, nofollow' : 'index, follow');
   }, [title, description, noindex, siteName, pathname]);
 }

@@ -75,16 +75,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isConfigured || !uid) return;
     let alive = true;
-    const load = (initial: boolean) =>
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Keçici şəbəkə xətasında profil bir neçə dəfə təkrar yüklənir; əks halda admin səhvən "icazə yoxdur" görərdi.
+    const load = (initial: boolean, attempt = 0): void => {
       fetchProfile(uid)
-        .then((p) => { if (alive) setProfile(p); })
-        .catch(() => { if (alive && initial) setProfile(null); })
-        .finally(() => { if (alive && initial) setLoading(false); });
+        .then((p) => { if (alive) setProfile(p); if (alive && initial) setLoading(false); })
+        .catch(() => {
+          if (!alive) return;
+          if (attempt < 2) { timer = setTimeout(() => load(initial, attempt + 1), 1000 * (attempt + 1)); return; }
+          if (initial) { setProfile(null); setLoading(false); }
+        });
+    };
     load(true);
     // Rol admin tərəfindən dəyişdirilibsə, səhifəyə qayıdanda yenilənir (əvvəlki canlı abunəliyin əvəzinə).
     const onVisible = () => { if (document.visibilityState === 'visible') load(false); };
     document.addEventListener('visibilitychange', onVisible);
-    return () => { alive = false; document.removeEventListener('visibilitychange', onVisible); };
+    return () => { alive = false; clearTimeout(timer); document.removeEventListener('visibilitychange', onVisible); };
   }, [uid]);
 
   const value = useMemo<AuthState>(() => ({
@@ -127,7 +133,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async verifySignupCode(email, code) {
       if (!isConfigured) throw new NotConfiguredError();
       const token = code.replace(/\s/g, '');
-      if (!/^\d{6}$/.test(token)) throw Object.assign(new Error('otp-invalid'), { code: 'otp_expired' });
+      if (!/^\d{6}$/.test(token)) throw Object.assign(new Error('otp-invalid'), { code: 'otp_invalid' });
       const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token, type: 'signup' });
       if (error) throw error;
     },
@@ -147,7 +153,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async verifyRecoveryCode(email, code) {
       if (!isConfigured) throw new NotConfiguredError();
       const token = code.replace(/\s/g, '');
-      if (!/^\d{6}$/.test(token)) throw Object.assign(new Error('otp-invalid'), { code: 'otp_expired' });
+      if (!/^\d{6}$/.test(token)) throw Object.assign(new Error('otp-invalid'), { code: 'otp_invalid' });
       const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token, type: 'recovery' });
       if (error) throw error;
     },

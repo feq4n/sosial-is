@@ -3,7 +3,7 @@ const SOUND_KEY = 'sosial-is:notify-sound';
 export const soundEnabled = () => { try { return localStorage.getItem(SOUND_KEY) !== 'off'; } catch { return true; } };
 export const setSoundEnabled = (on: boolean) => { try { localStorage.setItem(SOUND_KEY, on ? 'on' : 'off'); } catch { /* yaddaş əlçatan deyil */ } };
 
-const PREFIX_RE = /^\(\d+\) /;
+const PREFIX_RE = /^\(\d+\+?\) /;
 export const stripBadge = (t: string) => t.replace(PREFIX_RE, '');
 export const withBadge = (t: string, n: number) => (n > 0 ? `(${n > 99 ? '99+' : n}) ${stripBadge(t)}` : stripBadge(t));
 

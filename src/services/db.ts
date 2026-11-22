@@ -53,6 +53,7 @@ export function toRow(data: Record<string, unknown>, dateFields: string[] = []):
     if (k === 'id' || k === 'createdAt' || v === undefined) continue;
     if (dateFields.includes(k)) {
       if (typeof v === 'string' && v) out[toSnake(k)] = new Date(v).toISOString();
+      else if (v === null) out[toSnake(k)] = null; // redaktədə təmizlənmiş tarix (məs. tədbirin bitmə vaxtı) bazada da silinir
       continue;
     }
     out[toSnake(k)] = v;

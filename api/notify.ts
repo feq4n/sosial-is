@@ -26,7 +26,7 @@ const MAX_BODY_BYTES = 20_000;
 const EMAIL_KINDS = new Set(['message', 'reply']);
 const PUSH_KINDS = new Set(['message', 'reply', 'form', 'schedule', 'system']);
 
-interface Notification { id: string; user_id: string; kind: string; title: string; body: string; href: string; delivered_at?: string | null; processing_until?: string | null }
+interface Notification { id: string; user_id: string; kind: string; title: string; body: string; href: string; delivered_at?: string | null; processing_until?: string | null; push_done?: boolean | null; email_done?: boolean | null }
 interface Sub { id: string; endpoint: string; p256dh: string; auth: string }
 
 const json = (status: number, body: unknown) =>
@@ -247,6 +247,71 @@ async function sendEmail(to: string, n: Notification): Promise<'sent' | 'failed'
   return 'failed';
 }
 
+const SWEEP_MIN_AGE_MS = 2 * 60_000;
+const SWEEP_MAX_AGE_MS = 24 * 3_600_000;
+const SWEEP_BATCH = 20;
+
+/** Bir bildirişi çatdırır. Kanal üzrə vəziyyət (push_done/email_done) saxlanılır: təkrar cəhd yalnız uğursuz kanalı işlədir, dublikat e-poçt getmir. */
+async function deliver(cfg: { url: string; key: string }, id: string): Promise<{ status: number; body: Record<string, unknown> }> {
+  const rows = await sb<Notification[]>(cfg, `/rest/v1/notifications?id=eq.${id}&select=id,user_id,kind,title,body,href,delivered_at,push_done,email_done&limit=1`);
+  const n = rows?.[0];
+  if (!n) { console.error('notify: notification not found or database read failed'); return { status: 404, body: { error: 'not_found' } }; }
+  if (n.delivered_at) return { status: 200, body: { ok: true, duplicate: true } };
+
+  const now = new Date();
+  const leaseUntil = new Date(now.getTime() + 60_000).toISOString();
+  const claimed = await sb<{ id: string }[]>(cfg, `/rest/v1/notifications?id=eq.${id}&delivered_at=is.null&or=(processing_until.is.null,processing_until.lt.${encodeURIComponent(now.toISOString())})&select=id`, {
+    method: 'PATCH',
+    headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({ processing_until: leaseUntil }),
+  });
+  if (!claimed) { console.error('notify: could not claim notification'); return { status: 502, body: { error: 'claim_failed' } }; }
+  if (!claimed.length) return { status: 200, body: { ok: true, duplicate: true } };
+
+  const prefs = (await sb<{ push_on: boolean; email_on: boolean }[]>(cfg, `/rest/v1/notification_prefs?user_id=eq.${n.user_id}&select=push_on,email_on&limit=1`))?.[0];
+  const pushOn = prefs?.push_on ?? true;
+  const emailOn = prefs?.email_on ?? true;
+
+  let pushed = 0; let pushFailed = 0; let emailed = false; let emailFailed = false;
+  if (pushOn && PUSH_KINDS.has(n.kind) && !n.push_done) {
+    const subs = (await sb<Sub[]>(cfg, `/rest/v1/push_subscriptions?user_id=eq.${n.user_id}&select=id,endpoint,p256dh,auth`)) ?? [];
+    if (!subs.length) console.error('notify: user has no push subscriptions');
+    const result = await sendPush(cfg, n, subs);
+    pushed = result.sent;
+    pushFailed = result.failed;
+  }
+  if (emailOn && EMAIL_KINDS.has(n.kind) && !n.email_done) {
+    const user = await sb<{ email?: string }>(cfg, `/auth/v1/admin/users/${n.user_id}`);
+    const outcome = await sendEmail(user?.email ?? '', n);
+    emailed = outcome === 'sent';
+    emailFailed = outcome === 'failed';
+  }
+  const retry = pushFailed > 0 || emailFailed;
+  await sb(cfg, `/rest/v1/notifications?id=eq.${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(retry
+      ? { processing_until: null, delivered_at: null, push_done: pushFailed === 0 || !!n.push_done, email_done: !emailFailed || !!n.email_done }
+      : { processing_until: null, delivered_at: new Date().toISOString() }),
+  });
+  return { status: 200, body: { ok: true, pushed, emailed, retry } };
+}
+
+/** Webhook-un itirdiyi və ya uğursuz qalan bildirişləri təkrar işlədir (planlı çağırış: .github/workflows/notify-sweep.yml). */
+async function sweep(cfg: { url: string; key: string }): Promise<Response> {
+  const now = Date.now();
+  const before = encodeURIComponent(new Date(now - SWEEP_MIN_AGE_MS).toISOString());
+  const after = encodeURIComponent(new Date(now - SWEEP_MAX_AGE_MS).toISOString());
+  const rows = await sb<{ id: string }[]>(cfg, `/rest/v1/notifications?delivered_at=is.null&created_at=lt.${before}&created_at=gt.${after}&select=id&order=created_at.asc&limit=${SWEEP_BATCH}`);
+  if (!rows) return json(502, { error: 'sweep_failed' });
+  let processed = 0; let retry = 0;
+  for (const r of rows) {
+    if (!UUID_RE.test(r.id)) continue;
+    const res = await deliver(cfg, r.id);
+    if (res.status === 200 && !res.body.duplicate) { processed += 1; if (res.body.retry) retry += 1; }
+  }
+  return json(200, { ok: true, found: rows.length, processed, retry });
+}
+
 export async function POST(request: Request): Promise<Response> {
   const secret = process.env.NOTIFY_WEBHOOK_SECRET?.trim();
   const cfg = supabaseConfig();
@@ -257,51 +322,14 @@ export async function POST(request: Request): Promise<Response> {
 
   const raw = await request.text();
   if (raw.length > MAX_BODY_BYTES) return json(413, { error: 'payload_too_large' });
-  let id: unknown;
-  try { id = (JSON.parse(raw) as { record?: { id?: unknown } })?.record?.id; } catch { return json(400, { error: 'invalid_request' }); }
+  let parsed: { sweep?: unknown; record?: { id?: unknown } } | null;
+  try { parsed = JSON.parse(raw) as typeof parsed; } catch { return json(400, { error: 'invalid_request' }); }
+  if (parsed?.sweep === true) return sweep(cfg);
+  const id = parsed?.record?.id;
   if (typeof id !== 'string' || !UUID_RE.test(id)) return json(400, { error: 'invalid_request' });
 
-  const rows = await sb<Notification[]>(cfg, `/rest/v1/notifications?id=eq.${id}&select=id,user_id,kind,title,body,href,delivered_at&limit=1`);
-  const n = rows?.[0];
-  if (!n) { console.error('notify: notification not found or database read failed'); return json(404, { error: 'not_found' }); }
-  if (n.delivered_at) return json(200, { ok: true, duplicate: true });
-
-  const now = new Date();
-  const leaseUntil = new Date(now.getTime() + 60_000).toISOString();
-  const claimed = await sb<{ id: string }[]>(cfg, `/rest/v1/notifications?id=eq.${id}&delivered_at=is.null&or=(processing_until.is.null,processing_until.lt.${encodeURIComponent(now.toISOString())})&select=id`, {
-    method: 'PATCH',
-    headers: { Prefer: 'return=representation' },
-    body: JSON.stringify({ processing_until: leaseUntil }),
-  });
-  if (!claimed) { console.error('notify: could not claim notification'); return json(502, { error: 'claim_failed' }); }
-  if (!claimed.length) return json(200, { ok: true, duplicate: true });
-
-  const prefs = (await sb<{ push_on: boolean; email_on: boolean }[]>(cfg, `/rest/v1/notification_prefs?user_id=eq.${n.user_id}&select=push_on,email_on&limit=1`))?.[0];
-  const pushOn = prefs?.push_on ?? true;
-  const emailOn = prefs?.email_on ?? true;
-
-  let pushed = 0; let pushFailed = 0; let emailed = false; let emailFailed = false;
-  if (pushOn && PUSH_KINDS.has(n.kind)) {
-    const subs = (await sb<Sub[]>(cfg, `/rest/v1/push_subscriptions?user_id=eq.${n.user_id}&select=id,endpoint,p256dh,auth`)) ?? [];
-    if (!subs.length) console.error('notify: user has no push subscriptions');
-    const result = await sendPush(cfg, n, subs);
-    pushed = result.sent;
-    pushFailed = result.failed;
-  }
-  if (emailOn && EMAIL_KINDS.has(n.kind)) {
-    const user = await sb<{ email?: string }>(cfg, `/auth/v1/admin/users/${n.user_id}`);
-    const outcome = await sendEmail(user?.email ?? '', n);
-    emailed = outcome === 'sent';
-    emailFailed = outcome === 'failed';
-  }
-  const retry = pushFailed > 0 || emailFailed;
-  await sb(cfg, `/rest/v1/notifications?id=eq.${id}`, {
-    method: 'PATCH',
-    body: JSON.stringify(retry
-      ? { processing_until: null, delivered_at: null }
-      : { processing_until: null, delivered_at: new Date().toISOString() }),
-  });
-  return json(200, { ok: true, pushed, emailed, retry });
+  const res = await deliver(cfg, id);
+  return json(res.status, res.body);
 }
 
 export function GET(): Response {

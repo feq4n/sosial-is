@@ -59,7 +59,8 @@ function clientKey(ip: string): string {
 
 function originAllowed(req: Request): boolean {
   const origin = req.headers.get('origin');
-  if (!origin) return true;
+  // Brauzer POST sorğularına həmişə Origin əlavə edir; başlıqsız sorğu (skript/curl) qəbul edilmir.
+  if (!origin) return false;
   let host: string;
   try { host = new URL(origin).host; } catch { return false; }
   const own = new Set([new URL(req.url).host, req.headers.get('x-forwarded-host') ?? '']);
@@ -84,7 +85,11 @@ const between = (v: string | null, min: number, max: number): v is string => v !
  */
 async function captchaOk(token: unknown, ip: string): Promise<boolean> {
   const secret = (process.env.TURNSTILE_SECRET_KEY ?? '').trim();
-  if (!secret) return true;
+  if (!secret) {
+    // Production-da secret unudulubsa bot qoruması səssizcə söndürülməsin (fail-closed); lokal/preview-da icazə verilir.
+    if (process.env.VERCEL_ENV === 'production') { console.error('[guest-message] TURNSTILE_SECRET_KEY production-da təyin olunmayıb'); return false; }
+    return true;
+  }
   if (typeof token !== 'string' || token.length < 10 || token.length > CAPTCHA_TOKEN_MAX) return false;
   try {
     const form = new URLSearchParams({ secret, response: token });

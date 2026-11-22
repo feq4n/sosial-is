@@ -6,6 +6,7 @@ import { useSeo } from '@/hooks/useSeo';
 import { useToast } from '@/components/Toast';
 import { Badge, Button, Card, ErrorBanner, PageHeader, TextField } from '@/components/ui';
 import { hasPlacementErrors, PlacementFields, validatePlacement, type Placement, type PlacementErrors } from '@/components/PlacementFields';
+import { CAPTCHA_REQUIRED_MESSAGE, Turnstile, useCaptcha } from '@/components/Turnstile';
 import { isValidPlacement } from '@/data/timetable';
 import { friendlyError } from '@/utils/errors';
 import { roleLabels } from '@/utils/labels';
@@ -18,6 +19,7 @@ export default function Profile() {
   const toast = useToast();
   const [err, setErr] = useState('');
   const [pwBusy, setPwBusy] = useState(false);
+  const cap = useCaptcha();
   const saved: Placement = profile?.specialty && profile.group && isValidPlacement(profile.specialty, profile.group)
     ? { specialty: profile.specialty, group: profile.group } : { specialty: '', group: '' };
   const [placement, setPlacement] = useState<Placement>(saved);
@@ -41,9 +43,11 @@ export default function Profile() {
 
   const sendReset = async () => {
     if (!user?.email) return;
+    // Supabase-də CAPTCHA aktivdirsə, şifrə bərpası tokensiz rədd edilir.
+    if (cap.missing) { toast.error(CAPTCHA_REQUIRED_MESSAGE); return; }
     setPwBusy(true);
-    try { await resetPassword(user.email); toast.success('Şifrəni yeniləmək üçün keçid e-poçtunuza göndərildi'); }
-    catch (e) { toast.error(friendlyError(e)); } finally { setPwBusy(false); }
+    try { await resetPassword(user.email, cap.token ?? undefined); toast.success('Şifrəni yeniləmək üçün keçid e-poçtunuza göndərildi'); }
+    catch (e) { toast.error(friendlyError(e)); } finally { setPwBusy(false); cap.reset(); }
   };
 
   return (
@@ -74,6 +78,7 @@ export default function Profile() {
           <Card className="p-6">
             <h2 className="font-bold">Şifrə</h2>
             <p className="mt-1 text-sm text-muted">Şifrəni dəyişmək üçün e-poçtunuza yeniləmə keçidi göndərilir.</p>
+            <Turnstile onToken={cap.setToken} resetSignal={cap.resetSignal} className="mt-4" />
             <Button className="mt-4" variant="secondary" onClick={sendReset} loading={pwBusy}><KeyRound className="size-4" aria-hidden />Şifrəni dəyiş</Button>
           </Card>
         </div>

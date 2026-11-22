@@ -159,7 +159,7 @@ function RecordForm<T extends Rec>({ singular, record, fields, validate, onClose
       if (fl.showIf && !fl.showIf(raw)) { if (record && fl.nullable) out[fl.name] = null; continue; }
       let v = raw[fl.name];
       if (fl.type === 'file') { const f = (v as FileList | undefined)?.[0]; out[fl.name] = f ?? undefined; continue; }
-      if (fl.type === 'datetime') v = v ? new Date(String(v)).toISOString() : undefined;
+      if (fl.type === 'datetime') v = v ? new Date(String(v)).toISOString() : (record ? null : undefined);
       else if (fl.numeric) v = Number(v);
       else if (typeof v === 'string') v = v.trim();
       out[fl.name] = v === '' ? (fl.blank ? '' : record && fl.nullable ? null : undefined) : v;

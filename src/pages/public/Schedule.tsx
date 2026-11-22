@@ -37,7 +37,7 @@ export default function Schedule() {
     specialty: params.get('specialty') ?? useOwn?.specialty ?? '',
     shift: params.get('shift') ?? '',
     group: params.get('group') ?? useOwn?.code ?? '',
-    day: params.get('day') ?? '',
+    day: /^[1-5]$/.test(params.get('day') ?? '') ? (params.get('day') as string) : '',
   };
 
   const update = (patch: Partial<Filters>) => {

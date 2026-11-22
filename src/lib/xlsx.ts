@@ -143,6 +143,9 @@ export async function readXlsx(input: ArrayBuffer | Uint8Array): Promise<Workboo
   const read = async (path: string) => {
     const f = zip.file(path);
     if (!f) return null;
+    // Zip bombasından qorunma: açmazdan ƏVVƏL elan edilmiş açılmış ölçü yoxlanılır (sıxılmış fayl 10 MB-dan kiçik ola bilər).
+    const declared = (f as unknown as { _data?: { uncompressedSize?: number } })._data?.uncompressedSize;
+    if (typeof declared === 'number' && declared > MAX_XML_CHARS * 2) throw new XlsxError('Faylın daxili məzmunu həddindən artıq böyükdür.');
     const s = await f.async('string');
     if (s.length > MAX_XML_CHARS) throw new XlsxError('Faylın daxili məzmunu həddindən artıq böyükdür.');
     return s;

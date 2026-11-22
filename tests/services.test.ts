@@ -46,6 +46,10 @@ describe('sətir çevirmələri', () => {
     expect(r).toEqual({ title: 'T', registration_open: true, starts_at: '2026-10-05T09:00:00.000Z' });
   });
 
+  it('toRow: null tarix bazada təmizlənir (redaktədə silinmiş bitmə vaxtı)', () => {
+    expect(toRow({ title: 'T', endsAt: null }, ['startsAt', 'endsAt'])).toEqual({ title: 'T', ends_at: null });
+  });
+
   it('UUID yoxlaması', () => {
     expect(isUuid(UUID)).toBe(true);
     expect(isUuid('yoxdur')).toBe(false);

@@ -72,6 +72,9 @@ function fail(code: ErrCode, extra: Record<string, string> = {}) {
 
 const authenticatedHits = new Map<string, number[]>();
 const anonymousHits = new Map<string, number[]>();
+const preAuthHits = new Map<string, number[]>();
+// Token yoxlaması (Supabase çağırışı) bahalıdır: etibarsız tokenlə kütləvi sorğu göndərməyin qarşısını IP üzrə geniş limit alır.
+const PRE_AUTH: RateLimits = { perMinute: 60, perHour: 600 };
 
 function clientIp(req: Request): string {
   const h = req.headers;
@@ -282,6 +285,8 @@ export async function POST(request: Request): Promise<Response> {
   if (declared > MAX_BODY_BYTES) return fail('payload_too_large');
 
   const isPublic = process.env.CHAT_PUBLIC === 'true';
+  const preWait = checkRate(preAuthHits, `ip:${clientIp(request)}`, PRE_AUTH);
+  if (preWait) return fail('rate_limited', { 'Retry-After': String(preWait) });
   const token = bearerToken(request);
   const identity = token ? await authenticate(token) : null;
 

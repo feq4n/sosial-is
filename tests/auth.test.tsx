@@ -151,7 +151,7 @@ describe('giriş / qeydiyyat / şifrə', () => {
   });
 
   it('verifySignupCode: format səhvdirsə Supabase-ə müraciət edilmir; yanlış kod xətası atılır', async () => {
-    await expect(ctx.verifySignupCode('a@b.az', '12ab')).rejects.toMatchObject({ code: 'otp_expired' });
+    await expect(ctx.verifySignupCode('a@b.az', '12ab')).rejects.toMatchObject({ code: 'otp_invalid' });
     expect(h.s.verifyOtp).not.toHaveBeenCalled();
     h.s.verifyOtp.mockResolvedValue({ error: { code: 'otp_expired', message: 'Token has expired or is invalid' } });
     await expect(ctx.verifySignupCode('a@b.az', '000000')).rejects.toMatchObject({ code: 'otp_expired' });
@@ -162,7 +162,7 @@ describe('giriş / qeydiyyat / şifrə', () => {
     await ctx.verifyRecoveryCode(' a@b.az ', '123 456');
     expect(h.s.verifyOtp).toHaveBeenCalledWith({ email: 'a@b.az', token: '123456', type: 'recovery' });
     h.s.verifyOtp.mockClear();
-    await expect(ctx.verifyRecoveryCode('a@b.az', '12ab')).rejects.toMatchObject({ code: 'otp_expired' });
+    await expect(ctx.verifyRecoveryCode('a@b.az', '12ab')).rejects.toMatchObject({ code: 'otp_invalid' });
     expect(h.s.verifyOtp).not.toHaveBeenCalled();
     h.s.verifyOtp.mockResolvedValue({ error: { code: 'otp_expired', message: 'Token has expired or is invalid' } });
     await expect(ctx.verifyRecoveryCode('a@b.az', '000000')).rejects.toMatchObject({ code: 'otp_expired' });

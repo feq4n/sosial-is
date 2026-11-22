@@ -1,0 +1,26 @@
+# Webhook-un itirdiyi və ya qismən uğursuz bildirişləri təkrar çatdırır (api/notify.ts, {"sweep": true}).
+# Secrets: NOTIFY_WEBHOOK_SECRET (Vercel-dəki ilə eyni).
+name: Notification sweep
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - env:
+          SECRET: ${{ secrets.NOTIFY_WEBHOOK_SECRET }}
+        run: |
+          if [ -z "$SECRET" ]; then echo "::error::NOTIFY_WEBHOOK_SECRET secret-i təyin edilməyib"; exit 1; fi
+          code=$(curl -s -o /tmp/out.json -w '%{http_code}' --max-time 60 -X POST \
+            -H "x-webhook-secret: $SECRET" -H 'Content-Type: application/json' \
+            -d '{"sweep":true}' https://sosial-is.info/api/notify)
+          echo "HTTP $code"; cat /tmp/out.json; echo
+          [ "$code" = "200" ]

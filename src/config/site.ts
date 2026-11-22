@@ -2,6 +2,8 @@ export const SITE_NAME = 'Sosial İş';
 
 /** Saytın rəsmi ünvanı. Bütün mütləq URL-lər (canonical, og:url, og:image, sitemap) bu domendən qurulur. */
 export const SITE_URL = 'https://sosial-is.info';
+/** Səhifənin öz təsviri yoxdursa istifadə olunur (əks halda əvvəlki marşrutun təsviri qalırdı). */
+export const DEFAULT_DESCRIPTION = 'Sosial İş — Azərbaycan Dövlət Pedaqoji Kollecinin Sosial İş, KŞATS və KŞŞİ ixtisaslarının tələbələri üçün elanlar, dərs materialları, cədvəl və tədbirlər bir yerdə.';
 export const OG_IMAGE_URL = `${SITE_URL}/og-image.png`;
 export const OG_IMAGE_ALT = 'Azərbaycan Dövlət Pedaqoji Kolleci loqosu';
 

@@ -87,7 +87,7 @@ describe('sitemap və robots', () => {
 
     const robots = read('public/robots.txt').split('\n');
     expect(robots).toContain('User-agent: *');
-    expect(robots).toContain('Disallow: /admin');
+    expect(robots.some((l) => l.startsWith('Disallow:'))).toBe(false); // noindex başlığı oxunsun deyə
     expect(robots).toContain('Sitemap: https://sosial-is.info/sitemap.xml');
   });
 

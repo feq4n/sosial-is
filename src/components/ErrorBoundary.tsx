@@ -4,7 +4,8 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
   componentDidCatch(err: Error, info: ErrorInfo) {
-    if (import.meta.env.DEV) console.error(err, info.componentStack);
+    // Production-da da yazılır: Vercel/brauzer monitorinqi və istifadəçi ekran görüntüləri üçün izdir.
+    console.error('[ErrorBoundary]', err.message, import.meta.env.DEV ? info.componentStack : '');
   }
   render() {
     if (!this.state.failed) return this.props.children;

@@ -23,3 +23,10 @@ describe('sekmə başlığı nişanı', () => {
     expect(document.title).toBe('Mesajlar · Sosial İş');
   });
 });
+
+describe('99+ nişanı', () => {
+  it('stripBadge "(99+) " prefiksini də silir (başlıq sonsuz böyüməsin)', () => {
+    expect(stripBadge('(99+) Sosial İş')).toBe('Sosial İş');
+    expect(withBadge('(99+) Sosial İş', 150)).toBe('(99+) Sosial İş');
+  });
+});
