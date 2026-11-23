@@ -187,12 +187,14 @@ export default function Colloquium() {
           {d.session.note && <p role="note" className="mb-4 rounded-xl border border-accent/40 bg-accent-soft px-4 py-3 text-sm">{d.session.note}</p>}
           <Card className="mb-5 flex flex-wrap items-center gap-3 p-4">
             <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-soft text-brand"><UserCheck className="size-5" aria-hidden /></span>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 basis-[12rem]">
               <p className="break-words font-bold leading-snug">{me.name}</p>
               <p className="text-sm text-muted">{me.group}</p>
             </div>
-            {!confirmed && <Button size="sm" onClick={confirmMe}><Check className="size-4" aria-hidden />Bu mənəm</Button>}
-            <Button size="sm" variant="secondary" onClick={() => setNotMe(true)}>Bu mən deyiləm</Button>
+            <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+              {!confirmed && <Button size="sm" onClick={confirmMe}><Check className="size-4" aria-hidden />Bu mənəm</Button>}
+              <Button size="sm" variant="secondary" onClick={() => setNotMe(true)}>Bu mən deyiləm</Button>
+            </div>
           </Card>
           {!confirmed ? (
             <p role="note" className="rounded-xl border border-line bg-surface-2 px-4 py-3 text-sm text-muted">Kollokvium vaxtlarınızı görmək üçün yuxarıda <strong className="text-ink">«Bu mənəm»</strong> düyməsinə basın. Bu siz deyilsinizsə, <strong className="text-ink">«Bu mən deyiləm»</strong> seçin və özünüzü yenidən tapın.</p>
