@@ -150,7 +150,7 @@ export interface AdminEntry {
   format?: string;
   message?: string;
 }
-export interface EntryFilter { sessionId: string; query?: string; group?: string; date?: string }
+export interface EntryFilter { sessionId: string; query?: string; group?: string; date?: string; status?: ColloquiumStatus | '' }
 export const ENTRY_LIMIT = 200;
 
 /** `%` və `_` ilike-da xüsusi simvoldur: axtarışda hərfi mənada işlənir. */
@@ -166,6 +166,7 @@ export async function searchColloquiumEntries(f: EntryFilter): Promise<{ rows: A
   if (text) q = q.ilike('student_key', `%${likeEscape(text)}%`);
   if (f.group) q = q.eq('group_code', f.group);
   if (f.date) q = q.eq('exam_date', f.date);
+  if (f.status) q = q.eq('status', f.status);
   const rows = unwrap(await q.order('group_code').order('exam_date', { nullsFirst: false }).order('start_time').order('student_name').limit(ENTRY_LIMIT + 1)) as Record<string, unknown>[];
   return { rows: rows.slice(0, ENTRY_LIMIT).map((r) => fromRow<AdminEntry>(r)), truncated: rows.length > ENTRY_LIMIT };
 }
@@ -204,4 +205,48 @@ export async function listColloquiumRoster(f: RosterFilter): Promise<{ rows: Ros
 export async function unlinkColloquiumStudent(groupKey: string, studentKey: string): Promise<number> {
   need();
   return Number(unwrap(await supabase.rpc('admin_unlink_colloquium_student', { p_group_key: groupKey, p_student_key: studentKey })) ?? 0);
+}
+
+// ---------------------------------------------------------------------------
+// Admin: sətir redaktəsi, silmə, ixrac (20261123000004_colloquium_admin_edit.sql)
+// ---------------------------------------------------------------------------
+export interface EntryPatch {
+  status: ColloquiumStatus;
+  date: string | null;
+  start: string | null;
+  end: string | null;
+  format: string | null;
+  message: string | null;
+}
+
+/** Bir sətri (applyGroup=true olarsa eyni qrup + fənn üzrə bütün sətirləri) dəyişir. Dəyişən sətir sayını qaytarır. */
+export async function updateColloquiumEntry(id: number, p: EntryPatch, applyGroup = false): Promise<number> {
+  need();
+  return Number(unwrap(await supabase.rpc('admin_update_colloquium_entry', {
+    p_id: id, p_status: p.status, p_date: p.date, p_start: p.start, p_end: p.end, p_format: p.format, p_message: p.message, p_apply_group: applyGroup,
+  })) ?? 0);
+}
+
+export async function deleteColloquiumEntry(id: number) {
+  need();
+  unwrap(await supabase.rpc('admin_delete_colloquium_entry', { p_id: id }));
+}
+
+const EXPORT_PAGE = 1000;
+const EXPORT_MAX = 30000;
+
+/** Sessiyanın bütün sətirləri (ixrac üçün): Supabase-in 1000 sətir limiti səbəbindən səhifə-səhifə oxunur. */
+export async function fetchAllColloquiumEntries(sessionId: string): Promise<AdminEntry[]> {
+  need();
+  const out: AdminEntry[] = [];
+  for (let from = 0; from < EXPORT_MAX; from += EXPORT_PAGE) {
+    const rows = unwrap(await supabase.from('colloquium_entries')
+      .select('id, student_name, group_code, subject, status, exam_date, start_time, end_time, format, message')
+      .eq('session_id', sessionId)
+      .order('group_code').order('student_name').order('id')
+      .range(from, from + EXPORT_PAGE - 1)) as Record<string, unknown>[];
+    out.push(...rows.map((r) => fromRow<AdminEntry>(r)));
+    if (rows.length < EXPORT_PAGE) break;
+  }
+  return out;
 }

@@ -1,16 +1,19 @@
 import { useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, FileSpreadsheet, Info, Link2Off, RotateCcw, Search, Trash2, Upload, Users, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Info, Link2Off, Pencil, RotateCcw, Search, Trash2, Upload, Users, XCircle } from 'lucide-react';
 import { Badge, Button, Card, CheckField, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageHeader, SelectField, TextField } from '@/components/ui';
+import { ColloquiumEntryEditor } from '@/components/admin/ColloquiumEntryEditor';
+import { ResponsiveTable, type Column } from '@/components/admin/ResponsiveTable';
 import { useToast } from '@/components/Toast';
 import { useAsync } from '@/hooks/useAsync';
 import { useSeo } from '@/hooks/useSeo';
 import { timetable } from '@/data/timetable';
 import { isConfigured } from '@/lib/supabase';
-import { readXlsx, XlsxError } from '@/lib/xlsx';
-import { dayLabel, importColloquium, type ColloquiumImportResult, type Issue, type IssueLevel } from '@/lib/colloquium';
+import { readXlsx, writeXlsx, XlsxError } from '@/lib/xlsx';
+import { dayLabel, importColloquium, type ColloquiumImportResult, type ColloquiumStatus, type GroupSummary, type Issue, type IssueLevel } from '@/lib/colloquium';
+import { entriesToSheetRows, exportFileName, slotSummary, STATUS_LABEL, TEMPLATE_ROWS } from '@/lib/colloquiumAdmin';
 import {
-  activateColloquiumSession, deleteColloquiumSession, ENTRY_LIMIT, listColloquiumRoster, listColloquiumSessions, publishColloquium, ROSTER_LIMIT,
-  searchColloquiumEntries, unlinkColloquiumStudent, type ColloquiumSession, type RosterStudent,
+  activateColloquiumSession, deleteColloquiumEntry, deleteColloquiumSession, ENTRY_LIMIT, fetchAllColloquiumEntries, listColloquiumRoster, listColloquiumSessions,
+  publishColloquium, ROSTER_LIMIT, searchColloquiumEntries, unlinkColloquiumStudent, type AdminEntry, type ColloquiumSession, type RosterStudent,
 } from '@/services/colloquium';
 import { friendlyError } from '@/utils/errors';
 import { formatDateTime } from '@/utils/format';
@@ -22,6 +25,26 @@ const LEVELS: { level: IssueLevel; label: string; tone: 'danger' | 'accent' | 'n
 ];
 const SHOW_LIMIT = 50;
 const STATUS_TEXT = { scheduled: '', teacher: 'Müəllim keçirir', pending: 'Tarix yoxdur' } as const;
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+function downloadBytes(name: string, bytes: Uint8Array) {
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: XLSX_MIME }));
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+const isXlsx = (f: File) => /\.xlsx$/i.test(f.name);
+
+const timeCell = (r: { startTime?: string; endTime?: string }) => (r.startTime && r.endTime ? `${r.startTime}–${r.endTime}` : '—');
+
+const groupCols: Column<GroupSummary>[] = [
+  { key: 'group', header: 'Qrup', primary: true, cell: (g) => g.group },
+  { key: 'students', header: 'Tələbə', cell: (g) => g.students },
+  { key: 'subjects', header: 'Fənn', cell: (g) => g.subjects },
+  { key: 'dates', header: 'Tarixlər', cell: (g) => (g.dates.length ? g.dates.map((d) => `${d.slice(8, 10)}.${d.slice(5, 7)}`).join(', ') : '—') },
+];
 
 function IssueList({ issues, level }: { issues: Issue[]; level: IssueLevel }) {
   const [all, setAll] = useState(false);
@@ -46,53 +69,77 @@ function IssueList({ issues, level }: { issues: Issue[]; level: IssueLevel }) {
     : <section className="mt-4"><h3 className="flex items-center gap-2 text-sm font-bold"><Badge tone={meta.tone}>{meta.label}</Badge>{items.length}</h3>{body}</section>;
 }
 
-/** Aktiv sessiyada axtarış: tələbə adı, qrup, tarix. */
-function EntrySearch({ session }: { session: ColloquiumSession }) {
+/** Aktiv sessiyada axtarış: tələbə adı, qrup, tarix, status. Hər sətir redaktə və silinə bilər. */
+function EntrySearch({ session, rev, onChanged }: { session: ColloquiumSession; rev: number; onChanged: () => void }) {
+  const toast = useToast();
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState('');
   const [date, setDate] = useState('');
-  const [applied, setApplied] = useState({ query: '', group: '', date: '' });
-  const res = useAsync(() => searchColloquiumEntries({ sessionId: session.id, ...applied }), [session.id, applied.query, applied.group, applied.date]);
-  const submit = (e: React.FormEvent) => { e.preventDefault(); setApplied({ query: query.trim(), group, date }); };
+  const [status, setStatus] = useState<ColloquiumStatus | ''>('');
+  const [applied, setApplied] = useState({ query: '', group: '', date: '', status: '' as ColloquiumStatus | '' });
+  const [edit, setEdit] = useState<AdminEntry | null>(null);
+  const [del, setDel] = useState<AdminEntry | null>(null);
+  const [busy, setBusy] = useState(false);
+  const res = useAsync(() => searchColloquiumEntries({ sessionId: session.id, ...applied }), [session.id, applied.query, applied.group, applied.date, applied.status, rev]);
+  const submit = (e: React.FormEvent) => { e.preventDefault(); setApplied({ query: query.trim(), group, date, status }); };
+  const reset = () => { setQuery(''); setGroup(''); setDate(''); setStatus(''); setApplied({ query: '', group: '', date: '', status: '' }); };
+  const dirty = !!(applied.query || applied.group || applied.date || applied.status);
+
+  async function doDelete() {
+    if (!del) return;
+    setBusy(true);
+    try { await deleteColloquiumEntry(del.id); toast.success('Sətir silindi.'); onChanged(); }
+    catch (e) { toast.error(friendlyError(e)); } finally { setBusy(false); setDel(null); }
+  }
+
+  const cols: Column<AdminEntry>[] = [
+    { key: 'name', header: 'Tələbə', primary: true, cell: (r) => r.studentName },
+    { key: 'group', header: 'Qrup', cell: (r) => r.groupCode },
+    { key: 'subject', header: 'Fənn', cell: (r) => r.subject },
+    { key: 'date', header: 'Tarix', className: 'whitespace-nowrap', cell: (r) => (r.examDate ? dayLabel(r.examDate) : <span className="text-muted">{STATUS_TEXT[r.status]}</span>) },
+    { key: 'time', header: 'Saat', className: 'whitespace-nowrap', cell: timeCell, skipInCard: (r) => !(r.startTime && r.endTime) },
+    { key: 'note', header: 'Qeyd', cell: (r) => r.format ?? '—', skipInCard: (r) => !r.format },
+  ];
 
   return (
-    <Card className="p-5">
-      <h2 className="text-lg font-bold">Aktiv cədvəldə axtarış</h2>
-      <form onSubmit={submit} className="mt-3 grid gap-3 sm:grid-cols-[1fr_12rem_11rem_auto] sm:items-end">
+    <Card className="p-4 sm:p-5">
+      <h2 className="text-lg font-bold">Aktiv cədvəldə axtarış və redaktə</h2>
+      <form onSubmit={submit} className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_11rem_10rem_11rem_auto] lg:items-end">
         <TextField label="Tələbə" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Soyad və ya ad" />
         <SelectField label="Qrup" value={group} onChange={(e) => setGroup(e.target.value)}>
           <option value="">Hamısı</option>
           {session.groups.map((g) => <option key={g} value={g}>{g}</option>)}
         </SelectField>
         <TextField label="Tarix" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        <Button type="submit"><Search className="size-4" aria-hidden />Axtar</Button>
+        <SelectField label="Status" value={status} onChange={(e) => setStatus(e.target.value as ColloquiumStatus | '')}>
+          <option value="">Hamısı</option>
+          {(Object.keys(STATUS_LABEL) as ColloquiumStatus[]).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+        </SelectField>
+        <div className="flex gap-2 sm:col-span-2 lg:col-span-1">
+          <Button type="submit" className="flex-1 lg:flex-none"><Search className="size-4" aria-hidden />Axtar</Button>
+          {dirty && <Button variant="secondary" onClick={reset}>Təmizlə</Button>}
+        </div>
       </form>
-      <div className="mt-4">
+      <div className="mt-4" aria-live="polite">
         {res.loading ? <ListSkeleton rows={2} /> : res.error ? <ErrorState message={res.error} onRetry={res.reload} /> : !res.data?.rows.length ? (
           <EmptyState title="Heç nə tapılmadı" />
         ) : (
           <>
-            <div className="overflow-x-auto rounded-xl border border-line">
-              <table className="w-full min-w-[40rem] text-left text-sm">
-                <thead className="bg-surface-2 text-xs uppercase text-muted"><tr><th className="px-3 py-2">Tələbə</th><th className="px-3 py-2">Qrup</th><th className="px-3 py-2">Fənn</th><th className="px-3 py-2">Tarix</th><th className="px-3 py-2">Saat</th><th className="px-3 py-2">Qeyd</th></tr></thead>
-                <tbody>
-                  {res.data.rows.map((r) => (
-                    <tr key={r.id} className="border-t border-line">
-                      <td className="px-3 py-2 font-semibold">{r.studentName}</td>
-                      <td className="px-3 py-2">{r.groupCode}</td>
-                      <td className="px-3 py-2">{r.subject}</td>
-                      <td className="px-3 py-2 whitespace-nowrap">{r.examDate ? dayLabel(r.examDate) : <span className="text-muted">{STATUS_TEXT[r.status]}</span>}</td>
-                      <td className="px-3 py-2 whitespace-nowrap">{r.startTime && r.endTime ? `${r.startTime}–${r.endTime}` : '—'}</td>
-                      <td className="px-3 py-2">{r.format ?? '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {res.data.truncated && <p className="mt-2 text-xs text-muted">İlk {ENTRY_LIMIT} sətir göstərilir. Axtarışı daraldın (ad, qrup və ya tarix).</p>}
+            <p className="mb-2 text-xs text-muted">{res.data.truncated ? `İlk ${ENTRY_LIMIT} sətir` : `${res.data.rows.length} sətir`}</p>
+            <ResponsiveTable rows={res.data.rows} columns={cols} rowKey={(r) => r.id} caption="Kollokvium sətirləri" actionsLabel="Əməliyyat"
+              actions={(r) => (
+                <>
+                  <Button size="sm" variant="secondary" onClick={() => setEdit(r)} aria-label={`${r.studentName}: ${r.subject} sətrini redaktə et`}><Pencil className="size-4" aria-hidden /><span className="md:hidden">Redaktə</span></Button>
+                  <Button size="sm" variant="secondary" onClick={() => setDel(r)} aria-label={`${r.studentName}: ${r.subject} sətrini sil`}><Trash2 className="size-4" aria-hidden /><span className="md:hidden">Sil</span></Button>
+                </>
+              )} />
+            {res.data.truncated && <p className="mt-2 text-xs text-muted">İlk {ENTRY_LIMIT} sətir göstərilir. Axtarışı daraldın (ad, qrup, tarix və ya status).</p>}
           </>
         )}
       </div>
+      <ColloquiumEntryEditor entry={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); onChanged(); }} />
+      <ConfirmDialog open={!!del} title="Sətir silinsin?" confirmLabel="Sil" loading={busy} onClose={() => setDel(null)} onConfirm={() => void doDelete()}
+        text={del ? `«${del.studentName}» tələbəsinin «${del.subject}» (${del.groupCode}, ${slotSummary(del)}) sətri silinəcək. Tələbənin başqa sətri qalmasa, o, siyahıdan da çıxacaq.` : ''} />
     </Card>
   );
 }
@@ -102,7 +149,7 @@ function EntrySearch({ session }: { session: ColloquiumSession }) {
  * Eyni qrupda eyni soyad+ad olan tələbələr «eyni ad» nişanı ilə göstərilir (onları yalnız ata adı fərqləndirir).
  * «Hesab» sütunu həmin tələbə ilə əlaqələnmiş sayt hesablarının sayıdır; səhv seçim sıfırlana bilər.
  */
-function RosterCard({ session }: { session: ColloquiumSession }) {
+function RosterCard({ session, rev, onChanged }: { session: ColloquiumSession; rev: number; onChanged: () => void }) {
   const toast = useToast();
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState('');
@@ -110,7 +157,7 @@ function RosterCard({ session }: { session: ColloquiumSession }) {
   const [applied, setApplied] = useState({ query: '', group: '', only: '' as '' | 'same' | 'unlinked' });
   const [unlink, setUnlink] = useState<RosterStudent | null>(null);
   const [busy, setBusy] = useState(false);
-  const res = useAsync(() => listColloquiumRoster({ sessionId: session.id, ...applied }), [session.id, applied.query, applied.group, applied.only]);
+  const res = useAsync(() => listColloquiumRoster({ sessionId: session.id, ...applied }), [session.id, applied.query, applied.group, applied.only, rev]);
   const submit = (e: React.FormEvent) => { e.preventDefault(); setApplied({ query: query.trim(), group, only }); };
 
   async function doUnlink() {
@@ -119,13 +166,21 @@ function RosterCard({ session }: { session: ColloquiumSession }) {
     try {
       const n = await unlinkColloquiumStudent(unlink.groupKey, unlink.studentKey);
       toast.success(n ? `${n} hesabın əlaqəsi sıfırlandı. Sahibi özünü yenidən seçəcək.` : 'Bu tələbəyə bağlı hesab tapılmadı.');
-      res.refresh();
+      onChanged();
     } catch (e) { toast.error(friendlyError(e)); } finally { setBusy(false); setUnlink(null); }
   }
 
+  const cols: Column<RosterStudent>[] = [
+    { key: 'name', header: 'Tələbə (ata adı ilə)', primary: true, cell: (r) => <>{r.name}{r.sameName > 1 && <Badge tone="accent" className="ml-2">eyni ad ×{r.sameName}</Badge>}</> },
+    { key: 'group', header: 'Qrup', cell: (r) => r.group },
+    { key: 'shift', header: 'Növbə', cell: (r) => r.shift ?? '—', skipInCard: (r) => !r.shift },
+    { key: 'subjects', header: 'Fənn', className: 'whitespace-nowrap', cell: (r) => `${r.entries} · tarixli ${r.scheduled}` },
+    { key: 'accounts', header: 'Hesab', cell: (r) => (r.accounts > 0 ? <Badge tone="success">{r.accounts > 1 ? `${r.accounts} hesab` : 'bağlıdır'}</Badge> : <span className="text-muted">—</span>) },
+  ];
+
   const stats = res.data?.stats;
   return (
-    <Card className="p-5">
+    <Card className="p-4 sm:p-5">
       <h2 className="flex items-center gap-2 text-lg font-bold"><Users className="size-5 text-brand" aria-hidden />Tələbə siyahısı</h2>
       <p className="mt-1 text-sm text-muted">Cədvəldəki hər tələbə öz ata adı ilə ayrıca saxlanılır. Tələbə kabinetdə ya avtomatik (profil adı və qrupu qrupda təkdirsə), ya da özü seçərək tapılır.</p>
       {stats && (
@@ -135,7 +190,7 @@ function RosterCard({ session }: { session: ColloquiumSession }) {
           <Badge tone={stats.sameName ? 'accent' : 'neutral'}>{stats.sameName} eyni ad-soyadlı</Badge>
         </div>
       )}
-      <form onSubmit={submit} className="mt-3 grid gap-3 sm:grid-cols-[1fr_12rem_12rem_auto] sm:items-end">
+      <form onSubmit={submit} className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_12rem_12rem_auto] lg:items-end">
         <TextField label="Tələbə" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Soyad və ya ad" />
         <SelectField label="Qrup" value={group} onChange={(e) => setGroup(e.target.value)}>
           <option value="">Hamısı</option>
@@ -146,36 +201,68 @@ function RosterCard({ session }: { session: ColloquiumSession }) {
           <option value="same">Eyni ad-soyadlılar</option>
           <option value="unlinked">Hesabı bağlanmayanlar</option>
         </SelectField>
-        <Button type="submit"><Search className="size-4" aria-hidden />Göstər</Button>
+        <Button type="submit" className="sm:col-span-2 lg:col-span-1"><Search className="size-4" aria-hidden />Göstər</Button>
       </form>
-      <div className="mt-4">
+      <div className="mt-4" aria-live="polite">
         {res.loading ? <ListSkeleton rows={2} /> : res.error ? <ErrorState message={res.error} onRetry={res.reload} /> : !res.data?.rows.length ? (
           <EmptyState title="Heç nə tapılmadı" />
         ) : (
           <>
-            <div className="overflow-x-auto rounded-xl border border-line">
-              <table className="w-full min-w-[40rem] text-left text-sm">
-                <thead className="bg-surface-2 text-xs uppercase text-muted"><tr><th className="px-3 py-2">Tələbə (ata adı ilə)</th><th className="px-3 py-2">Qrup</th><th className="px-3 py-2">Növbə</th><th className="px-3 py-2">Fənn</th><th className="px-3 py-2">Hesab</th><th className="px-3 py-2"><span className="sr-only">Əməliyyat</span></th></tr></thead>
-                <tbody>
-                  {res.data.rows.map((r) => (
-                    <tr key={r.id} className="border-t border-line">
-                      <td className="px-3 py-2 font-semibold">{r.name}{r.sameName > 1 && <Badge tone="accent" className="ml-2">eyni ad ×{r.sameName}</Badge>}</td>
-                      <td className="px-3 py-2">{r.group}</td>
-                      <td className="px-3 py-2">{r.shift ?? '—'}</td>
-                      <td className="px-3 py-2 whitespace-nowrap">{r.entries} · tarixli {r.scheduled}</td>
-                      <td className="px-3 py-2">{r.accounts > 0 ? <Badge tone="success">{r.accounts > 1 ? `${r.accounts} hesab` : 'bağlıdır'}</Badge> : <span className="text-muted">—</span>}</td>
-                      <td className="px-3 py-2 text-right">{r.accounts > 0 && <Button size="sm" variant="secondary" onClick={() => setUnlink(r)} aria-label={`${r.name} əlaqəsini sıfırla`}><Link2Off className="size-4" aria-hidden /></Button>}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ResponsiveTable rows={res.data.rows} columns={cols} rowKey={(r) => r.id} caption="Tələbə siyahısı" actionsLabel="Əməliyyat"
+              actions={(r) => r.accounts > 0 ? (
+                <Button size="sm" variant="secondary" onClick={() => setUnlink(r)} aria-label={`${r.name} əlaqəsini sıfırla`}><Link2Off className="size-4" aria-hidden /><span className="md:hidden">Əlaqəni sıfırla</span></Button>
+              ) : null} />
             {res.data.truncated && <p className="mt-2 text-xs text-muted">İlk {ROSTER_LIMIT} tələbə göstərilir. Qrup və ya ad üzrə daraldın.</p>}
           </>
         )}
       </div>
       <ConfirmDialog open={!!unlink} title="Əlaqə sıfırlansın?" confirmLabel="Sıfırla" loading={busy} onClose={() => setUnlink(null)} onConfirm={() => void doUnlink()}
         text={`«${unlink?.name ?? ''}» tələbəsinə bağlı hesab(lar) növbəti dəfə kollokvium səhifəsini açanda özünü yenidən seçməli olacaq. Səhv hesab bağlayıbsa istifadə edin.`} />
+    </Card>
+  );
+}
+
+/** Aktiv cədvəlin xülasəsi: say lövhələri + Excel ixracı (idxal formatında: düzəldilib yenidən yüklənə bilər). */
+function ActiveSummary({ active, loading }: { active?: ColloquiumSession; loading: boolean }) {
+  const toast = useToast();
+  const [exporting, setExporting] = useState(false);
+
+  async function exportXlsx() {
+    if (!active) return;
+    setExporting(true);
+    try {
+      const entries = await fetchAllColloquiumEntries(active.id);
+      downloadBytes(exportFileName(active.title), await writeXlsx([{ name: 'Kollokvium', rows: entriesToSheetRows(entries), widths: [5, 42, 34, 14, 18, 14, 18], header: true }]));
+      toast.success(`${entries.length} sətir Excel faylına yazıldı.`);
+    } catch (e) { toast.error(friendlyError(e)); } finally { setExporting(false); }
+  }
+
+  const tiles = active ? [
+    { label: 'Sətir', value: active.entryCount },
+    { label: 'Tələbə', value: active.studentCount },
+    { label: 'Qrup', value: active.groupCount },
+    { label: 'Tarix aralığı', value: active.firstDate && active.lastDate ? `${dayLabel(active.firstDate)} – ${dayLabel(active.lastDate)}` : '—', wide: true },
+  ] : [];
+
+  return (
+    <Card className="p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-lg font-bold">Aktiv cədvəl</h2>
+          {active && <p className="mt-0.5 break-words text-sm text-muted"><strong className="text-ink">{active.title}</strong> · dərc: {formatDateTime(active.createdAt)}</p>}
+        </div>
+        {active && <Button size="sm" variant="secondary" loading={exporting} onClick={() => void exportXlsx()}><Download className="size-4" aria-hidden />Excel kimi yüklə</Button>}
+      </div>
+      {loading ? <ListSkeleton rows={1} /> : active ? (
+        <dl className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
+          {tiles.map((t) => (
+            <div key={t.label} className={`rounded-xl bg-surface-2 px-3 py-2.5 ${t.wide ? 'col-span-3 sm:col-span-1' : ''}`}>
+              <dt className="text-xs font-semibold uppercase text-muted">{t.label}</dt>
+              <dd className={`mt-0.5 font-extrabold ${t.wide ? 'text-sm leading-snug' : 'text-xl'}`}>{t.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : <p className="mt-1 text-sm text-muted">Hələ dərc olunmuş kollokvium cədvəli yoxdur. Tələbələr «Kollokvium» səhifəsində «hələ dərc olunmayıb» görür.</p>}
     </Card>
   );
 }
@@ -198,6 +285,10 @@ export function AdminColloquium() {
   const [publishing, setPublishing] = useState(false);
   const [restoreId, setRestoreId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  /** Sətir redaktəsi/silmə/əlaqə sıfırlama sonrası siyahıların və xülasənin yenilənməsi üçün */
+  const [rev, setRev] = useState(0);
+  const changed = () => { setRev((n) => n + 1); sessions.refresh(); };
 
   const counts = useMemo(() => {
     const c = { error: 0, warning: 0, note: 0 };
@@ -207,6 +298,10 @@ export function AdminColloquium() {
   const active = sessions.data?.find((s) => s.isActive);
   const blocked = !result || result.rows.length === 0 || counts.error > 0 || (counts.warning > 0 && !ack) || !title.trim() || !isConfigured;
 
+  async function downloadTemplate() {
+    try { downloadBytes('kollokvium-sablon.xlsx', await writeXlsx([{ name: 'Kollokvium', rows: TEMPLATE_ROWS, widths: [5, 42, 34, 14, 28, 14, 18], header: true }])); }
+    catch (e) { toast.error(friendlyError(e)); }
+  }
   async function check(f: File) {
     setChecking(true); setFatal(null); setResult(null); setAck(false);
     try {
@@ -248,27 +343,35 @@ export function AdminColloquium() {
       {!isConfigured && <p role="note" className="mb-4 rounded-xl border border-accent/40 bg-accent-soft px-4 py-3 text-sm">Supabase qoşulmayıb: fayl yoxlana bilər, amma dərc etmək mümkün deyil.</p>}
 
       <div className="grid gap-6">
-        <Card className="p-5">
-          <h2 className="text-lg font-bold">Aktiv cədvəl</h2>
-          {sessions.loading ? <ListSkeleton rows={1} /> : active ? (
-            <p className="mt-1 text-sm text-muted">
-              <strong className="text-ink">{active.title}</strong> · {active.entryCount} sətir · {active.studentCount} tələbə · {active.groupCount} qrup
-              {active.firstDate && active.lastDate ? ` · ${dayLabel(active.firstDate)} – ${dayLabel(active.lastDate)}` : ''} · dərc: {formatDateTime(active.createdAt)}
-            </p>
-          ) : <p className="mt-1 text-sm text-muted">Hələ dərc olunmuş kollokvium cədvəli yoxdur. Tələbələr «Kollokvium» səhifəsində «hələ dərc olunmayıb» görür.</p>}
-        </Card>
+        <ActiveSummary active={active} loading={sessions.loading} />
 
-        <Card className="p-5">
+        <Card className="p-4 sm:p-5">
           <h2 className="text-lg font-bold">Yeni cədvəl yüklə</h2>
           <p className="mt-1 text-sm text-muted">Sütunlar: Tələbənin soyadı, adı, atasının adı · Fənnin adı · Qrup · Tarix · Saat · Qeyd. Bir neçə vərəq (məs. I və II növbə) birlikdə oxunur. Yeni cədvəl dərc olunanda əvvəlkini əvəz edir (köhnəsi tarixçədə qalır).</p>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <TextField label="Ad" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} hint="Məs.: I kollokvium (payız 2026)" />
             <TextField label="Tələbələrə qeyd (könüllü)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} hint="Cədvəlin yuxarısında göstərilir." />
           </div>
-          <div className="mt-4 flex flex-wrap items-center gap-3">
+          <div
+            onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault(); setDragging(false);
+              const f = e.dataTransfer.files?.[0];
+              if (!f) return;
+              if (!isXlsx(f)) { setFatal('Yalnız Excel (.xlsx) faylı yükləyin.'); return; }
+              onFile(f);
+            }}
+            className={`mt-4 rounded-2xl border-2 border-dashed px-4 py-5 text-center transition ${dragging ? 'border-brand bg-brand-soft' : 'border-line bg-surface-2/50'}`}>
             <input ref={fileRef} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" id="ck-file" onChange={(e) => onFile(e.target.files?.[0] ?? null)} />
-            <Button onClick={() => fileRef.current?.click()} loading={checking}><Upload className="size-4" aria-hidden />Excel faylı seç</Button>
-            {file && <span className="inline-flex items-center gap-1.5 text-sm"><FileSpreadsheet className="size-4 text-brand" aria-hidden />{file.name}</span>}
+            <FileSpreadsheet className="mx-auto size-8 text-brand" aria-hidden />
+            {file
+              ? <p className="mt-2 break-all text-sm font-semibold">{file.name}</p>
+              : <p className="mt-2 text-sm text-muted"><span className="hidden sm:inline">Faylı bura sürüşdürün və ya </span>Excel (.xlsx) faylı seçin</p>}
+            <div className="mt-3 flex flex-col items-stretch justify-center gap-2 sm:flex-row sm:items-center">
+              <Button onClick={() => fileRef.current?.click()} loading={checking}><Upload className="size-4" aria-hidden />{file ? 'Başqa fayl seç' : 'Excel faylı seç'}</Button>
+              <Button variant="secondary" onClick={() => void downloadTemplate()}><Download className="size-4" aria-hidden />Boş şablonu yüklə</Button>
+            </div>
           </div>
           <p className="mt-2 text-xs text-muted">Fayl yalnız brauzerdə oxunur; “Dərc et” düyməsinə basanadək heç nə saxlanmır.</p>
 
@@ -295,33 +398,23 @@ export function AdminColloquium() {
               {result.perGroup.length > 0 && (
                 <details className="mt-5">
                   <summary className="cursor-pointer text-sm font-bold">Qrup üzrə icmal ({result.perGroup.length})</summary>
-                  <div className="mt-2 overflow-x-auto rounded-xl border border-line">
-                    <table className="w-full min-w-[32rem] text-left text-sm">
-                      <thead className="bg-surface-2 text-xs uppercase text-muted"><tr><th className="px-3 py-2">Qrup</th><th className="px-3 py-2">Tələbə</th><th className="px-3 py-2">Fənn</th><th className="px-3 py-2">Tarixlər</th></tr></thead>
-                      <tbody>
-                        {result.perGroup.map((g) => (
-                          <tr key={g.group} className="border-t border-line"><td className="px-3 py-2 font-semibold">{g.group}</td><td className="px-3 py-2">{g.students}</td><td className="px-3 py-2">{g.subjects}</td>
-                            <td className="px-3 py-2">{g.dates.length ? g.dates.map((d) => `${d.slice(8, 10)}.${d.slice(5, 7)}`).join(', ') : '—'}</td></tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <div className="mt-2"><ResponsiveTable rows={result.perGroup} columns={groupCols} rowKey={(g) => g.group} caption="Qrup üzrə icmal" /></div>
                 </details>
               )}
 
               <div className="mt-6 grid gap-3 border-t border-line pt-5">
                 {counts.warning > 0 && <CheckField label={`${counts.warning} xəbərdarlığa baxdım, davam etmək istəyirəm`} checked={ack} onChange={(e) => setAck(e.target.checked)} />}
-                <div><Button onClick={() => setConfirm(true)} disabled={blocked}>Cədvəli dərc et</Button></div>
+                <div><Button onClick={() => setConfirm(true)} disabled={blocked} className="w-full sm:w-auto">Cədvəli dərc et</Button></div>
               </div>
             </div>
           )}
         </Card>
 
-        {active && <RosterCard session={active} />}
+        {active && <RosterCard session={active} rev={rev} onChanged={changed} />}
 
-        {active && <EntrySearch session={active} />}
+        {active && <EntrySearch session={active} rev={rev} onChanged={changed} />}
 
-        <Card className="p-5">
+        <Card className="p-4 sm:p-5">
           <h2 className="text-lg font-bold">Əvvəlki sessiyalar</h2>
           {sessions.loading ? <ListSkeleton rows={2} /> : sessions.error ? <ErrorState message={sessions.error} onRetry={sessions.reload} /> : !sessions.data?.length ? (
             <EmptyState title="Hələ sessiya yoxdur" />
@@ -329,7 +422,7 @@ export function AdminColloquium() {
             <ul className="mt-3 grid gap-2">
               {sessions.data.map((s) => (
                 <li key={s.id} className="flex flex-wrap items-center gap-3 rounded-xl bg-surface-2 px-3.5 py-3 text-sm">
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 basis-[14rem]">
                     <p className="font-semibold">{s.title} {s.isActive && <Badge tone="success" className="ml-1"><CheckCircle2 className="size-3" aria-hidden />Aktiv</Badge>}</p>
                     <p className="text-xs text-muted">{formatDateTime(s.createdAt)} · {s.entryCount} sətir · {s.studentCount} tələbə · {s.groupCount} qrup{s.sourceName ? ` · ${s.sourceName}` : ''}{s.note ? ` · ${s.note}` : ''}</p>
                   </div>

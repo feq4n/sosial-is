@@ -63,13 +63,15 @@ npm test
 
 Admin kollokvium cədvəlini Excel (.xlsx) ilə yükləyir; **cədvəldəki hər tələbə (ad + ata adı + qrup) sistemə ayrıca yazılır** və yalnız **öz** fənn, tarix və saatını görür. Eyni qrupda eyni soyad+ad olan tələbələr də qarışmır: onları ata adı ayırır.
 
-**Quraşdırma (bir dəfə, sırayla):** Supabase SQL Editor-də `supabase/migrations/20261123000001_colloquium.sql`, sonra `supabase/migrations/20261123000002_colloquium_students.sql` işə salın (yeni mühit dəyişəni yoxdur). Dərs cədvəlinə, `groups` cədvəlinə və profillərə toxunmur. İkinci fayl artıq dərc olunmuş cədvəl varsa onun tələbə siyahısını avtomatik doldurur.
+**Quraşdırma (bir dəfə, sırayla):** Supabase SQL Editor-də `supabase/migrations/20261123000001_colloquium.sql`, sonra `supabase/migrations/20261123000002_colloquium_students.sql` işə salın (sonrakı `…03_colloquium_lock.sql` və `…04_colloquium_admin_edit.sql` da sırayla) (yeni mühit dəyişəni yoxdur). Dərs cədvəlinə, `groups` cədvəlinə və profillərə toxunmur. İkinci fayl artıq dərc olunmuş cədvəl varsa onun tələbə siyahısını avtomatik doldurur.
 
 **Admin:** İdarəetmə paneli → Kollokvium → Excel faylı seç → sistem yoxlayır (xəta/xəbərdarlıq siyahısı, qrup üzrə icmal, eyni ad-soyadlı tələbələr) → Dərc et. Yeni cədvəl əvvəlkini əvəz edir; son 5 köhnə sessiya tarixçədə qalır. Dərc edildikdən sonra:
 - **Tələbə siyahısı** kartı: hər tələbə ata adı ilə, qrup/növbə/fənn sayı ilə; «eyni ad ×N» nişanı; hansı tələbənin hesabı bağlıdır; süzgəclər (eyni ad-soyadlılar, hesabı bağlanmayanlar). Səhv seçilmiş əlaqə «sıfırla» düyməsi ilə silinir (hesab sahibi özünü yenidən seçir).
 - **Aktiv cədvəldə axtarış**: ad, qrup, tarixlə sətir-sətir.
 
 **Excel formatı:** sütunlar `№ | Tələbənin soyadı, adı, atasının adı | Fənnin adı | Qrup | Tarix | Saat | Qeyd`; başlıq sətri və sütun sırası avtomatik tapılır, bir neçə vərəq (I/II növbə) birlikdə oxunur. Tarix xanası: tarix → vaxt göstərilir; mətn (məs. «II kollokvium müəllim tərəfindən keçiriləcək») → mesaj kimi göstərilir; boş → «tarix hələ təyin olunmayıb». Qrup kodu `Sİ25-03SB` yazılışı `Sİ25/03SB` ilə eyni sayılır. Adın sonuna qarışmış qrup kodu (məs. `Rabil/FTM23/02SB`, `RəfailRəng25/02SB`) avtomatik silinir və bu qeyd olunur.
+
+**Admin imkanları (mobil uyğun):** «Aktiv cədvəldə axtarış və redaktə» bölməsində ad/qrup/tarix/status üzrə axtarış; hər sətir **redaktə** (status, tarix, saat, format, mesaj) və **silinə** bilir. «Eyni qrup və fənn üzrə bütün tələbələrə tətbiq et» seçimi tarixi bir dəfəyə hamıya yazır (məs. «tarix yoxdur» fənnə sonradan tarix qoymaq). Dəyişiklik Excel-i yenidən yükləmədən dərhal tələbələrə çatır; sessiyanın və tələbə siyahısının sayları avtomatik yenilənir (`admin_update_colloquium_entry`, `admin_delete_colloquium_entry`). «Excel kimi yüklə» aktiv cədvəli idxal formatında çıxarır (düzəldib yenidən yükləmək olar); «Boş şablonu yüklə» nümunə fayl verir. Telefonda cədvəllər kart siyahısına keçir, redaktə pəncərəsi aşağıdan açılır.
 
 **Tələbə necə tapılır:** Tələbə kabineti → Kollokvium.
 1. *Avtomatik*: profildəki soyad+ad və qrup cədvəlin həmin qrupunda **cəmi bir** tələbə ilə üst-üstə düşürsə, hesab ona bağlanır (Ə/İ/Ş… və registr fərqinə həssas deyil).
@@ -80,7 +82,7 @@ Kollokvium profildəki qrupdan **asılı deyil**: dərs cədvəlində olmayan qr
 
 **Təhlükəsizlik:** tələbə adları şəxsi məlumatdır. `colloquium_entries`, `colloquium_students`, `colloquium_links` və `colloquium_sessions` cədvəllərini yalnız admin oxuyur; tələbələr yalnız RPC-lərlə (`my_colloquium`, `search_colloquium_students`, `link_colloquium_student`, `reset_colloquium_student`) öz məlumatına çıxır; yazma yalnız SECURITY DEFINER funksiyalarla. Anon heç nə görmür. Məhdudiyyət: sistem hesabı tələbə kartı ilə təsdiqləmir; kimsə başqasının adını seçərsə onun kollokvium vaxtlarını görə bilər (yalnız fənn/tarix/saat, soyadı və qrupu bilməlidir). Admin bunu «Hesab» sütununda görür (bir tələbəyə ikidən çox hesab bağlıdırsa) və əlaqəni sıfırlaya bilər.
 
-**Testlər:** `tests/colloquium.test.ts` (Excel oxuyucu, ad təmizləmə, eyni ad-soyadlı tələbələr, .ics), `supabase/tests/rls_smoke.sql` (kollokvium bölmələri: RLS, avtomatik/əl ilə uyğunlaşdırma, eyni ad-soyadlı tələbələr, admin siyahısı, tarixçə).
+**Testlər:** `tests/colloquium.test.ts` (Excel oxuyucu, ad təmizləmə, eyni ad-soyadlı tələbələr, .ics), `tests/colloquiumAdmin.test.ts` (redaktə doğrulaması, ixrac/şablon), `supabase/tests/rls_smoke.sql` (kollokvium bölmələri: RLS, avtomatik/əl ilə uyğunlaşdırma, eyni ad-soyadlı tələbələr, admin siyahısı, tarixçə).
 
 ## Test və yoxlama
 

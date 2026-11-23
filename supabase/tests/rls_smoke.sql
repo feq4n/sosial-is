@@ -1218,6 +1218,50 @@ select t.throws('tələbə sessiya silə bilmir', $q$select public.delete_colloq
 select t.throws('tələbə sessiya bərpa edə bilmir', $q$select public.activate_colloquium_session('00000000-0000-0000-0000-000000000000')$q$, '42501');
 select t.back();
 
+-- ---------- Kollokvium (20261123000004_colloquium_admin_edit.sql): admin sətir redaktəsi / silmə
+select t.as_user('00000000-0000-0000-0000-0000000000a1');
+select t.throws('tələbə sətri redaktə edə bilmir', $q$select public.admin_update_colloquium_entry(1, 'pending', null, null, null, null, null)$q$, '42501');
+select t.throws('tələbə sətri silə bilmir', $q$select public.admin_delete_colloquium_entry(1)$q$, '42501');
+select t.back();
+select t.as_user(null);
+select t.throws('anon sətri redaktə edə bilmir', $q$select public.admin_update_colloquium_entry(1, 'pending', null, null, null, null, null)$q$, '42501');
+select t.back();
+
+select t.as_user('00000000-0000-0000-0000-00000000000c');
+select t.throws_msg('redaktə: tarixli status tarixsiz rədd edilir',
+  $q$select public.admin_update_colloquium_entry((select min(id) from public.colloquium_entries), 'scheduled', null, null, null, null, null)$q$, 'invalid-colloquium');
+select t.throws_msg('redaktə: tarixsiz status saatla rədd edilir',
+  $q$select public.admin_update_colloquium_entry((select min(id) from public.colloquium_entries), 'pending', null, '09:00', '10:00', null, null)$q$, 'invalid-colloquium');
+select t.throws_msg('redaktə: yalnız başlanğıc saatı rədd edilir',
+  $q$select public.admin_update_colloquium_entry((select min(id) from public.colloquium_entries), 'scheduled', '2026-11-22', '09:00', null, null, null)$q$, 'invalid-colloquium');
+select t.throws_msg('redaktə: başlanğıc ≥ son saat rədd edilir',
+  $q$select public.admin_update_colloquium_entry((select min(id) from public.colloquium_entries), 'scheduled', '2026-11-22', '10:00', '09:00', null, null)$q$, 'invalid-colloquium');
+select t.throws('redaktə: olmayan sətir', $q$select public.admin_update_colloquium_entry(-1, 'pending', null, null, null, null, null)$q$, 'P0002');
+
+-- bir sətir: Quliyev-in tarixli fənni «tarix yoxdur» olur
+select t.ok('redaktə: bir sətir yenilənir (1)',
+  public.admin_update_colloquium_entry((select id from public.colloquium_entries where student_name like 'Quliyev%'), 'pending', null, null, null, null, null) = 1);
+select t.ok('redaktə: tarix/saat təmizlənib, tələbənin tarixli sayı 0-dır',
+  (select status = 'pending' and exam_date is null and start_time is null and end_time is null from public.colloquium_entries where student_name like 'Quliyev%')
+  and (select scheduled_count = 0 from public.colloquium_students where student_name like 'Quliyev%'));
+
+-- qrup + fənn üzrə hamısı: Sİ26/01SB «Sosial iş» (3 tələbə)
+select t.ok('redaktə: eyni qrup+fənn üzrə 3 sətir yenilənir',
+  public.admin_update_colloquium_entry((select id from public.colloquium_entries where student_name like 'Əliyeva Aysella%'), 'scheduled', '2026-11-22', '10:00', '10:30', ' Yazılı ', null, true) = 3);
+select t.ok('redaktə: hamısında yeni tarix/saat/format, başqa qrup toxunulmaz',
+  t.cnt($q$select 1 from public.colloquium_entries where group_key = 'si26/01sb' and subject = 'Sosial iş' and exam_date = '2026-11-22' and start_time = '10:00' and end_time = '10:30' and format = 'Yazılı'$q$) = 3
+  and t.cnt($q$select 1 from public.colloquium_entries where group_key = 'si26/02sb' and status = 'pending'$q$) = 1);
+select t.ok('redaktə: sessiya tarix aralığı yenidən hesablanıb',
+  (select first_date = '2026-11-22' and last_date = '2026-11-22' and entry_count = 5 from public.colloquium_sessions where is_active));
+
+-- silmə: Quliyev-in tək sətri → tələbə siyahıdan çıxır
+select public.admin_delete_colloquium_entry((select id from public.colloquium_entries where student_name like 'Quliyev%'));
+select t.ok('silmə: say azalır və başqa sətri olmayan tələbə siyahıdan çıxır',
+  (select entry_count = 4 and student_count = 3 from public.colloquium_sessions where is_active)
+  and t.cnt($q$select 1 from public.colloquium_students where student_name like 'Quliyev%'$q$) = 0);
+select t.throws('silmə: olmayan sətir', $q$select public.admin_delete_colloquium_entry(-1)$q$, 'P0002');
+select t.back();
+
 -- tarixçə: aktivdən başqa son 5 sessiya
 select t.as_user('00000000-0000-0000-0000-00000000000c');
 select public.publish_colloquium('S' || g, null, null, '[{"name":"Aaa Bbb","grp":"G1","subject":"S","status":"pending"}]'::jsonb) from generate_series(1, 8) g;

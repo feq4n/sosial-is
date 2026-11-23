@@ -198,3 +198,8 @@ h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0
   .skeleton::after { animation: none; }
   .snap-smooth { scroll-behavior: auto !important; }
 }
+
+/* iOS Safari 16px-dən kiçik sahəyə fokusda səhifəni yaxınlaşdırır; toxunma cihazlarında sahə şrifti 16px olur. */
+@media (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea { font-size: 16px; }
+}
