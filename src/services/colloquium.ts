@@ -21,7 +21,7 @@ export interface ColloquiumItem {
 export interface ColloquiumGroupItem extends ColloquiumItem { students: number }
 
 export type ColloquiumIdentity =
-  | { state: 'matched'; id: number; name: string; group: string; manual: boolean }
+  | { state: 'matched'; id: number; name: string; group: string; manual: boolean; locked: boolean }
   | { state: 'choose' };
 
 export interface MyColloquium {
@@ -49,10 +49,16 @@ export async function getMyColloquium(): Promise<MyColloquium> {
   const empty: MyColloquium = { session: null, identity: null, groups: [], defaults: {}, mine: [], group: [] };
   if (!raw || !raw.session) return empty;
   const idt = raw.identity;
+  const matched = idt?.state === 'matched' && idt.id !== undefined;
+  // Kilid ayrıca RPC-dən gəlir (20261123000003_colloquium_lock.sql). Migrasiya hələ işə salınmayıbsa, kilidsiz sayılır.
+  let locked = false;
+  if (matched) {
+    try { locked = unwrap(await supabase.rpc('my_colloquium_locked')) === true; } catch { locked = false; }
+  }
   return {
     session: strip<NonNullable<MyColloquium['session']>>(raw.session),
-    identity: idt?.state === 'matched' && idt.id !== undefined
-      ? { state: 'matched', id: idt.id, name: idt.name ?? '', group: idt.group ?? '', manual: Boolean(idt.manual) }
+    identity: matched && idt && idt.id !== undefined
+      ? { state: 'matched', id: idt.id, name: idt.name ?? '', group: idt.group ?? '', manual: Boolean(idt.manual), locked }
       : { state: 'choose' },
     groups: raw.groups ?? [],
     defaults: { group: raw.defaults?.group ?? undefined, query: raw.defaults?.query ?? undefined },
@@ -78,7 +84,13 @@ export async function linkColloquiumStudent(id: number) {
   unwrap(await supabase.rpc('link_colloquium_student', { p_student_id: id }));
 }
 
-/** «Bu mən deyiləm»: əlaqə silinir, tələbə özü seçir. */
+/** «Bu mənəm»: seçim kilidlənir, bundan sonra yalnız admin sıfırlaya bilər. */
+export async function confirmColloquiumStudent() {
+  need();
+  unwrap(await supabase.rpc('confirm_colloquium_student'));
+}
+
+/** «Bu mən deyiləm» (yalnız təsdiqdən əvvəl): əlaqə silinir, tələbə özü seçir. Kilidli seçimi yalnız admin sıfırlayır. */
 export async function resetColloquiumStudent() {
   need();
   unwrap(await supabase.rpc('reset_colloquium_student'));

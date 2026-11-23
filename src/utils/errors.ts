@@ -27,6 +27,7 @@ const FORM_ERRORS: Record<string, string> = {
   'invalid-colloquium': 'Kollokvium cədvəli düzgün deyil: ad, fənn, qrup, tarix və saatları yoxlayın.',
   'session-not-found': 'Kollokvium sessiyası tapılmadı və ya aktivdir (aktiv sessiya silinə bilməz).',
   'student-not-found': 'Bu tələbə aktiv kollokvium cədvəlində tapılmadı. Axtarışı təzələyib yenidən seçin.',
+  'colloquium-locked': 'Seçiminiz təsdiqlənib və onu yalnız admin dəyişə bilər. Səhv olduğunu düşünürsünüzsə, şöbəyə müraciət edin.',
   'reply-not-allowed': 'Bu mesaja cavab vermək icazəniz yoxdur.',
 };
 

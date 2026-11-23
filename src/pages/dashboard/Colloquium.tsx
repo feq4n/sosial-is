@@ -6,7 +6,7 @@ import { useToast } from '@/components/Toast';
 import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageHeader, SelectField, TextField, cx } from '@/components/ui';
 import { countdownLabel, dayLabel, todayIso, weekdayLabel } from '@/lib/colloquium';
 import {
-  getMyColloquium, linkColloquiumStudent, MIN_SEARCH, resetColloquiumStudent, searchColloquiumStudents,
+  confirmColloquiumStudent, getMyColloquium, linkColloquiumStudent, MIN_SEARCH, resetColloquiumStudent, searchColloquiumStudents,
   type ColloquiumGroupItem, type ColloquiumItem, type MyColloquium, type StudentChoice,
 } from '@/services/colloquium';
 import { friendlyError } from '@/utils/errors';
@@ -138,38 +138,29 @@ function StudentPicker({ data, onDone }: { data: MyColloquium; onDone: () => voi
   );
 }
 
-const confirmKey = (id: number | string) => `ck-confirmed:${id}`;
-function readConfirmed(id: number | string): boolean {
-  try { return localStorage.getItem(confirmKey(id)) === '1'; } catch { return false; }
-}
-function writeConfirmed(id: number | string, on: boolean) {
-  try { if (on) localStorage.setItem(confirmKey(id), '1'); else localStorage.removeItem(confirmKey(id)); } catch { /* brauzer yaddaşı bağlıdır */ }
-}
-
 /** /dashboard/colloquium — tələbənin kollokvium vaxtları (ata adı ilə dəqiq tapılır) və qrupun ümumi cədvəli. */
 export default function Colloquium() {
   useSeo('Kollokvium', undefined, { noindex: true });
   const toast = useToast();
   const data = useAsync(getMyColloquium, []);
-  const [confirmed, setConfirmed] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [notMe, setNotMe] = useState(false);
   const [resetting, setResetting] = useState(false);
   const today = todayIso();
   const d = data.data;
   const me = d?.identity?.state === 'matched' ? d.identity : null;
-  const meId = me ? me.id : null;
+  const confirmed = !!me?.locked;
 
-  useEffect(() => { setConfirmed(meId !== null && readConfirmed(meId)); }, [meId]);
-
-  function confirmMe() {
-    if (meId !== null) writeConfirmed(meId, true);
-    setConfirmed(true);
+  async function confirmMe() {
+    setConfirming(true);
+    try { await confirmColloquiumStudent(); data.reload(); }
+    catch (e) { toast.error(friendlyError(e)); } finally { setConfirming(false); }
   }
 
   async function reset() {
     setResetting(true);
-    try { await resetColloquiumStudent(); if (meId !== null) writeConfirmed(meId, false); setConfirmed(false); setNotMe(false); data.reload(); }
-    catch (e) { toast.error(friendlyError(e)); } finally { setResetting(false); }
+    try { await resetColloquiumStudent(); setNotMe(false); data.reload(); }
+    catch (e) { toast.error(friendlyError(e)); setNotMe(false); data.reload(); } finally { setResetting(false); }
   }
 
   return (
@@ -191,13 +182,15 @@ export default function Colloquium() {
               <p className="break-words font-bold leading-snug">{me.name}</p>
               <p className="text-sm text-muted">{me.group}</p>
             </div>
-            <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-              {!confirmed && <Button size="sm" onClick={confirmMe}><Check className="size-4" aria-hidden />Bu mənəm</Button>}
-              <Button size="sm" variant="secondary" onClick={() => setNotMe(true)}>Bu mən deyiləm</Button>
-            </div>
+            {!confirmed && (
+              <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+                  <Button size="sm" loading={confirming} onClick={() => void confirmMe()}><Check className="size-4" aria-hidden />Bu mənəm</Button>
+                  <Button size="sm" variant="secondary" disabled={confirming} onClick={() => setNotMe(true)}>Bu mən deyiləm</Button>
+              </div>
+            )}
           </Card>
           {!confirmed ? (
-            <p role="note" className="rounded-xl border border-line bg-surface-2 px-4 py-3 text-sm text-muted">Kollokvium vaxtlarınızı görmək üçün yuxarıda <strong className="text-ink">«Bu mənəm»</strong> düyməsinə basın. Bu siz deyilsinizsə, <strong className="text-ink">«Bu mən deyiləm»</strong> seçin və özünüzü yenidən tapın.</p>
+            <p role="note" className="rounded-xl border border-line bg-surface-2 px-4 py-3 text-sm text-muted">Kollokvium vaxtlarınızı görmək üçün yuxarıda <strong className="text-ink">«Bu mənəm»</strong> düyməsinə basın. Təsdiqdən sonra seçimi yalnız admin dəyişə bilər. Bu siz deyilsinizsə, <strong className="text-ink">«Bu mən deyiləm»</strong> seçin və özünüzü yenidən tapın.</p>
           ) : d.mine.length ? <List items={d.mine} today={today} empty="" /> : (
             <Card className="p-2"><EmptyState title="Sizin üçün kollokvium sətri yoxdur" text="Siz cədvəldə varsınız, amma bu cədvəldə sizə fənn yazılmayıb. Səhv olduğunu düşünürsünüzsə, şöbəyə müraciət edin." /></Card>
           )}
