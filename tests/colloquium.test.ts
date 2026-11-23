@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readXlsx, writeXlsx, type CellValue } from '@/lib/xlsx';
 import {
-  buildIcs, canonicalGroup, cleanStudentName, countdownLabel, daysBetween, dayLabel, groupKey, importColloquium, nameKey, parseDateText, parseTimeRange,
+  canonicalGroup, cleanStudentName, countdownLabel, daysBetween, dayLabel, groupKey, importColloquium, nameKey, parseDateText, parseTimeRange,
   personKey, serialToIso, shiftFromSheetName, weekdayLabel,
 } from '@/lib/colloquium';
 
@@ -227,20 +227,5 @@ describe('gün sayğacı və təqvim faylı', () => {
     expect(countdownLabel('2026-11-24', '2026-11-23')).toBe('Sabah');
     expect(countdownLabel('2026-11-27', '2026-11-23')).toBe('4 gün qalıb');
     expect(countdownLabel('2026-11-20', '2026-11-23')).toBeNull();
-  });
-  it('.ics yalnız tarixi və saatı olan imtahanları əlavə edir; sətirlər 75 baytı keçmir', () => {
-    const ics = buildIcs([
-      { subject: 'Sosial iş və ailə zorakılığı, etika; çox uzun fənn adı ki, sətir qatlanmalıdır və Azərbaycan hərfləri ə ö ü ş ç ğ olsun', date: '2026-11-20', start: '09:25', end: '09:40', format: 'Test' },
-      { subject: 'Tarixsiz', format: 'Test' },
-    ], 'Ağayeva Könül Mirsədi', new Date(Date.UTC(2026, 10, 23, 8, 0, 0)))!;
-    expect(ics.startsWith('BEGIN:VCALENDAR\r\n')).toBe(true);
-    expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(1);
-    expect(ics).toContain('DTSTART:20261120T092500');
-    expect(ics).toContain('DTEND:20261120T094000');
-    expect(ics).toContain('DTSTAMP:20261123T080000Z');
-    expect(ics).toContain('\\;');
-    const enc = new TextEncoder();
-    for (const line of ics.split('\r\n')) expect(enc.encode(line).length).toBeLessThanOrEqual(75);
-    expect(buildIcs([{ subject: 'X' }], 'A B')).toBeNull();
   });
 });

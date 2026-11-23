@@ -1,17 +1,15 @@
 import { useEffect, useState } from 'react';
-import { CalendarClock, CalendarPlus, Clock, UserCheck, UserRound, Users } from 'lucide-react';
+import { CalendarClock, Check, Clock, UserCheck, UserRound, Users } from 'lucide-react';
 import { useAsync } from '@/hooks/useAsync';
 import { useSeo } from '@/hooks/useSeo';
 import { useToast } from '@/components/Toast';
 import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageHeader, SelectField, TextField, cx } from '@/components/ui';
-import { buildIcs, countdownLabel, dayLabel, todayIso, weekdayLabel } from '@/lib/colloquium';
+import { countdownLabel, dayLabel, todayIso, weekdayLabel } from '@/lib/colloquium';
 import {
   getMyColloquium, linkColloquiumStudent, MIN_SEARCH, resetColloquiumStudent, searchColloquiumStudents,
   type ColloquiumGroupItem, type ColloquiumItem, type MyColloquium, type StudentChoice,
 } from '@/services/colloquium';
 import { friendlyError } from '@/utils/errors';
-
-type Tab = 'mine' | 'group';
 
 const timeText = (i: { start?: string; end?: string }) => (i.start && i.end ? `${i.start}–${i.end}` : null);
 
@@ -140,14 +138,12 @@ function StudentPicker({ data, onDone }: { data: MyColloquium; onDone: () => voi
   );
 }
 
-function downloadIcs(items: ColloquiumItem[], name: string) {
-  const ics = buildIcs(items, name);
-  if (!ics) return;
-  const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
-  const a = document.createElement('a');
-  a.href = url; a.download = 'kollokvium.ics';
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+const confirmKey = (id: number | string) => `ck-confirmed:${id}`;
+function readConfirmed(id: number | string): boolean {
+  try { return localStorage.getItem(confirmKey(id)) === '1'; } catch { return false; }
+}
+function writeConfirmed(id: number | string, on: boolean) {
+  try { if (on) localStorage.setItem(confirmKey(id), '1'); else localStorage.removeItem(confirmKey(id)); } catch { /* brauzer yaddaşı bağlıdır */ }
 }
 
 /** /dashboard/colloquium — tələbənin kollokvium vaxtları (ata adı ilə dəqiq tapılır) və qrupun ümumi cədvəli. */
@@ -155,16 +151,24 @@ export default function Colloquium() {
   useSeo('Kollokvium', undefined, { noindex: true });
   const toast = useToast();
   const data = useAsync(getMyColloquium, []);
-  const [tab, setTab] = useState<Tab>('mine');
+  const [confirmed, setConfirmed] = useState(false);
   const [notMe, setNotMe] = useState(false);
   const [resetting, setResetting] = useState(false);
   const today = todayIso();
   const d = data.data;
   const me = d?.identity?.state === 'matched' ? d.identity : null;
+  const meId = me ? me.id : null;
+
+  useEffect(() => { setConfirmed(meId !== null && readConfirmed(meId)); }, [meId]);
+
+  function confirmMe() {
+    if (meId !== null) writeConfirmed(meId, true);
+    setConfirmed(true);
+  }
 
   async function reset() {
     setResetting(true);
-    try { await resetColloquiumStudent(); setNotMe(false); setTab('mine'); data.reload(); }
+    try { await resetColloquiumStudent(); if (meId !== null) writeConfirmed(meId, false); setConfirmed(false); setNotMe(false); data.reload(); }
     catch (e) { toast.error(friendlyError(e)); } finally { setResetting(false); }
   }
 
@@ -187,23 +191,13 @@ export default function Colloquium() {
               <p className="break-words font-bold leading-snug">{me.name}</p>
               <p className="text-sm text-muted">{me.group}</p>
             </div>
-            {d.mine.some((i) => i.status === 'scheduled' && i.start) && (
-              <Button size="sm" variant="secondary" onClick={() => downloadIcs(d.mine, me.name)}><CalendarPlus className="size-4" aria-hidden />Təqvimə əlavə et</Button>
-            )}
+            {!confirmed && <Button size="sm" onClick={confirmMe}><Check className="size-4" aria-hidden />Bu mənəm</Button>}
             <Button size="sm" variant="secondary" onClick={() => setNotMe(true)}>Bu mən deyiləm</Button>
           </Card>
-          <div role="tablist" aria-label="Kollokvium görünüşü" className="mb-5 inline-flex rounded-full border border-line bg-surface-2 p-1">
-            {([['mine', `Mənim vaxtlarım (${d.mine.length})`], ['group', 'Qrupun cədvəli']] as [Tab, string][]).map(([k, label]) => (
-              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-                className={cx('rounded-full px-4 py-1.5 text-sm font-semibold transition', tab === k ? 'bg-surface text-ink shadow-card' : 'text-muted hover:text-ink')}>{label}</button>
-            ))}
-          </div>
-          {tab === 'mine' ? (
-            d.mine.length ? <List items={d.mine} today={today} empty="" /> : (
-              <Card className="p-2"><EmptyState title="Sizin üçün kollokvium sətri yoxdur" text="Siz cədvəldə varsınız, amma bu cədvəldə sizə fənn yazılmayıb. Səhv olduğunu düşünürsünüzsə, şöbəyə müraciət edin." /></Card>
-            )
-          ) : (
-            <List items={d.group} today={today} empty="Qrup üçün kollokvium tapılmadı" />
+          {!confirmed ? (
+            <p role="note" className="rounded-xl border border-line bg-surface-2 px-4 py-3 text-sm text-muted">Kollokvium vaxtlarınızı görmək üçün yuxarıda <strong className="text-ink">«Bu mənəm»</strong> düyməsinə basın. Bu siz deyilsinizsə, <strong className="text-ink">«Bu mən deyiləm»</strong> seçin və özünüzü yenidən tapın.</p>
+          ) : d.mine.length ? <List items={d.mine} today={today} empty="" /> : (
+            <Card className="p-2"><EmptyState title="Sizin üçün kollokvium sətri yoxdur" text="Siz cədvəldə varsınız, amma bu cədvəldə sizə fənn yazılmayıb. Səhv olduğunu düşünürsünüzsə, şöbəyə müraciət edin." /></Card>
           )}
         </>
       )}
