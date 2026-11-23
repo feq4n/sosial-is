@@ -61,21 +61,26 @@ npm test
 
 ## Kollokvium (dərs cədvəlindən ayrı sistem)
 
-Admin kollokvium cədvəlini Excel (.xlsx) ilə yükləyir; hər tələbə yalnız **öz** fənn, tarix və saatını görür.
+Admin kollokvium cədvəlini Excel (.xlsx) ilə yükləyir; **cədvəldəki hər tələbə (ad + ata adı + qrup) sistemə ayrıca yazılır** və yalnız **öz** fənn, tarix və saatını görür. Eyni qrupda eyni soyad+ad olan tələbələr də qarışmır: onları ata adı ayırır.
 
-**Quraşdırma (bir dəfə):** Supabase SQL Editor-də `supabase/migrations/20261123000001_colloquium.sql` faylını işə salın (yeni mühit dəyişəni yoxdur). Dərs cədvəlinə, `groups` cədvəlinə və profillərə toxunmur.
+**Quraşdırma (bir dəfə, sırayla):** Supabase SQL Editor-də `supabase/migrations/20261123000001_colloquium.sql`, sonra `supabase/migrations/20261123000002_colloquium_students.sql` işə salın (yeni mühit dəyişəni yoxdur). Dərs cədvəlinə, `groups` cədvəlinə və profillərə toxunmur. İkinci fayl artıq dərc olunmuş cədvəl varsa onun tələbə siyahısını avtomatik doldurur.
 
-**Admin:** İdarəetmə paneli → Kollokvium → Excel faylı seç → sistem yoxlayır (xəta/xəbərdarlıq siyahısı, qrup üzrə icmal) → Dərc et. Yeni cədvəl əvvəlkini əvəz edir; son 5 köhnə sessiya tarixçədə qalır (bərpa/silmə mümkündür). Aktiv cədvəldə ad, qrup və tarixlə axtarış var.
+**Admin:** İdarəetmə paneli → Kollokvium → Excel faylı seç → sistem yoxlayır (xəta/xəbərdarlıq siyahısı, qrup üzrə icmal, eyni ad-soyadlı tələbələr) → Dərc et. Yeni cədvəl əvvəlkini əvəz edir; son 5 köhnə sessiya tarixçədə qalır. Dərc edildikdən sonra:
+- **Tələbə siyahısı** kartı: hər tələbə ata adı ilə, qrup/növbə/fənn sayı ilə; «eyni ad ×N» nişanı; hansı tələbənin hesabı bağlıdır; süzgəclər (eyni ad-soyadlılar, hesabı bağlanmayanlar). Səhv seçilmiş əlaqə «sıfırla» düyməsi ilə silinir (hesab sahibi özünü yenidən seçir).
+- **Aktiv cədvəldə axtarış**: ad, qrup, tarixlə sətir-sətir.
 
-**Excel formatı:** sütunlar `№ | Tələbənin soyadı, adı, atasının adı | Fənnin adı | Qrup | Tarix | Saat | Qeyd`; başlıq sətri və sütun sırası avtomatik tapılır, bir neçə vərəq (I/II növbə) birlikdə oxunur. Tarix xanası: tarix → vaxt göstərilir; mətn (məs. «II kollokvium müəllim tərəfindən keçiriləcək») → mesaj kimi göstərilir; boş → «tarix hələ təyin olunmayıb». Qrup kodu `Sİ25-03SB` yazılışı `Sİ25/03SB` ilə eyni sayılır.
+**Excel formatı:** sütunlar `№ | Tələbənin soyadı, adı, atasının adı | Fənnin adı | Qrup | Tarix | Saat | Qeyd`; başlıq sətri və sütun sırası avtomatik tapılır, bir neçə vərəq (I/II növbə) birlikdə oxunur. Tarix xanası: tarix → vaxt göstərilir; mətn (məs. «II kollokvium müəllim tərəfindən keçiriləcək») → mesaj kimi göstərilir; boş → «tarix hələ təyin olunmayıb». Qrup kodu `Sİ25-03SB` yazılışı `Sİ25/03SB` ilə eyni sayılır. Adın sonuna qarışmış qrup kodu (məs. `Rabil/FTM23/02SB`, `RəfailRəng25/02SB`) avtomatik silinir və bu qeyd olunur.
 
-**Tələbə:** Tələbə kabineti → Kollokvium. Profilin soyad+ad və qrupu cədvəldəki «Soyad Ad Ata adı» və qrupla uyğunlaşdırılır (Ə/İ/Ş… və registr fərqinə həssas deyil). «Qrupun cədvəli» başqa tələbələrin adı olmadan fənn/tarix/saatı göstərir.
+**Tələbə necə tapılır:** Tələbə kabineti → Kollokvium.
+1. *Avtomatik*: profildəki soyad+ad və qrup cədvəlin həmin qrupunda **cəmi bir** tələbə ilə üst-üstə düşürsə, hesab ona bağlanır (Ə/İ/Ş… və registr fərqinə həssas deyil).
+2. *Özü seçir*: avtomatik tapılmasa (profildə qrup yoxdur, ad fərqli yazılıb, eyni ad-soyadlı iki tələbə var) «Özünüzü tapın» ekranı açılır: qrupu seçir, soyadını yazır (ən azı 3 hərf) və siyahıdan **ata adı ilə tam adını** seçir. Qrupun bütün siyahısı göstərilmir: ən çox 8 nəticə.
+3. Seçim yadda qalır və sonrakı kollokviumlarda da işləyir. «Bu mən deyiləm» seçimi silir və avtomatik uyğunlaşdırmanı bu hesab üçün dayandırır.
 
-**Təhlükəsizlik:** tələbə adları şəxsi məlumatdır. `colloquium_entries` və `colloquium_sessions` cədvəllərini yalnız admin oxuyur; tələbələr yalnız `my_colloquium()` RPC-si ilə öz sətirlərini alır; yazma yalnız admin RPC-ləri ilə (`publish_colloquium`, `activate_colloquium_session`, `delete_colloquium_session`). Anon heç nə görmür.
+Kollokvium profildəki qrupdan **asılı deyil**: dərs cədvəlində olmayan qrupların (DM, DTS, FTM, MKTT, Rəng, TİT, TMTT) tələbələri də qrupu və adı ilə özünü tapır. Tələbə səhifəsində qalan gün sayğacı, «Bu gün» nişanı və tarixi/saatı olan fənlər üçün «Təqvimə əlavə et» (.ics) var. «Qrupun cədvəli» başqa tələbələrin adı olmadan fənn/tarix/saatı göstərir.
 
-**Məhdudiyyət:** tələbə yalnız profilində qrup seçə bilirsə öz vaxtını görür. Profildə qrup siyahısı dərs cədvəlindən gəlir; kollokvium faylındakı bəzi qruplar (məs. DM, DTS, FTM, MKTT, Rəng) dərs cədvəlində yoxdursa, həmin tələbələr qrup seçə bilməyənə qədər vaxtlarını görməyəcək.
+**Təhlükəsizlik:** tələbə adları şəxsi məlumatdır. `colloquium_entries`, `colloquium_students`, `colloquium_links` və `colloquium_sessions` cədvəllərini yalnız admin oxuyur; tələbələr yalnız RPC-lərlə (`my_colloquium`, `search_colloquium_students`, `link_colloquium_student`, `reset_colloquium_student`) öz məlumatına çıxır; yazma yalnız SECURITY DEFINER funksiyalarla. Anon heç nə görmür. Məhdudiyyət: sistem hesabı tələbə kartı ilə təsdiqləmir; kimsə başqasının adını seçərsə onun kollokvium vaxtlarını görə bilər (yalnız fənn/tarix/saat, soyadı və qrupu bilməlidir). Admin bunu «Hesab» sütununda görür (bir tələbəyə ikidən çox hesab bağlıdırsa) və əlaqəni sıfırlaya bilər.
 
-**Testlər:** `tests/colloquium.test.ts` (Excel oxuyucu), `supabase/tests/rls_smoke.sql` (kollokvium bölməsi: RLS, uyğunlaşdırma, tarixçə).
+**Testlər:** `tests/colloquium.test.ts` (Excel oxuyucu, ad təmizləmə, eyni ad-soyadlı tələbələr, .ics), `supabase/tests/rls_smoke.sql` (kollokvium bölmələri: RLS, avtomatik/əl ilə uyğunlaşdırma, eyni ad-soyadlı tələbələr, admin siyahısı, tarixçə).
 
 ## Test və yoxlama
 

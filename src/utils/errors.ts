@@ -26,6 +26,7 @@ const FORM_ERRORS: Record<string, string> = {
   // Kollokvium (supabase/migrations/20261123000001_colloquium.sql)
   'invalid-colloquium': 'Kollokvium cədvəli düzgün deyil: ad, fənn, qrup, tarix və saatları yoxlayın.',
   'session-not-found': 'Kollokvium sessiyası tapılmadı və ya aktivdir (aktiv sessiya silinə bilməz).',
+  'student-not-found': 'Bu tələbə aktiv kollokvium cədvəlində tapılmadı. Axtarışı təzələyib yenidən seçin.',
   'reply-not-allowed': 'Bu mesaja cavab vermək icazəniz yoxdur.',
 };
 

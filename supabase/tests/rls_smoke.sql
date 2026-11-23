@@ -1109,7 +1109,93 @@ select t.ok('qrup cədvəli yalnız ümumi məlumatdır: tələbə adı yoxdur, 
 select t.back();
 
 select t.as_user('00000000-0000-0000-0000-0000000000b1');
-select t.ok('qrupu olmayan istifadəçi heç nə görmür', (public.my_colloquium() ->> 'hasGroup') = 'false' and jsonb_array_length(public.my_colloquium() -> 'mine') = 0 and jsonb_array_length(public.my_colloquium() -> 'group') = 0);
+select t.ok('qrupu olmayan istifadəçi avtomatik tapılmır: özünü seçməlidir, heç bir ad və vaxt görmür',
+  (public.my_colloquium() -> 'identity' ->> 'state') = 'choose'
+  and jsonb_array_length(public.my_colloquium() -> 'mine') = 0 and jsonb_array_length(public.my_colloquium() -> 'group') = 0
+  and public.my_colloquium() -> 'groups' = '["Sİ26/01SB", "Sİ26/02SB"]'::jsonb
+  and (public.my_colloquium() -> 'defaults' ->> 'query') = 'Quliyev'
+  and public.my_colloquium()::text not like '%Elmar%' and public.my_colloquium()::text not like '%Aysel%');
+select t.back();
+
+-- ---------- Kollokvium (20261123000002_colloquium_students.sql): tələbə siyahısı, dəqiq uyğunlaşdırma
+select t.as_user('00000000-0000-0000-0000-00000000000c');
+select t.ok('dərc tələbə siyahısını yazır: hər (qrup, ad+ata adı) bir sətir',
+  t.cnt('select 1 from public.colloquium_students') = 4
+  and (select entry_count = 2 and scheduled_count = 1 from public.colloquium_students where student_key = 'eliyeva aysel resad' and group_key = 'si26/01sb'));
+select t.ok('avtomatik əlaqə yalnız profil ad+qrupu qrupda təkdirsə qurulub (manual=false)',
+  t.cnt($q$select 1 from public.colloquium_links where user_id = '00000000-0000-0000-0000-0000000000a1' and manual = false and student_key = 'eliyeva aysel resad'$q$) = 1);
+select t.back();
+
+select t.as_user('00000000-0000-0000-0000-0000000000a1');
+select t.ok('tələbə siyahı və əlaqə cədvəllərini oxuya bilmir (RLS)', t.cnt('select 1 from public.colloquium_students') = 0 and t.cnt('select 1 from public.colloquium_links') = 0);
+select t.throws('tələbə admin siyahısını çağıra bilmir', $q$select public.colloquium_roster_admin((select id from public.colloquium_sessions limit 1), null, null)$q$, '42501');
+select t.throws('tələbə admin sıfırlamasını çağıra bilmir', $q$select public.admin_unlink_colloquium_student('x', 'y')$q$, '42501');
+select t.back();
+select t.as_user(null);
+select t.throws('anon axtarış edə bilmir', $q$select public.search_colloquium_students('Sİ26/01SB', 'eliyeva')$q$, '42501');
+select t.throws('anon özünü seçə bilmir', $q$select public.link_colloquium_student(1)$q$, '42501');
+select t.throws('anon sıfırlaya bilmir', $q$select public.reset_colloquium_student()$q$, '42501');
+select t.back();
+
+-- Eyni qrupda eyni soyad+ad, fərqli ata adı: heç kim digərinin vaxtını görməməlidir
+select t.as_user('00000000-0000-0000-0000-00000000000c');
+select public.publish_colloquium('Dublikat testi', null, null, $j$[
+  {"name":"Əliyeva Aysel Rəşad","grp":"Sİ26-01SB","subject":"Fənn A","status":"scheduled","exam_date":"2026-11-24","start_time":"10:00","end_time":"10:45"},
+  {"name":"Əliyeva Aysel Elçin","grp":"Sİ26-01SB","subject":"Fənn A","status":"scheduled","exam_date":"2026-11-25","start_time":"11:00","end_time":"11:45"},
+  {"name":"Əliyeva Aysel Elçin","grp":"Sİ26-01SB","subject":"Fənn B","status":"pending"},
+  {"name":"Quliyev Bəhruz Elmar","grp":"Sİ26-01SB","subject":"Fənn A","status":"pending"}
+]$j$::jsonb);
+select t.back();
+
+select t.as_user('00000000-0000-0000-0000-0000000000a1');
+select t.ok('əlaqə saxlanılıb: yeni cədvəldə həmin ata adlı tələbə var → o göstərilir (Rəşad)',
+  (public.my_colloquium() -> 'identity' ->> 'state') = 'matched' and (public.my_colloquium() -> 'identity' ->> 'name') = 'Əliyeva Aysel Rəşad'
+  and (public.my_colloquium() -> 'mine' -> 0 ->> 'date') = '2026-11-24' and jsonb_array_length(public.my_colloquium() -> 'mine') = 1);
+select t.ok('axtarış: qrupda eyni ad-soyadlı iki tələbə ata adı ilə ayrılır, yazılış fərqi (registr, Ə→E, artıq boşluq) əhəmiyyətsizdir',
+  jsonb_array_length(public.search_colloquium_students('Sİ26-01SB', '  ELIYEVA   aysel ')) = 2);
+select t.ok('axtarış: 3 hərfdən qısa sorğu və başqa qrup boş qaytarır',
+  public.search_colloquium_students('Sİ26/01SB', 'el') = '[]'::jsonb and public.search_colloquium_students('Sİ26/02SB', 'eliyeva') = '[]'::jsonb);
+select public.link_colloquium_student((select (e ->> 'id')::bigint from jsonb_array_elements(public.search_colloquium_students('Sİ26/01SB', 'eliyeva')) e where e ->> 'name' like '%Elçin'));
+select t.ok('seçimdən sonra yalnız Elçin-in sətirləri: Rəşad-ın tarixi (24.11) görünmür',
+  (public.my_colloquium() -> 'identity' ->> 'state') = 'matched' and (public.my_colloquium() -> 'identity' ->> 'manual') = 'true'
+  and (public.my_colloquium() -> 'identity' ->> 'name') = 'Əliyeva Aysel Elçin'
+  and jsonb_array_length(public.my_colloquium() -> 'mine') = 2
+  and public.my_colloquium() -> 'mine' ->> 0 like '%2026-11-25%' and not (public.my_colloquium() -> 'mine')::text like '%2026-11-24%');
+select t.ok('qrup cədvəli yenə də ad göstərmir',
+  public.my_colloquium() -> 'group' = public.my_colloquium() -> 'group' and not (public.my_colloquium() -> 'group')::text like '%Aysel%'
+  and not (public.my_colloquium() -> 'group')::text like '%Bəhruz%');
+select t.throws('olmayan tələbə id-si seçilə bilmir', $q$select public.link_colloquium_student(-1)$q$, 'P0002');
+select t.back();
+
+select t.as_user('00000000-0000-0000-0000-00000000000c');
+select t.ok('admin siyahısı: 3 tələbə, 2-si eyni ad-soyadlı, 1 hesab bağlıdır',
+  (public.colloquium_roster_admin((select id from public.colloquium_sessions where is_active), null, null) -> 'stats') = '{"total": 3, "linked": 1, "sameName": 2}'::jsonb);
+select t.ok('admin süzgəci: yalnız eyni ad-soyadlılar, qrup və ad üzrə axtarış',
+  jsonb_array_length(public.colloquium_roster_admin((select id from public.colloquium_sessions where is_active), null, null, 'same') -> 'rows') = 2
+  and jsonb_array_length(public.colloquium_roster_admin((select id from public.colloquium_sessions where is_active), 'Sİ26-01SB', 'QULIYEV') -> 'rows') = 1
+  and jsonb_array_length(public.colloquium_roster_admin((select id from public.colloquium_sessions where is_active), 'Sİ26/02SB', null) -> 'rows') = 0);
+select t.ok('admin süzgəci: hesabı bağlanmayanlar',
+  jsonb_array_length(public.colloquium_roster_admin((select id from public.colloquium_sessions where is_active), null, null, 'unlinked') -> 'rows') = 2);
+select t.ok('admin əlaqəni sıfırlayır: 1 hesab', public.admin_unlink_colloquium_student('si26/01sb', 'eliyeva aysel elcin') = 1);
+select t.back();
+
+select t.as_user('00000000-0000-0000-0000-0000000000a1');
+select t.ok('sıfırlanandan sonra tələbə yenidən seçim ekranı görür (iki eyni ad)', (public.my_colloquium() -> 'identity' ->> 'state') = 'choose');
+select t.back();
+
+-- Köhnə sessiyaya qayıt: ad+qrup təkdir, amma «bu mən deyiləm» dedikdən sonra avtomatik uyğunlaşma işləmir
+select t.as_user('00000000-0000-0000-0000-00000000000c');
+select public.activate_colloquium_session((select id from public.colloquium_sessions where title = 'I kollokvium'));
+select public.delete_colloquium_session((select id from public.colloquium_sessions where title = 'Dublikat testi'));
+select t.back();
+select t.as_user('00000000-0000-0000-0000-0000000000a1');
+select public.link_colloquium_student((select (e ->> 'id')::bigint from jsonb_array_elements(public.search_colloquium_students('Sİ26/01SB', 'aysella')) e limit 1));
+select t.ok('əl ilə seçim avtomatik uyğunlaşmanı üstələyir (Aysella Nicat)', (public.my_colloquium() -> 'identity' ->> 'name') = 'Əliyeva Aysella Nicat');
+select public.reset_colloquium_student();
+select t.ok('«bu mən deyiləm»: ad+qrup tək olsa belə avtomatik uyğunlaşma dayandırılır',
+  (public.my_colloquium() -> 'identity' ->> 'state') = 'choose' and jsonb_array_length(public.my_colloquium() -> 'mine') = 0);
+select public.link_colloquium_student((select (e ->> 'id')::bigint from jsonb_array_elements(public.search_colloquium_students('Sİ26/01SB', 'rəşad')) e limit 1));
+select t.ok('düzgün tələbə seçildikdən sonra 2 sətir görünür', (public.my_colloquium() -> 'identity' ->> 'name') = 'Əliyeva Aysel Rəşad' and jsonb_array_length(public.my_colloquium() -> 'mine') = 2);
 select t.back();
 
 -- yeni dərc əvvəlkini əvəz edir; köhnə tarixçədə qalır, bərpa və silmə qaydaları

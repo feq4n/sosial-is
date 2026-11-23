@@ -44,6 +44,8 @@ export interface ColloquiumImportResult {
     scheduled: number;
     teacher: number;
     pending: number;
+    /** Eyni qrupda eyni soyad+ad, fərqli ata adı olan tələbə qrupları (bunlar özlərini ata adı ilə seçir) */
+    sameName: number;
     firstDate: string | null;
     lastDate: string | null;
   };
@@ -67,6 +69,23 @@ export const canonicalGroup = (v: string) => clean(v).replace(/\s+/g, '').replac
 export const groupKey = (v: string) => normalize(canonicalGroup(v)).replace(/\s+/g, '');
 /** Bazadakı `_ck_fold` ilə eyni məntiq: ad müqayisəsi/axtarışı üçün açar. */
 export const nameKey = (v: string) => normalize(clean(v));
+
+/** «Soyad Ad» açarı (ata adı olmadan): eyni ad-soyadlı tələbələri tapmaq üçün (bazadakı `_ck_person_key` ilə eyni). */
+export const personKey = (v: string) => nameKey(v).split(' ').slice(0, 2).join(' ');
+
+const escapeRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Faylda bəzən ata adının arxasına qrup kodu qarışır: «İbrahimli Rüfət Rabil/FTM23/02SB», «Hənifəyeva Salatın RəfailRəng25/02SB».
+ * Bu hissə silinir ki, tələbə öz adı ilə tapılsın və eyni tələbə iki yazılışla təkrarlanmasın.
+ */
+export function cleanStudentName(raw: string, grp: string): string {
+  let n = clean(raw);
+  const prefix = /^[^\d]+/.exec(clean(grp).replace(/\s+/g, ''))?.[0];
+  if (prefix) n = n.replace(new RegExp(`\\s*/?\\s*${escapeRe(prefix)}\\d{2}\\s*[/-]\\s*\\d{2}\\p{L}*$`, 'iu'), '');
+  n = n.replace(/\s*\/\s*\p{L}+\d{2}\s*[/-]\s*\d{2}\p{L}*$/u, '');
+  return clean(n);
+}
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -143,6 +162,8 @@ export function importColloquium(wb: Workbook, opts: ImportOptions = {}): Colloq
   const seen = new Set<string>();
   let duplicates = 0;
   let missingTime = 0;
+  let cleanedNames = 0;
+  let cleanedExample = '';
 
   for (const sheet of wb.sheets) {
     const header = findHeader(sheet);
@@ -156,13 +177,15 @@ export function importColloquium(wb: Workbook, opts: ImportOptions = {}): Colloq
     if (!cols.time) issues.push({ level: 'warning', message: `«${sheet.name}» vərəqində «Saat» sütunu yoxdur: saatlar boş qalacaq.` });
 
     for (let r = header.row + 1; r <= sheet.maxRow; r++) {
-      const name = clean(sheet.cell(r, cols.name!));
+      const rawName = clean(sheet.cell(r, cols.name!));
       const subject = clean(sheet.cell(r, cols.subject!));
       const grpRaw = clean(sheet.cell(r, cols.group!));
       const dateCell = sheet.cell(r, cols.date!);
       const where = `${sheet.name}, sətir ${r}`;
 
-      if (!name && !subject && !grpRaw && clean(dateCell) === '') continue; // tam boş sətir
+      if (!rawName && !subject && !grpRaw && clean(dateCell) === '') continue; // tam boş sətir
+      const name = rawName ? cleanStudentName(rawName, grpRaw) : '';
+      if (name && name !== rawName) { cleanedNames++; if (!cleanedExample) cleanedExample = `«${rawName}» → «${name}»`; }
       if (!name || !subject || !grpRaw) {
         issues.push({ level: 'warning', message: `Sətir buraxıldı: ${!name ? 'tələbənin adı' : !subject ? 'fənn' : 'qrup'} boşdur.`, where });
         continue;
@@ -218,6 +241,7 @@ export function importColloquium(wb: Workbook, opts: ImportOptions = {}): Colloq
   else if (rows.length === 0) issues.push({ level: 'error', message: 'Faylda heç bir kollokvium sətri tapılmadı.' });
   if (rows.length > MAX_ROWS) issues.push({ level: 'error', message: `Sətir sayı çoxdur (${rows.length}). Ən çox ${MAX_ROWS} sətir yüklənə bilər.` });
 
+  if (cleanedNames) issues.push({ level: 'note', message: `${cleanedNames} sətirdə tələbə adının sonuna qarışmış qrup kodu silindi (məs. ${cleanedExample}).` });
   if (duplicates) issues.push({ level: 'note', message: `${duplicates} təkrar sətir (eyni tələbə, fənn, tarix və saat) bir dəfə sayıldı.` });
   if (missingTime) issues.push({ level: 'warning', message: `${missingTime} sətirdə tarix var, amma saat yoxdur. Tələbə yalnız tarixi görəcək.` });
 
@@ -255,6 +279,23 @@ export function importColloquium(wb: Workbook, opts: ImportOptions = {}): Colloq
   if (collisions > COLLISION_LIMIT) issues.push({ level: 'warning', message: `Daha ${collisions - COLLISION_LIMIT} üst-üstə düşmə göstərilmədi (cəmi ${collisions}).` });
   if (splitSubjects) issues.push({ level: 'warning', message: `${splitSubjects} halda eyni tələbənin eyni fənni üçün bir neçə fərqli tarix var. Faylı yoxlayın.` });
 
+  // Eyni qrupda eyni soyad+ad, fərqli ata adı: bunlar ayrı tələbədir, sistem onları ata adı ilə ayırır.
+  const byPerson = new Map<string, Map<string, string>>();
+  for (const row of rows) {
+    const k = `${groupKey(row.grp)}|${personKey(row.name)}`;
+    const m = byPerson.get(k) ?? new Map<string, string>();
+    if (!m.has(nameKey(row.name))) m.set(nameKey(row.name), row.name);
+    byPerson.set(k, m);
+  }
+  const sameNameGroups = [...byPerson.values()].filter((m) => m.size > 1);
+  const SAME_LIMIT = 15;
+  for (const m of sameNameGroups.slice(0, SAME_LIMIT)) {
+    const names = [...m.values()];
+    const grp = rows.find((x) => nameKey(x.name) === nameKey(names[0]))!.grp;
+    issues.push({ level: 'note', message: `${grp}: eyni soyad və adlı ${names.length} tələbə var (${names.join('; ')}). Hər biri öz ata adı ilə ayrıca saxlanılır; tələbə özünü ata adı ilə seçəcək.` });
+  }
+  if (sameNameGroups.length > SAME_LIMIT) issues.push({ level: 'note', message: `Eyni ad-soyadlı daha ${sameNameGroups.length - SAME_LIMIT} qrup göstərilmədi (cəmi ${sameNameGroups.length}).` });
+
   // Qrup üzrə icmal
   const groups = new Map<string, { group: string; students: Set<string>; subjects: Set<string>; dates: Set<string> }>();
   for (const row of rows) {
@@ -268,15 +309,15 @@ export function importColloquium(wb: Workbook, opts: ImportOptions = {}): Colloq
     .map((g) => ({ group: g.group, students: g.students.size, subjects: g.subjects.size, dates: [...g.dates].sort() }))
     .sort((a, b) => a.group.localeCompare(b.group, 'az'));
 
-  // Saytın qeydiyyat siyahısı ilə müqayisə: yalnız burada qrupu olan tələbə profilində qrupu seçə bilər
+  // Dərs cədvəlindəki qruplarla müqayisə (məlumat üçün). Kollokvium profildəki qrupdan asılı deyil: tələbə özünü qrup+ad ilə tapır.
   if (opts.knownGroups) {
     const known = new Set(opts.knownGroups.map(groupKey));
     const unknown = [...groups.entries()].filter(([k]) => !known.has(k)).map(([, g]) => g.group).sort((a, b) => a.localeCompare(b, 'az'));
     const matched = groups.size - unknown.length;
     if (groups.size > 0) issues.push({
       level: 'note',
-      message: `${matched} / ${groups.size} qrup saytın qeydiyyat siyahısındakı qruplarla üst-üstə düşür. Digər qruplar saxlanılır; amma həmin qrupun tələbəsi profilində qrup seçə bilməyənə qədər öz vaxtını görməyəcək.`,
-      where: unknown.length ? `Siyahıda olmayan qruplar: ${unknown.slice(0, 40).join(', ')}${unknown.length > 40 ? ` və daha ${unknown.length - 40}` : ''}` : undefined,
+      message: `${matched} / ${groups.size} qrup dərs cədvəlindəki qruplarla üst-üstə düşür. Digər qruplar da tam işləyir: tələbələr profildə qrup seçməsə belə Kollokvium səhifəsində qrupu və adı ilə özünü tapır.`,
+      where: unknown.length ? `Dərs cədvəlində olmayan qruplar: ${unknown.slice(0, 40).join(', ')}${unknown.length > 40 ? ` və daha ${unknown.length - 40}` : ''}` : undefined,
     });
   }
 
@@ -292,6 +333,7 @@ export function importColloquium(wb: Workbook, opts: ImportOptions = {}): Colloq
       scheduled: rows.filter((r) => r.status === 'scheduled').length,
       teacher: rows.filter((r) => r.status === 'teacher').length,
       pending: rows.filter((r) => r.status === 'pending').length,
+      sameName: sameNameGroups.length,
       firstDate: dates[0] ?? null,
       lastDate: dates[dates.length - 1] ?? null,
     },
@@ -317,3 +359,57 @@ export function weekdayLabel(iso: string): string {
 }
 /** Yerli (cihaz) tarixi YYYY-MM-DD kimi */
 export const todayIso = (now = new Date()) => `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+
+/** İki YYYY-MM-DD arasında gün fərqi (b - a), UTC-də hesablanır. */
+export function daysBetween(a: string, b: string): number {
+  const t = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+  return Math.round((t(b) - t(a)) / 86400000);
+}
+/** «Bu gün» / «Sabah» / «3 gün qalıb» / null (keçib). */
+export function countdownLabel(iso: string, today: string): string | null {
+  const n = daysBetween(today, iso);
+  if (n < 0) return null;
+  if (n === 0) return 'Bu gün';
+  if (n === 1) return 'Sabah';
+  return `${n} gün qalıb`;
+}
+
+// ---------------------------------------------------------------------------
+// Təqvimə əlavə (iCalendar): yalnız tarixi və saatı olan kollokviumlar
+// ---------------------------------------------------------------------------
+const icsText = (t: string) => t.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+/** RFC 5545: sətir ən çox 75 bayt; davamı boşluqla başlayır (Azərbaycan hərfləri 2 baytdır, ona görə bayta görə kəsilir). */
+function foldIcs(line: string): string {
+  const enc = new TextEncoder();
+  const out: string[] = [];
+  let cur = '';
+  let bytes = 0;
+  for (const ch of line) {
+    const b = enc.encode(ch).length;
+    if (bytes + b > (out.length ? 74 : 75)) { out.push(cur); cur = ''; bytes = 0; }
+    cur += ch; bytes += b;
+  }
+  out.push(cur);
+  return out.join('\r\n ');
+}
+export interface IcsItem { subject: string; date?: string; start?: string; end?: string; format?: string }
+export function buildIcs(items: IcsItem[], studentName: string, stamp = new Date()): string | null {
+  const dated = items.filter((i) => i.date && i.start && i.end);
+  if (!dated.length) return null;
+  const z = `${stamp.getUTCFullYear()}${pad(stamp.getUTCMonth() + 1)}${pad(stamp.getUTCDate())}T${pad(stamp.getUTCHours())}${pad(stamp.getUTCMinutes())}${pad(stamp.getUTCSeconds())}Z`;
+  const local = (d: string, t: string) => `${d.replace(/-/g, '')}T${t.replace(':', '')}00`;
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ADPK Sosial Is//Kollokvium//AZ', 'CALSCALE:GREGORIAN'];
+  dated.forEach((i, idx) => {
+    lines.push('BEGIN:VEVENT',
+      `UID:ck-${i.date}-${(i.start ?? '').replace(':', '')}-${idx}@sosial-is`,
+      `DTSTAMP:${z}`,
+      `DTSTART:${local(i.date!, i.start!)}`,
+      `DTEND:${local(i.date!, i.end!)}`,
+      `SUMMARY:${icsText(`Kollokvium: ${i.subject}`)}`,
+      `DESCRIPTION:${icsText([studentName, i.format].filter(Boolean).join(' · '))}`,
+      'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Kollokvium', 'TRIGGER:-PT1H', 'END:VALARM',
+      'END:VEVENT');
+  });
+  lines.push('END:VCALENDAR');
+  return lines.map(foldIcs).join('\r\n') + '\r\n';
+}

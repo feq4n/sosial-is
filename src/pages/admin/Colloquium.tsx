@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, FileSpreadsheet, Info, RotateCcw, Search, Trash2, Upload, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, FileSpreadsheet, Info, Link2Off, RotateCcw, Search, Trash2, Upload, Users, XCircle } from 'lucide-react';
 import { Badge, Button, Card, CheckField, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageHeader, SelectField, TextField } from '@/components/ui';
 import { useToast } from '@/components/Toast';
 import { useAsync } from '@/hooks/useAsync';
@@ -9,7 +9,8 @@ import { isConfigured } from '@/lib/supabase';
 import { readXlsx, XlsxError } from '@/lib/xlsx';
 import { dayLabel, importColloquium, type ColloquiumImportResult, type Issue, type IssueLevel } from '@/lib/colloquium';
 import {
-  activateColloquiumSession, deleteColloquiumSession, ENTRY_LIMIT, listColloquiumSessions, publishColloquium, searchColloquiumEntries, type ColloquiumSession,
+  activateColloquiumSession, deleteColloquiumSession, ENTRY_LIMIT, listColloquiumRoster, listColloquiumSessions, publishColloquium, ROSTER_LIMIT,
+  searchColloquiumEntries, unlinkColloquiumStudent, type ColloquiumSession, type RosterStudent,
 } from '@/services/colloquium';
 import { friendlyError } from '@/utils/errors';
 import { formatDateTime } from '@/utils/format';
@@ -96,6 +97,89 @@ function EntrySearch({ session }: { session: ColloquiumSession }) {
   );
 }
 
+/**
+ * Tələbə siyahısı: faylda olan hər tələbə (ad + ata adı + qrup) bir dəfə yazılıb.
+ * Eyni qrupda eyni soyad+ad olan tələbələr «eyni ad» nişanı ilə göstərilir (onları yalnız ata adı fərqləndirir).
+ * «Hesab» sütunu həmin tələbə ilə əlaqələnmiş sayt hesablarının sayıdır; səhv seçim sıfırlana bilər.
+ */
+function RosterCard({ session }: { session: ColloquiumSession }) {
+  const toast = useToast();
+  const [query, setQuery] = useState('');
+  const [group, setGroup] = useState('');
+  const [only, setOnly] = useState<'' | 'same' | 'unlinked'>('');
+  const [applied, setApplied] = useState({ query: '', group: '', only: '' as '' | 'same' | 'unlinked' });
+  const [unlink, setUnlink] = useState<RosterStudent | null>(null);
+  const [busy, setBusy] = useState(false);
+  const res = useAsync(() => listColloquiumRoster({ sessionId: session.id, ...applied }), [session.id, applied.query, applied.group, applied.only]);
+  const submit = (e: React.FormEvent) => { e.preventDefault(); setApplied({ query: query.trim(), group, only }); };
+
+  async function doUnlink() {
+    if (!unlink) return;
+    setBusy(true);
+    try {
+      const n = await unlinkColloquiumStudent(unlink.groupKey, unlink.studentKey);
+      toast.success(n ? `${n} hesabın əlaqəsi sıfırlandı. Sahibi özünü yenidən seçəcək.` : 'Bu tələbəyə bağlı hesab tapılmadı.');
+      res.refresh();
+    } catch (e) { toast.error(friendlyError(e)); } finally { setBusy(false); setUnlink(null); }
+  }
+
+  const stats = res.data?.stats;
+  return (
+    <Card className="p-5">
+      <h2 className="flex items-center gap-2 text-lg font-bold"><Users className="size-5 text-brand" aria-hidden />Tələbə siyahısı</h2>
+      <p className="mt-1 text-sm text-muted">Cədvəldəki hər tələbə öz ata adı ilə ayrıca saxlanılır. Tələbə kabinetdə ya avtomatik (profil adı və qrupu qrupda təkdirsə), ya da özü seçərək tapılır.</p>
+      {stats && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Badge tone="brand">{stats.total} tələbə</Badge>
+          <Badge tone="success">{stats.linked} tələbənin hesabı bağlıdır</Badge>
+          <Badge tone={stats.sameName ? 'accent' : 'neutral'}>{stats.sameName} eyni ad-soyadlı</Badge>
+        </div>
+      )}
+      <form onSubmit={submit} className="mt-3 grid gap-3 sm:grid-cols-[1fr_12rem_12rem_auto] sm:items-end">
+        <TextField label="Tələbə" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Soyad və ya ad" />
+        <SelectField label="Qrup" value={group} onChange={(e) => setGroup(e.target.value)}>
+          <option value="">Hamısı</option>
+          {session.groups.map((g) => <option key={g} value={g}>{g}</option>)}
+        </SelectField>
+        <SelectField label="Süzgəc" value={only} onChange={(e) => setOnly(e.target.value as '' | 'same' | 'unlinked')}>
+          <option value="">Hamısı</option>
+          <option value="same">Eyni ad-soyadlılar</option>
+          <option value="unlinked">Hesabı bağlanmayanlar</option>
+        </SelectField>
+        <Button type="submit"><Search className="size-4" aria-hidden />Göstər</Button>
+      </form>
+      <div className="mt-4">
+        {res.loading ? <ListSkeleton rows={2} /> : res.error ? <ErrorState message={res.error} onRetry={res.reload} /> : !res.data?.rows.length ? (
+          <EmptyState title="Heç nə tapılmadı" />
+        ) : (
+          <>
+            <div className="overflow-x-auto rounded-xl border border-line">
+              <table className="w-full min-w-[40rem] text-left text-sm">
+                <thead className="bg-surface-2 text-xs uppercase text-muted"><tr><th className="px-3 py-2">Tələbə (ata adı ilə)</th><th className="px-3 py-2">Qrup</th><th className="px-3 py-2">Növbə</th><th className="px-3 py-2">Fənn</th><th className="px-3 py-2">Hesab</th><th className="px-3 py-2"><span className="sr-only">Əməliyyat</span></th></tr></thead>
+                <tbody>
+                  {res.data.rows.map((r) => (
+                    <tr key={r.id} className="border-t border-line">
+                      <td className="px-3 py-2 font-semibold">{r.name}{r.sameName > 1 && <Badge tone="accent" className="ml-2">eyni ad ×{r.sameName}</Badge>}</td>
+                      <td className="px-3 py-2">{r.group}</td>
+                      <td className="px-3 py-2">{r.shift ?? '—'}</td>
+                      <td className="px-3 py-2 whitespace-nowrap">{r.entries} · tarixli {r.scheduled}</td>
+                      <td className="px-3 py-2">{r.accounts > 0 ? <Badge tone="success">{r.accounts > 1 ? `${r.accounts} hesab` : 'bağlıdır'}</Badge> : <span className="text-muted">—</span>}</td>
+                      <td className="px-3 py-2 text-right">{r.accounts > 0 && <Button size="sm" variant="secondary" onClick={() => setUnlink(r)} aria-label={`${r.name} əlaqəsini sıfırla`}><Link2Off className="size-4" aria-hidden /></Button>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {res.data.truncated && <p className="mt-2 text-xs text-muted">İlk {ROSTER_LIMIT} tələbə göstərilir. Qrup və ya ad üzrə daraldın.</p>}
+          </>
+        )}
+      </div>
+      <ConfirmDialog open={!!unlink} title="Əlaqə sıfırlansın?" confirmLabel="Sıfırla" loading={busy} onClose={() => setUnlink(null)} onConfirm={() => void doUnlink()}
+        text={`«${unlink?.name ?? ''}» tələbəsinə bağlı hesab(lar) növbəti dəfə kollokvium səhifəsini açanda özünü yenidən seçməli olacaq. Səhv hesab bağlayıbsa istifadə edin.`} />
+    </Card>
+  );
+}
+
 /** /admin/colloquium — kollokvium cədvəli: Excel yüklə → sistem yoxlayır → dərc et. Dərs cədvəlindən ayrıdır. */
 export function AdminColloquium() {
   useSeo('Kollokvium (admin)', undefined, { noindex: true });
@@ -160,7 +244,7 @@ export function AdminColloquium() {
 
   return (
     <>
-      <PageHeader title="Kollokvium" text="Kollokvium cədvəlini Excel (.xlsx) ilə yükləyin. Hər tələbə yalnız öz fənn, tarix və saatını görür. Bu bölmə dərs cədvəlindən ayrıdır və onu dəyişmir." />
+      <PageHeader title="Kollokvium" text="Kollokvium cədvəlini Excel (.xlsx) ilə yükləyin. Cədvəldəki hər tələbə öz ata adı ilə ayrıca yazılır və yalnız öz fənn, tarix və saatını görür (eyni ad-soyadlı tələbələr də qarışmır). Bu bölmə dərs cədvəlindən ayrıdır və onu dəyişmir." />
       {!isConfigured && <p role="note" className="mb-4 rounded-xl border border-accent/40 bg-accent-soft px-4 py-3 text-sm">Supabase qoşulmayıb: fayl yoxlana bilər, amma dərc etmək mümkün deyil.</p>}
 
       <div className="grid gap-6">
@@ -200,7 +284,7 @@ export function AdminColloquium() {
               </div>
               {result.rows.length > 0 && (
                 <p className="mt-3 text-sm text-muted">
-                  Vərəqlər: {result.stats.sheets.join(', ')} · tarixli: {result.stats.scheduled} · müəllim keçirir: {result.stats.teacher} · tarix təyin olunmayıb: {result.stats.pending}
+                  Vərəqlər: {result.stats.sheets.join(', ')} · tarixli: {result.stats.scheduled} · müəllim keçirir: {result.stats.teacher} · tarix təyin olunmayıb: {result.stats.pending}{result.stats.sameName ? ` · eyni ad-soyadlı qrup: ${result.stats.sameName}` : ''}
                   {result.stats.firstDate && result.stats.lastDate ? ` · ${dayLabel(result.stats.firstDate)} – ${dayLabel(result.stats.lastDate)}` : ''}
                 </p>
               )}
@@ -232,6 +316,8 @@ export function AdminColloquium() {
             </div>
           )}
         </Card>
+
+        {active && <RosterCard session={active} />}
 
         {active && <EntrySearch session={active} />}
 

@@ -20,10 +20,17 @@ export interface ColloquiumItem {
 }
 export interface ColloquiumGroupItem extends ColloquiumItem { students: number }
 
+export type ColloquiumIdentity =
+  | { state: 'matched'; id: number; name: string; group: string; manual: boolean }
+  | { state: 'choose' };
+
 export interface MyColloquium {
   session: { id: string; title: string; note?: string; createdAt: string } | null;
-  /** Profildə ixtisas/qrup seçilibmi (yoxdursa tələbənin vaxtını tapmaq mümkün deyil) */
-  hasGroup: boolean;
+  /** matched: tələbə tapılıb (mine/group dolu). choose: tələbə qrupunu və adını seçməlidir. null: aktiv cədvəl yoxdur. */
+  identity: ColloquiumIdentity | null;
+  /** choose halında: cədvəldəki qrup kodları və profildən gələn ilkin dəyərlər */
+  groups: string[];
+  defaults: { group?: string; query?: string };
   mine: ColloquiumItem[];
   group: ColloquiumGroupItem[];
 }
@@ -35,15 +42,46 @@ export async function getMyColloquium(): Promise<MyColloquium> {
   need();
   const raw = unwrap(await supabase.rpc('my_colloquium')) as {
     session: { id: string; title: string; note?: string | null; createdAt: string } | null;
-    hasGroup: boolean; mine: Record<string, unknown>[]; group: Record<string, unknown>[];
+    identity: { state: 'matched' | 'choose'; id?: number; name?: string; group?: string; manual?: boolean } | null;
+    groups?: string[]; defaults?: { group?: string | null; query?: string | null };
+    mine: Record<string, unknown>[]; group: Record<string, unknown>[];
   } | null;
-  if (!raw) return { session: null, hasGroup: false, mine: [], group: [] };
+  const empty: MyColloquium = { session: null, identity: null, groups: [], defaults: {}, mine: [], group: [] };
+  if (!raw || !raw.session) return empty;
+  const idt = raw.identity;
   return {
-    session: raw.session ? strip<NonNullable<MyColloquium['session']>>(raw.session) : null,
-    hasGroup: Boolean(raw.hasGroup),
+    session: strip<NonNullable<MyColloquium['session']>>(raw.session),
+    identity: idt?.state === 'matched' && idt.id !== undefined
+      ? { state: 'matched', id: idt.id, name: idt.name ?? '', group: idt.group ?? '', manual: Boolean(idt.manual) }
+      : { state: 'choose' },
+    groups: raw.groups ?? [],
+    defaults: { group: raw.defaults?.group ?? undefined, query: raw.defaults?.query ?? undefined },
     mine: (raw.mine ?? []).map((r) => strip<ColloquiumItem>(r)),
     group: (raw.group ?? []).map((r) => strip<ColloquiumGroupItem>(r)),
   };
+}
+
+export interface StudentChoice { id: number; name: string }
+export const MIN_SEARCH = 3;
+
+/** Qrupda soyada görə axtarış: ən azı 3 hərf, ən çox 8 nəticə (tam ad, ata adı ilə). */
+export async function searchColloquiumStudents(group: string, query: string): Promise<StudentChoice[]> {
+  need();
+  if (!group || query.trim().length < MIN_SEARCH) return [];
+  const rows = unwrap(await supabase.rpc('search_colloquium_students', { p_group: group, p_query: query.trim() })) as StudentChoice[] | null;
+  return Array.isArray(rows) ? rows.map((r) => ({ id: Number(r.id), name: String(r.name) })) : [];
+}
+
+/** «Bu mənəm»: hesab seçilən tələbə ilə əlaqələndirilir (sonrakı kollokviumlarda da saxlanılır). */
+export async function linkColloquiumStudent(id: number) {
+  need();
+  unwrap(await supabase.rpc('link_colloquium_student', { p_student_id: id }));
+}
+
+/** «Bu mən deyiləm»: əlaqə silinir, tələbə özü seçir. */
+export async function resetColloquiumStudent() {
+  need();
+  unwrap(await supabase.rpc('reset_colloquium_student'));
 }
 
 // ---------------------------------------------------------------------------
@@ -118,4 +156,40 @@ export async function searchColloquiumEntries(f: EntryFilter): Promise<{ rows: A
   if (f.date) q = q.eq('exam_date', f.date);
   const rows = unwrap(await q.order('group_code').order('exam_date', { nullsFirst: false }).order('start_time').order('student_name').limit(ENTRY_LIMIT + 1)) as Record<string, unknown>[];
   return { rows: rows.slice(0, ENTRY_LIMIT).map((r) => fromRow<AdminEntry>(r)), truncated: rows.length > ENTRY_LIMIT };
+}
+
+// ---------------------------------------------------------------------------
+// Admin: tələbə siyahısı
+// ---------------------------------------------------------------------------
+export interface RosterStudent {
+  id: number;
+  name: string;
+  group: string;
+  groupKey: string;
+  studentKey: string;
+  shift?: number;
+  entries: number;
+  scheduled: number;
+  /** Eyni qrupda eyni soyad+ad olan tələbələrin sayı (1 = təkdir) */
+  sameName: number;
+  /** Bu tələbə ilə əlaqələndirilmiş hesabların sayı */
+  accounts: number;
+}
+export interface RosterStats { total: number; linked: number; sameName: number }
+export type RosterFilter = { sessionId: string; query?: string; group?: string; only?: 'same' | 'unlinked' | '' };
+export const ROSTER_LIMIT = 300;
+
+export async function listColloquiumRoster(f: RosterFilter): Promise<{ rows: RosterStudent[]; stats: RosterStats; truncated: boolean }> {
+  need();
+  const raw = unwrap(await supabase.rpc('colloquium_roster_admin', {
+    p_session: f.sessionId, p_group: f.group || null, p_query: f.query?.trim() || null, p_only: f.only || null,
+  })) as { rows: RosterStudent[]; stats: RosterStats } | null;
+  const rows = (raw?.rows ?? []).map((r) => ({ ...r, id: Number(r.id) }));
+  return { rows: rows.slice(0, ROSTER_LIMIT), stats: raw?.stats ?? { total: 0, linked: 0, sameName: 0 }, truncated: rows.length > ROSTER_LIMIT };
+}
+
+/** Tələbəyə bağlı hesab(lar)ın əlaqəsini sıfırlayır; hesab sahibi növbəti dəfə özünü yenidən seçir. */
+export async function unlinkColloquiumStudent(groupKey: string, studentKey: string): Promise<number> {
+  need();
+  return Number(unwrap(await supabase.rpc('admin_unlink_colloquium_student', { p_group_key: groupKey, p_student_key: studentKey })) ?? 0);
 }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { readXlsx, writeXlsx, type CellValue } from '@/lib/xlsx';
 import {
-  canonicalGroup, dayLabel, groupKey, importColloquium, nameKey, parseDateText, parseTimeRange, serialToIso, shiftFromSheetName, weekdayLabel,
+  buildIcs, canonicalGroup, cleanStudentName, countdownLabel, daysBetween, dayLabel, groupKey, importColloquium, nameKey, parseDateText, parseTimeRange,
+  personKey, serialToIso, shiftFromSheetName, weekdayLabel,
 } from '@/lib/colloquium';
 
 const HEAD: CellValue[] = ['№', 'Tələbənin soyadı, adı, atasının adı', 'Fənnin adı', 'Qrup', 'Tarix', 'Saat', 'Qeyd'];
@@ -161,5 +162,85 @@ describe('importColloquium', () => {
     expect(res.rows).toHaveLength(1);
     expect(res.stats.sheets).toEqual(['Sabunçu I növbə']);
     expect(msgs(res, 'note').join(' ')).toContain('Təlimat');
+  });
+});
+
+describe('ad təmizləmə və eyni ad-soyadlı tələbələr', () => {
+  it('ata adına qarışmış qrup kodu silinir', () => {
+    expect(cleanStudentName('İbrahimli Rüfət Rabil/FTM23/02SB', 'FTM25-03SB')).toBe('İbrahimli Rüfət Rabil');
+    expect(cleanStudentName(' İbrahimli Rüfət Rabil/FTM23/02SB', 'FTM25-03SB')).toBe('İbrahimli Rüfət Rabil');
+    expect(cleanStudentName('Hənifəyeva Salatın RəfailRəng25/02SB', 'Rəng26-02SB')).toBe('Hənifəyeva Salatın Rəfail');
+    expect(cleanStudentName('Hənifəyeva Salatın Rəfail/Rəng25/02SB', 'Rəng26-02SB')).toBe('Hənifəyeva Salatın Rəfail');
+    expect(cleanStudentName('Əliyev Əli Vüqar/DM24/01SB', 'Sİ25-01SB')).toBe('Əliyev Əli Vüqar'); // başqa prefiks də silinir
+    expect(cleanStudentName('Süleymanova Aysu  İlham', 'Sİ25-03SB')).toBe('Süleymanova Aysu İlham');
+  });
+  it('adı normal olan tələbə dəyişmir (qrup prefiksi ada oxşasa belə)', () => {
+    expect(cleanStudentName('Rəngi Ləman Elşən', 'Rəng25-01SB')).toBe('Rəngi Ləman Elşən');
+    expect(cleanStudentName('Məmmədov Elvin Rəşid oğlu', 'Sİ25-01SB')).toBe('Məmmədov Elvin Rəşid oğlu');
+  });
+  it('personKey ata adını atır', () => {
+    expect(personKey('Əliyeva  Aysel Rəşad')).toBe('eliyeva aysel');
+    expect(personKey('ƏLİYEVA AYSEL Elçin')).toBe(personKey('Əliyeva Aysel Rəşad'));
+  });
+
+  it('import: təmizlənmiş ad bir tələbədir, eyni ad-soyadlı fərqli ata adlar ayrı tələbədir və qeyd verilir', async () => {
+    const wb = await wbOf([{ name: 'Sabunçu I növbə', rows: [HEAD,
+      row(1, 'İbrahimli Rüfət Rabil', 'Fənn 1', 'FTM25-03SB', EX, '10:00-10:45'),
+      row(2, 'İbrahimli Rüfət Rabil/FTM23/02SB', 'Fənn 2', 'FTM25-03SB', EX + 1, '10:00-10:45'),
+      row(3, 'Əliyeva Aysel Rəşad', 'Fənn 1', 'Sİ25-01SB', EX, '10:00-10:45'),
+      row(4, 'Əliyeva Aysel Elçin', 'Fənn 1', 'Sİ25-01SB', EX + 1, '10:00-10:45'),
+      row(5, 'Əliyeva Aysel Elçin', 'Fənn 2', 'Sİ25-01SB', EX + 2, '10:00-10:45'),
+    ] }]);
+    const res = importColloquium(wb);
+    expect(res.stats.students).toBe(3); // Rüfət (1), Aysel Rəşad, Aysel Elçin
+    expect(res.rows.filter((r) => r.name === 'İbrahimli Rüfət Rabil')).toHaveLength(2);
+    expect(res.stats.sameName).toBe(1);
+    const notes = msgs(res, 'note').join(' | ');
+    expect(notes).toContain('qrup kodu silindi');
+    expect(notes).toContain('Əliyeva Aysel Rəşad; Əliyeva Aysel Elçin');
+    expect(notes).toContain('ata adı ilə seçəcək');
+  });
+
+  it('eyni soyad+ad fərqli qruplarda eyni ad-soyadlı sayılmır', async () => {
+    const wb = await wbOf([{ name: 'A', rows: [HEAD,
+      row(1, 'Əliyeva Aysel Rəşad', 'Fənn', 'Sİ25-01SB', EX, '10:00-10:45'),
+      row(2, 'Əliyeva Aysel Elçin', 'Fənn', 'Sİ25-02SB', EX, '10:00-10:45'),
+    ] }]);
+    expect(importColloquium(wb).stats.sameName).toBe(0);
+  });
+
+  it('dərs cədvəlində olmayan qruplar xəbərdarlıq deyil, məlumat qeydidir və tələbələrin görə bilməyəcəyini demir', async () => {
+    const wb = await wbOf([{ name: 'A', rows: [HEAD, row(1, 'Həsənov Həsən', 'Fənn', 'DM25-02SB', EX, '10:00-10:45')] }]);
+    const res = importColloquium(wb, { knownGroups: ['Sİ25/01SB'] });
+    const note = res.issues.find((i) => i.message.includes('0 / 1'));
+    expect(note?.level).toBe('note');
+    expect(note?.message).not.toContain('görməyəcək');
+    expect(res.issues.filter((i) => i.level === 'warning')).toHaveLength(0);
+  });
+});
+
+describe('gün sayğacı və təqvim faylı', () => {
+  it('gün fərqi və etiket', () => {
+    expect(daysBetween('2026-11-23', '2026-11-25')).toBe(2);
+    expect(daysBetween('2026-12-31', '2027-01-01')).toBe(1);
+    expect(countdownLabel('2026-11-23', '2026-11-23')).toBe('Bu gün');
+    expect(countdownLabel('2026-11-24', '2026-11-23')).toBe('Sabah');
+    expect(countdownLabel('2026-11-27', '2026-11-23')).toBe('4 gün qalıb');
+    expect(countdownLabel('2026-11-20', '2026-11-23')).toBeNull();
+  });
+  it('.ics yalnız tarixi və saatı olan imtahanları əlavə edir; sətirlər 75 baytı keçmir', () => {
+    const ics = buildIcs([
+      { subject: 'Sosial iş və ailə zorakılığı, etika; çox uzun fənn adı ki, sətir qatlanmalıdır və Azərbaycan hərfləri ə ö ü ş ç ğ olsun', date: '2026-11-20', start: '09:25', end: '09:40', format: 'Test' },
+      { subject: 'Tarixsiz', format: 'Test' },
+    ], 'Ağayeva Könül Mirsədi', new Date(Date.UTC(2026, 10, 23, 8, 0, 0)))!;
+    expect(ics.startsWith('BEGIN:VCALENDAR\r\n')).toBe(true);
+    expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(1);
+    expect(ics).toContain('DTSTART:20261120T092500');
+    expect(ics).toContain('DTEND:20261120T094000');
+    expect(ics).toContain('DTSTAMP:20261123T080000Z');
+    expect(ics).toContain('\\;');
+    const enc = new TextEncoder();
+    for (const line of ics.split('\r\n')) expect(enc.encode(line).length).toBeLessThanOrEqual(75);
+    expect(buildIcs([{ subject: 'X' }], 'A B')).toBeNull();
   });
 });
