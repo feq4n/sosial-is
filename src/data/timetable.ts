@@ -170,3 +170,40 @@ export function groupBySlot(list: Lesson[]): Lesson[][] {
   }
   return out;
 }
+
+// ---------------------------------------------------------------------------
+// Otaq axtarışı
+// ---------------------------------------------------------------------------
+const foldRoom = (v: string) => v.normalize('NFC').toLocaleLowerCase('az').replace(/\s+/g, ' ').trim();
+
+/** İstifadəçinin yazdığı sorğunu təmizləyir: “Otaq 210”, “210 ” → “210”. */
+export const normalizeRoomQuery = (q: string) => foldRoom(q).replace(/^otaq\s*/, '').replace(/^№\s*/, '').trim();
+
+/** Cədvəldə işlənən bütün otaq adları (yazıldığı kimi), rəqəmlərə görə sıralı. */
+export function listRooms(): string[] {
+  const set = new Set<string>();
+  for (const l of lessons) if (l.room && l.room.trim()) set.add(l.room.trim());
+  return [...set].sort((a, b) => a.localeCompare(b, 'az', { numeric: true }));
+}
+
+/**
+ * Sorğuya uyğun otaq adı. Rəqəm yazılıbsa (“210”) həmin nömrənin hərf şəkilçili variantları da (“210m”, “210s”) uyğun sayılır;
+ * mətn yazılıbsa (“idman”) otaq adının içində axtarılır. Boş sorğu heç nəyi uyğun saymır.
+ */
+export function roomMatches(room: string | null, query: string): boolean {
+  const q = normalizeRoomQuery(query);
+  if (!room || !q) return false;
+  const r = foldRoom(room);
+  if (/^\d+$/.test(q)) return r === q || new RegExp(`^${q}[a-zəöüğışç]+$`).test(r);
+  return r.includes(q);
+}
+
+/** Otaq (və istəyə görə gün) üzrə dərslər: gün → dərs № → qrup sırası ilə. */
+export function lessonsInRoom(query: string, day?: number | null): Lesson[] {
+  return lessons
+    .filter((l) => roomMatches(l.room, query) && (day == null || l.day === day))
+    .sort((a, b) => a.day - b.day || a.lesson - b.lesson || a.group.localeCompare(b.group, 'az', { numeric: true }));
+}
+
+/** Cədvəldəki otaq adlarının sorğuya uyğun olanları (təklif üçün). */
+export const matchingRooms = (query: string) => listRooms().filter((r) => roomMatches(r, query));

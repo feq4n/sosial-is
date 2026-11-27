@@ -88,6 +88,19 @@ describe('dərs cədvəli', () => {
     expect(screen.getAllByText('I növbə').length).toBeGreaterThan(1);
   });
 
+  it('otaq rejimi: otaq nömrəsi yazanda həmin gün həmin otaqdakı dərslər görünür', async () => {
+    const user = userEvent.setup();
+    renderAt('/schedule?view=rooms');
+    expect(await screen.findByText('Otaq nömrəsini yazın')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Gün'), '1');
+    await user.type(screen.getByLabelText('Otaq nömrəsi'), '210');
+    expect(await screen.findByRole('heading', { level: 2, name: /Otaq 210/ })).toBeInTheDocument();
+    expect(screen.getAllByText(/Dərs \d/).length).toBeGreaterThan(0);
+    await user.clear(screen.getByLabelText('Otaq nömrəsi'));
+    await user.type(screen.getByLabelText('Otaq nömrəsi'), '999');
+    expect(await screen.findByText('Belə otaq cədvəldə yoxdur')).toBeInTheDocument();
+  });
+
   it('növbə filtri qrup siyahısını məhdudlaşdırır', async () => {
     const user = userEvent.setup();
     renderAt('/schedule');

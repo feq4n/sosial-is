@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { findGroup, groupBySlot, groups, isValidPlacement, lessons, lessonsOfGroup, lessonView, shifts, specialties, specialtyLabel, variantLabel, type Lesson } from '@/data/timetable';
+import { listRooms, lessonsInRoom, matchingRooms, normalizeRoomQuery, roomMatches, findGroup, groupBySlot, groups, isValidPlacement, lessons, lessonsOfGroup, lessonView, shifts, specialties, specialtyLabel, variantLabel, type Lesson } from '@/data/timetable';
 
 describe('rəsmi cədvəl məlumatı', () => {
   it('3 ixtisas, 29 qrup və hər iki növbə var', () => {
@@ -155,5 +155,36 @@ describe('universitetə aid qalıqlar', () => {
     const files = walk(join(process.cwd(), 'src')).filter((f) => /\.(ts|tsx|json|css)$/.test(f));
     const bad = files.filter((f) => /universitet|(?<!sub)bakalavr|magistr|doktorantura|fakültə|ADPU|Sosial İş Hub/i.test(readFileSync(f, 'utf-8')));
     expect(bad).toEqual([]);
+  });
+});
+
+describe('otaq axtarışı', () => {
+  it('sorğu təmizlənir və rəqəm hərf şəkilçili otaqları da tapır', () => {
+    expect(normalizeRoomQuery('  Otaq 210 ')).toBe('210');
+    expect(roomMatches('210', '210')).toBe(true);
+    expect(roomMatches('210m', '210')).toBe(true);
+    expect(roomMatches('210s', '210')).toBe(true);
+    expect(roomMatches('2100', '210')).toBe(false);
+    expect(roomMatches('121', '21')).toBe(false);
+    expect(roomMatches('idman zalı', 'idman')).toBe(true);
+    expect(roomMatches(null, '210')).toBe(false);
+    expect(roomMatches('210', '')).toBe(false);
+  });
+
+  it('otaq 210 üzrə nəticələr yalnız həmin otaqdakı dərslərdir və gün filtri işləyir', () => {
+    const all = lessonsInRoom('210');
+    expect(all.length).toBe(lessons.filter((l) => l.room && /^210[ms]?$/.test(l.room)).length);
+    expect(all.length).toBeGreaterThan(0);
+    for (const l of all) expect(l.room).toMatch(/^210/);
+    const mon = lessonsInRoom('210', 1);
+    expect(mon.every((l) => l.day === 1)).toBe(true);
+    expect(mon.map((l) => l.lesson)).toEqual([...mon.map((l) => l.lesson)].sort((a, b) => a - b));
+    expect(lessonsInRoom('99999')).toEqual([]);
+  });
+
+  it('otaq siyahısı təkrarsızdır və 210 variantlarını verir', () => {
+    const rooms = listRooms();
+    expect(new Set(rooms).size).toBe(rooms.length);
+    expect(matchingRooms('210')).toEqual(expect.arrayContaining(['210', '210m', '210s']));
   });
 });

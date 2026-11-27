@@ -4,6 +4,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useSeo } from '@/hooks/useSeo';
 import { Badge, Button, Card, EmptyState, PageHeader, SelectField } from '@/components/ui';
 import { TimetableGrid } from '@/components/TimetableGrid';
+import { RoomSearch } from '@/components/RoomSearch';
 import { useSpecialties } from '@/services/specialties';
 import {
   dayFromJsDate, dayHeading, findGroup, groups, lessonsOfGroup, shiftLabel, shifts,
@@ -56,10 +57,24 @@ export default function Schedule() {
   const days = filters.day ? [Number(filters.day)] : timetableDays.map((d) => d.no);
   const today = dayFromJsDate(new Date().getDay());
   const anyFilter = KEYS.some((k) => filters[k]);
+  const roomMode = params.get('view') === 'rooms';
+  const setMode = (mode: 'groups' | 'rooms') => setParams(mode === 'rooms' ? new URLSearchParams({ view: 'rooms' }) : new URLSearchParams(), { replace: true });
+  const setRoom = (room: string) => {
+    const out = new URLSearchParams({ view: 'rooms' });
+    if (room.trim()) out.set('room', room.trim());
+    setParams(out, { replace: true });
+  };
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
       <PageHeader title="Dərs cədvəli" text={`${timetable.meta.academicYear} tədris ili, ${timetable.meta.semester} semestri. Rəsmi cədvəl üzrə günlər I gündən V günədək göstərilir.`} />
+      <div role="tablist" aria-label="Cədvəl rejimi" className="mb-6 inline-flex rounded-xl border border-line bg-surface p-1">
+        {([['groups', 'Qrup üzrə'], ['rooms', 'Otaq üzrə']] as const).map(([m, label]) => {
+          const on = (m === 'rooms') === roomMode;
+          return <button key={m} role="tab" aria-selected={on} type="button" onClick={() => setMode(m)} className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${on ? 'bg-brand-soft text-brand' : 'text-muted hover:text-ink'}`}>{label}</button>;
+        })}
+      </div>
+      {roomMode ? <RoomSearch initialRoom={params.get('room') ?? ''} onRoomChange={setRoom} /> : (<>
       <Card className="mb-6 p-4 sm:p-5">
         <form role="search" aria-label="Cədvəl filtrləri" onSubmit={(e) => e.preventDefault()} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <SelectField label="İxtisas" value={filters.specialty} onChange={(e) => update({ specialty: e.target.value })}>
@@ -102,6 +117,7 @@ export default function Schedule() {
           ))}
         </div>
       )}
+      </>)}
     </div>
   );
 }
