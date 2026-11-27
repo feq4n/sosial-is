@@ -1,0 +1,79 @@
+# Deploydan sonra smoke test: Vercel deploy bitəndə, hər gün və əl ilə işləyir.
+name: Smoke test
+
+on:
+  deployment_status:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: 'Yoxlanacaq ünvan (boş = https://sosial-is.info)'
+        required: false
+  schedule:
+    - cron: '23 5 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    # deployment_status üçün yalnız uğurlu PRODUCTION deploy. Preview ünvanları Vercel Authentication ilə qorunur,
+    # ona görə onlar yoxlanmır; real domen (SITE) yoxlanır.
+    if: >-
+      github.event_name != 'deployment_status' ||
+      (github.event.deployment_status.state == 'success' && startsWith(github.event.deployment.environment, 'Production'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Yoxlamalar
+        env:
+          INPUT_URL: ${{ github.event.inputs.url }}
+        run: |
+          # Susmaya görə həmişə real domen; əl ilə işə salanda "url" ilə dəyişmək olar
+          BASE="${INPUT_URL:-https://sosial-is.info}"
+          BASE="${BASE%/}"
+          echo "Yoxlanan ünvan: $BASE"
+          fail=0
+          err() { echo "::error::$1"; fail=1; }
+
+          # Yönləndirmələr izlənir (apex ↔ www, http → https); başlıq yoxlaması son cavabın başlıqlarına baxır
+          code() { curl -sL --max-redirs 5 -o /dev/null -w '%{http_code}' --max-time 20 "$@"; }
+          hdrs() { curl -sIL --max-redirs 5 --max-time 20 "$1" | tr -d '\r' | awk 'BEGIN{RS=""} {b=$0} END{print b}'; }
+
+          # Son ünvan: Vercel qorumasına düşürsə atlayırıq; başqa host-a yönləndirirsə xəbər veririk
+          final="$(curl -sL --max-redirs 5 -o /dev/null -w '%{url_effective}' --max-time 20 "$BASE/")"
+          home="$(code "$BASE/")"
+          echo "Son ünvan: $final (HTTP $home)"
+          case "$final" in *vercel.com*) echo "::warning::$BASE Vercel qorumasına yönləndirilir, smoke test atlandı."; exit 0;; esac
+          if [ "$home" = "401" ] || [ "$home" = "403" ]; then
+            echo "::warning::$BASE Vercel qorumasındadır (HTTP $home), smoke test atlandı."; exit 0
+          fi
+          bh="${BASE#*://}"; bh="${bh%%/*}"; fh="${final#*://}"; fh="${fh%%/*}"
+          if [ "$bh" != "$fh" ]; then
+            echo "::warning::$BASE → $fh host-una yönləndirilir. index.html canonical, og:url və sitemap isə $bh göstərir; bunlar eyni olmalıdır."
+            BASE="${final%%://*}://$fh"
+          fi
+
+          for p in / /announcements /materials /schedule /about /contact /sitemap.xml /robots.txt /manifest.webmanifest /sw.js /favicon.ico; do
+            c="$(code "$BASE$p")"
+            [ "$c" = "200" ] || err "$p 200 qaytarmadı (HTTP $c)"
+          done
+
+          for p in /api/chat /api/notify; do
+            c="$(code "$BASE$p")"
+            [ "$c" = "405" ] || err "GET $p 405 qaytarmalı idi (HTTP $c)"
+          done
+          [ "$(code -X POST -H 'x-webhook-secret: yanlis' -H 'Content-Type: application/json' -d '{}' "$BASE/api/notify")" != "200" ] || err "/api/notify yanlış secret ilə qəbul etdi"
+
+          H="$(hdrs "$BASE/")"
+          echo "$H" | grep -qi '^x-content-type-options: nosniff' || err "X-Content-Type-Options yoxdur"
+          echo "$H" | grep -qi '^x-frame-options: DENY' || err "X-Frame-Options yoxdur"
+          echo "$H" | grep -qi '^referrer-policy:' || err "Referrer-Policy yoxdur"
+          echo "$H" | grep -qi '^content-security-policy:' || echo "::warning::Content-Security-Policy hələ yoxdur"
+          hdrs "$BASE/admin" | grep -qi '^x-robots-tag:.*noindex' || err "/admin noindex qaytarmır"
+          hdrs "$BASE/sw.js" | grep -qi '^content-type:.*javascript' || err "sw.js MIME növü səhvdir"
+
+          curl -s --max-time 20 "$BASE/sitemap.xml" | grep -q '<urlset' || err "sitemap.xml düzgün deyil"
+          curl -s --max-time 20 "$BASE/robots.txt" | grep -q 'Disallow: /admin' || err "robots.txt /admin-i bağlamır"
+          curl -s --max-time 20 "$BASE/" | grep -q 'id="root"' || err "Ana səhifədə #root yoxdur"
+
+          exit $fail

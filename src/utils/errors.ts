@@ -21,6 +21,8 @@ const FORM_ERRORS: Record<string, string> = {
   'invalid-sender-name': 'Ad və soyadı düzgün daxil edin.',
   'invalid-sender-group': 'Qrupu düzgün daxil edin.',
   'captcha-failed': 'Təhlükəsizlik yoxlaması (CAPTCHA) uğursuz oldu. Yenidən cəhd edin.',
+  'student-not-in-roster': 'Bu ad, soyad və qrup üzrə tələbə siyahıda tapılmadı. Soyad və adı (məs. Əliyeva Aysun) və qrupu yoxlayın. Səhv olduğunu düşünürsünüzsə, şöbəyə müraciət edin.',
+  'registration-rejected': 'Qeydiyyat tamamlanmadı. Ad, soyad və qrup rəsmi siyahıya uyğun gəlmir, bu tələbə üçün hesab artıq açılıb və ya bir saat ərzində başqa cəhd edilib. Məlumatları yoxlayın; səhv olduğunu düşünürsünüzsə, şöbəyə müraciət edin.',
   'email-domain-not-allowed': 'Qeydiyyat yalnız icazə verilmiş e-poçt domenləri üçün açıqdır.',
   'guest-no-reply': 'Bu mesajı hesabsız istifadəçi göndərib, ona cavab vermək mümkün deyil.',
   // Kollokvium (supabase/migrations/20261123000001_colloquium.sql)

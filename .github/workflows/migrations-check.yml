@@ -1,0 +1,19 @@
+name: Miqrasiya yoxlaması
+
+on:
+  pull_request:
+    paths: ['supabase/migrations/**', 'scripts/check-migrations.mjs']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/check-migrations.mjs "origin/${{ github.base_ref }}"

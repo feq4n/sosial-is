@@ -1,0 +1,23 @@
+name: Bundle ölçüsü
+
+on:
+  pull_request:
+    paths: ['src/**', 'package.json', 'package-lock.json', 'vite.config.ts', 'scripts/check-bundle-size.mjs']
+
+permissions:
+  contents: read
+
+jobs:
+  size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+        env:
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+      - run: node scripts/check-bundle-size.mjs dist

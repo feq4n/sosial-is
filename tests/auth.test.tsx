@@ -10,6 +10,7 @@ const h = vi.hoisted(() => {
     unsub: vi.fn(),
     signIn: vi.fn(),
     signUp: vi.fn(),
+    rpc: vi.fn(),
     signOut: vi.fn(),
     reset: vi.fn(),
     verifyOtp: vi.fn(),
@@ -33,7 +34,7 @@ const h = vi.hoisted(() => {
 
 vi.mock('@/lib/supabase', () => ({
   isConfigured: true,
-  supabase: { auth: h.auth },
+  supabase: { auth: h.auth, rpc: h.s.rpc },
   NotConfiguredError: class extends Error {},
 }));
 vi.mock('@/services/profiles', () => ({ fetchProfile: h.s.fetchProfile, updateOwnProfile: h.s.updateOwnProfile }));
@@ -46,7 +47,7 @@ const mount = () => render(<AuthProvider><Probe /></AuthProvider>);
 const emit = (event: string, session: { user: { id: string; email: string } } | null) => act(async () => { h.s.cb?.(event, session); });
 const profile = (role: string) => ({ uid: 'u1', firstName: 'Aysel', lastName: 'M', email: 'a@b.az', role });
 
-beforeEach(() => { Object.values(h.s).forEach((f) => typeof f === 'function' && 'mockReset' in f && (f as ReturnType<typeof vi.fn>).mockReset()); h.s.cb = null; });
+beforeEach(() => { Object.values(h.s).forEach((f) => typeof f === 'function' && 'mockReset' in f && (f as ReturnType<typeof vi.fn>).mockReset()); h.s.cb = null; h.s.rpc.mockResolvedValue({ data: true, error: null }); });
 
 describe('sessiya', () => {
   it('sessiya yoxdursa: loading bitir, istifadəçi qonaqdır', async () => {
@@ -189,6 +190,27 @@ describe('giriş / qeydiyyat / şifrə', () => {
     await expect(ctx.register({ firstName: 'A', lastName: 'M', email: 'a@b.az', password: 'parol1234', specialty: 'KŞATS', group: 'Sİ26/01SB' }))
       .rejects.toMatchObject({ code: 'invalid-placement' });
     expect(h.s.signUp).not.toHaveBeenCalled();
+  });
+
+  it('register: DB tətiyi siyahı yoxlamasını rədd edərsə aydın xəta kodu atılır', async () => {
+    h.s.signUp.mockResolvedValue({ data: { user: null, session: null }, error: { code: 'unexpected_failure', message: 'Database error saving new user' } });
+    await expect(ctx.register({ firstName: 'A', lastName: 'M', email: 'a@b.az', password: 'parol1234', specialty: 'Sİ', group: 'Sİ26/01SB' }))
+      .rejects.toMatchObject({ code: 'registration-rejected' });
+  });
+
+  it('register: digər Auth xətaları olduğu kimi ötürülür', async () => {
+    h.s.signUp.mockResolvedValue({ data: { user: null, session: null }, error: { code: 'over_request_rate_limit', message: 'rate' } });
+    await expect(ctx.register({ firstName: 'A', lastName: 'M', email: 'a@b.az', password: 'parol1234', specialty: 'Sİ', group: 'Sİ26/01SB' }))
+      .rejects.toMatchObject({ code: 'over_request_rate_limit' });
+  });
+
+  it('register: ad və soyad kəsilmiş göndərilir, siyahı RPC-si brauzerdən çağırılmır', async () => {
+    h.s.signUp.mockResolvedValue({ data: { user: { identities: [{}] }, session: null }, error: null });
+    await ctx.register({ firstName: ' Feqan ', lastName: ' Gəraylı ', email: 'a@b.az', password: 'parol1234', specialty: 'KŞATS', group: 'KŞATS25/01SB' });
+    expect(h.s.rpc).not.toHaveBeenCalled();
+    expect(h.s.signUp).toHaveBeenCalledWith(expect.objectContaining({
+      options: expect.objectContaining({ data: { first_name: 'Feqan', last_name: 'Gəraylı', specialty: 'KŞATS', group: 'KŞATS25/01SB' } }),
+    }));
   });
 
   it('logout supabase.auth.signOut çağırır', async () => {

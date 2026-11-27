@@ -17,6 +17,12 @@ export type { ProfileUpdate };
 
 const invalidPlacement = () => Object.assign(new Error('invalid-placement'), { code: 'invalid-placement' });
 
+const rejectedByRoster = (e: unknown) => {
+  const x = (typeof e === 'object' && e ? e : {}) as { code?: unknown; message?: unknown };
+  return x.code === 'unexpected_failure' || /database error saving new user/i.test(String(x.message ?? ''))
+    ? Object.assign(new Error('registration-rejected'), { code: 'registration-rejected' }) : null;
+};
+
 /** E-poçt təsdiqi Supabase-də aktivdirsə, qeydiyyatdan sonra sessiya təsdiq keçidinə qədər açılmır. */
 export interface RegisterResult { needsEmailConfirmation: boolean }
 
@@ -125,7 +131,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           },
         },
       });
-      if (error) throw error;
+      if (error) throw rejectedByRoster(error) ?? error;
       // E-poçt təsdiqi aktivdirsə, mövcud e-poçt xəta vermir, lakin identities boş qayıdır.
       if (data.user && data.user.identities?.length === 0) throw { code: 'user_already_exists', message: 'user_already_exists' };
       return { needsEmailConfirmation: !data.session };

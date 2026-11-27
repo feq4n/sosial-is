@@ -1,0 +1,50 @@
+# Workflow nəticələrini Discord-a göndərir. Secret: DISCORD_WEBHOOK_URL
+# "workflows:" siyahısındakı adlar digər faylların "name:" sahəsi ilə eynən eyni olmalıdır.
+# Qeyd: workflow_run yalnız default branch-dakı (main) faylı oxuyur.
+name: Discord bildiriş
+
+on:
+  workflow_run:
+    workflows:
+      - CI
+      - Security
+      - Smoke test
+      - Lighthouse
+      - Bundle ölçüsü
+      - Miqrasiya yoxlaması
+      - Dərs cədvəlini yenilə
+      - Supabase keep-alive
+      - Supabase db push
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  notify:
+    if: github.event.workflow_run.conclusion != 'skipped' && github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Discord-a göndər
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          NAME: ${{ github.event.workflow_run.name }}
+          RESULT: ${{ github.event.workflow_run.conclusion }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          ACTOR: ${{ github.event.workflow_run.actor.login }}
+          MSG: ${{ github.event.workflow_run.head_commit.message }}
+          URL: ${{ github.event.workflow_run.html_url }}
+          REPO: ${{ github.repository }}
+        run: |
+          [ -n "$WEBHOOK" ] || { echo "::warning::DISCORD_WEBHOOK_URL təyin edilməyib"; exit 0; }
+          if [ "$RESULT" = "success" ]; then COLOR=3066993; ICON="✅"; else COLOR=15158332; ICON="❌"; fi
+          # Dəyərlər jq --arg ilə ötürülür: branch adı və commit mesajı JSON-u poza bilməz
+          jq -n --arg t "$ICON $NAME: $RESULT" --arg u "$URL" --arg c "$COLOR" \
+                --arg b "$BRANCH" --arg a "$ACTOR" --arg r "$REPO" \
+                --arg m "$(printf '%s' "$MSG" | head -n1 | cut -c1-200)" \
+            '{embeds:[{title:$t, url:$u, color:($c|tonumber),
+               description:$m,
+               fields:[{name:"Repo",value:$r,inline:true},
+                       {name:"Branch",value:$b,inline:true},
+                       {name:"Kim",value:$a,inline:true}]}]}' \
+          | curl -sS -f -H 'Content-Type: application/json' -d @- "$WEBHOOK"

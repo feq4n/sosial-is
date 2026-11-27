@@ -1279,4 +1279,54 @@ select t.ok('istifadəçi silinəndə profil və şəxsi məlumatlar cascade il�
   and (select count(*) from public.event_registrations) = 0);
 
 rollback;
+-- ---------- Qeydiyyat siyahısı (20261127000001_student_roster.sql)
+insert into public.student_roster (full_name, full_key, group_code, group_key) values
+  ('Gəraylı Fəqan Sadiq', public._ck_fold('Gəraylı Fəqan Sadiq'), 'KŞATS25-01SB', public._ck_group_key('KŞATS25-01SB'));
+select t.ok('siyahı: ad+soyad+qrup uyğundur (ata adı, hərf fərqi və - / fərqi nəzərə alınmır)',
+  public.student_roster_allows('FEQAN', 'geraylı', 'KŞATS25/01SB') and public.student_roster_allows('Fəqan', 'Gəraylı', 'ksats25-01sb'));
+select t.ok('siyahı: səhv qrup, səhv ad və ya qısa ad rədd edilir',
+  not public.student_roster_allows('Fəqan', 'Gəraylı', 'KŞATS25/02SB') and not public.student_roster_allows('Fəqa', 'Gəraylı', 'KŞATS25/01SB')
+  and not public.student_roster_allows('', 'Gəraylı', 'KŞATS25/01SB') and not public.student_roster_allows('Fəqan', 'Gəraylı', null));
+select t.throws('siyahı: siyahıda olmayan tələbə qeydiyyatdan keçə bilmir',
+  $q$insert into auth.users (email, raw_user_meta_data) values ('r1@test.az', '{"first_name":"Başqa","last_name":"Şəxs","specialty":"KŞATS","group":"KŞATS25/01SB"}')$q$, '42501');
+select t.throws('siyahı: qrupsuz qeydiyyat rədd edilir',
+  $q$insert into auth.users (email, raw_user_meta_data) values ('r2@test.az', '{"first_name":"Fəqan","last_name":"Gəraylı"}')$q$, '42501');
+insert into auth.users (email, raw_user_meta_data) values ('r3@test.az', '{"first_name":"Feqan","last_name":"geraylı","specialty":"KŞATS","group":"KŞATS25/01SB"}');
+select t.ok('siyahı: siyahıdakı tələbənin hesabı açılır', exists (select 1 from public.profiles where email = 'r3@test.az' and role = 'student'));
+select t.ok('siyahı: profilə siyahıdakı yazılış (Fəqan Gəraylı) yazılır',
+  (select first_name || '|' || last_name from public.profiles where email = 'r3@test.az') = 'Fəqan|Gəraylı');
+select t.ok('siyahı: qeyd hesaba bağlanır',
+  (select claimed_by from public.student_roster where full_key = 'gerayli feqan sadiq') = (select id from auth.users where email = 'r3@test.az'));
+select t.throws('siyahı: eyni qeyd ikinci hesaba verilmir',
+  $q$insert into auth.users (email, raw_user_meta_data) values ('r4@test.az', '{"first_name":"Fəqan","last_name":"Gəraylı","specialty":"KŞATS","group":"KŞATS25/01SB"}')$q$, '42501');
+select t.ok('siyahı: rədd edilən cəhd hesab və profil yaratmır',
+  not exists (select 1 from auth.users where email = 'r4@test.az') and not exists (select 1 from public.profiles where email = 'r4@test.az'));
+insert into public.student_roster (full_name, full_key, group_code, group_key) values
+  ('Əliyev Orxan Rəşid', public._ck_fold('Əliyev Orxan Rəşid'), 'KŞATS25-01SB', public._ck_group_key('KŞATS25-01SB')),
+  ('Əliyev Orxan Nazim', public._ck_fold('Əliyev Orxan Nazim'), 'KŞATS25-01SB', public._ck_group_key('KŞATS25-01SB'));
+insert into auth.users (email, raw_user_meta_data) values ('r5@test.az', '{"first_name":"Orxan","last_name":"Əliyev","specialty":"KŞATS","group":"KŞATS25/01SB"}');
+insert into auth.users (email, raw_user_meta_data) values ('r6@test.az', '{"first_name":"Orxan","last_name":"Əliyev","specialty":"KŞATS","group":"KŞATS25/01SB"}');
+select t.throws('siyahı: eyni ad-soyadlı iki tələbədən artıq hesab açıla bilmir',
+  $q$insert into auth.users (email, raw_user_meta_data) values ('r7@test.az', '{"first_name":"Orxan","last_name":"Əliyev","specialty":"KŞATS","group":"KŞATS25/01SB"}')$q$, '42501');
+select t.ok('siyahı: eyni ad-soyadlı iki tələbə ayrı qeydlərə bağlanır',
+  (select count(distinct claimed_by) from public.student_roster where full_key like 'eliyev orxan%' and claimed_by is not null) = 2);
+insert into public.student_roster (full_name, full_key, group_code, group_key) values
+  ('Hüseynov Elvin Tahir', public._ck_fold('Hüseynov Elvin Tahir'), 'KŞATS25-01SB', public._ck_group_key('KŞATS25-01SB'));
+insert into auth.users (email, raw_user_meta_data) values ('r8@test.az', '{"first_name":"Elvin","last_name":"Hüseynov","specialty":"KŞATS","group":"KŞATS25/01SB"}');
+select t.throws('siyahı: təsdiqsiz hesab bir saat ərzində qeydi tutub saxlayır',
+  $q$insert into auth.users (email, raw_user_meta_data) values ('r9@test.az', '{"first_name":"Elvin","last_name":"Hüseynov","specialty":"KŞATS","group":"KŞATS25/01SB"}')$q$, '42501');
+update auth.users set created_at = now() - interval '2 hours' where email = 'r8@test.az';
+insert into auth.users (email, raw_user_meta_data) values ('r9@test.az', '{"first_name":"Elvin","last_name":"Hüseynov","specialty":"KŞATS","group":"KŞATS25/01SB"}');
+select t.ok('siyahı: köhnəlmiş təsdiqsiz hesab silinir, qeyd yeni hesaba keçir',
+  not exists (select 1 from auth.users where email = 'r8@test.az') and exists (select 1 from public.profiles where email = 'r9@test.az'));
+update auth.users set created_at = now() - interval '2 hours', email_confirmed_at = now() where email = 'r9@test.az';
+select t.throws('siyahı: təsdiqlənmiş hesabın qeydi götürülə bilmir',
+  $q$insert into auth.users (email, raw_user_meta_data) values ('r10@test.az', '{"first_name":"Elvin","last_name":"Hüseynov","specialty":"KŞATS","group":"KŞATS25/01SB"}')$q$, '42501');
+select t.ok('siyahı: anon və authenticated siyahı yoxlama funksiyasını çağıra bilmir',
+  not has_function_privilege('anon', 'public.student_roster_allows(text,text,text)', 'execute')
+  and not has_function_privilege('authenticated', 'public.student_roster_allows(text,text,text)', 'execute'));
+delete from auth.users where email in ('r3@test.az', 'r5@test.az', 'r6@test.az', 'r9@test.az');
+select t.ok('siyahı: hesab silinəndə qeyd azad olur', not exists (select 1 from public.student_roster where claimed_by is not null));
+delete from public.student_roster;
+
 \echo 'BÜTÜN RLS TESTLƏRİ KEÇDİ'

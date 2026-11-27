@@ -1,0 +1,39 @@
+# Supabase miqrasiyalarını tətbiq edir. YALNIZ ƏL İLƏ və "production" mühitinin təsdiqi ilə.
+# Susmaya görə dry-run: nəyin tətbiq olunacağını göstərir, bazaya toxunmur.
+# Secrets (environment: production): SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, SUPABASE_PROJECT_REF
+name: Supabase db push
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Yalnız göstər (bazaya yazma)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency: db-push
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with: { version: 2.30.4 }  # sabit versiya: production miqrasiyası gözlənilməz CLI yenilənməsindən asılı olmasın
+      - name: Layihəyə bağlan
+        run: |
+          [ -f supabase/config.toml ] || supabase init --force >/dev/null
+          supabase link --project-ref "${{ secrets.SUPABASE_PROJECT_REF }}" --password "$SUPABASE_DB_PASSWORD"
+      - name: Tətbiq olunmamış miqrasiyalar
+        run: supabase migration list --linked
+      - name: db push
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then supabase db push --dry-run; else supabase db push; fi

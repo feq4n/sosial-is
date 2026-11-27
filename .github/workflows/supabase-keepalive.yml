@@ -1,0 +1,26 @@
+# Pulsuz Supabase planında 7 gün aktivlik olmasa layihə dayandırıla bilər: həftədə iki dəfə real DB sorğusu göndərir.
+# Secrets: SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY (hər ikisi ictimai konfiqurasiyadır).
+name: Supabase keep-alive
+
+on:
+  schedule:
+    - cron: '41 6 * * 1,4'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - env:
+          URL: ${{ secrets.SUPABASE_URL }}
+          KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then echo "::error::SUPABASE_URL və SUPABASE_PUBLISHABLE_KEY secret-ləri təyin edilməyib"; exit 1; fi
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 \
+            -H "apikey: $KEY" "${URL%/}/rest/v1/materials?select=id&limit=1")
+          echo "HTTP $code"
+          [ "$code" = "200" ]
