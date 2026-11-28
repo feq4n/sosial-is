@@ -13,6 +13,7 @@ export interface UserProfile {
   email: string;
   role: Role;
   isSuperAdmin?: boolean;
+  identityLocked?: boolean;
   specialty?: string;
   group?: string;
   createdAt?: string;

@@ -198,6 +198,14 @@ describe('giriş / qeydiyyat / şifrə', () => {
       .rejects.toMatchObject({ code: 'registration-rejected' });
   });
 
+  it('register: rədd edilən cəhd jurnala yazılır, xəta jurnaldan asılı deyil', async () => {
+    h.s.signUp.mockResolvedValue({ data: { user: null, session: null }, error: { code: 'unexpected_failure', message: 'Database error saving new user' } });
+    h.s.rpc.mockRejectedValue(new Error('offline'));
+    await expect(ctx.register({ firstName: ' A ', lastName: 'M', email: 'a@b.az', password: 'parol1234', specialty: 'Sİ', group: 'Sİ26/01SB' }))
+      .rejects.toMatchObject({ code: 'registration-rejected' });
+    expect(h.s.rpc).toHaveBeenCalledWith('log_registration_rejected', { p_first: 'A', p_last: 'M', p_group: 'Sİ26/01SB', p_email: 'a@b.az' });
+  });
+
   it('register: digər Auth xətaları olduğu kimi ötürülür', async () => {
     h.s.signUp.mockResolvedValue({ data: { user: null, session: null }, error: { code: 'over_request_rate_limit', message: 'rate' } });
     await expect(ctx.register({ firstName: 'A', lastName: 'M', email: 'a@b.az', password: 'parol1234', specialty: 'Sİ', group: 'Sİ26/01SB' }))

@@ -12,7 +12,7 @@ export const validatePlacement = (v: Placement): PlacementErrors => ({
 
 export const hasPlacementErrors = (e: PlacementErrors) => Boolean(e.specialty || e.group);
 
-export function PlacementFields({ value, onChange, errors }: { value: Placement; onChange: (v: Placement) => void; errors?: PlacementErrors }) {
+export function PlacementFields({ value, onChange, errors, disabled }: { value: Placement; onChange: (v: Placement) => void; errors?: PlacementErrors; disabled?: boolean }) {
   const inTimetable = new Set(specialties.map((s) => s.code));
   const list = useSpecialties().filter((s) => inTimetable.has(s.code));
   const options = value.specialty ? groupsOfSpecialty(value.specialty) : [];
@@ -20,11 +20,11 @@ export function PlacementFields({ value, onChange, errors }: { value: Placement;
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2">
-        <SelectField label="İxtisas" value={value.specialty} error={errors?.specialty} onChange={(e) => onChange({ specialty: e.target.value, group: '' })}>
+        <SelectField label="İxtisas" value={value.specialty} disabled={disabled} error={errors?.specialty} onChange={(e) => onChange({ specialty: e.target.value, group: '' })}>
           <option value="">İxtisası seçin</option>
           {list.map((s) => <option key={s.code} value={s.code}>{specialtyFullLabel(s.code)}</option>)}
         </SelectField>
-        <SelectField label="Qrup" value={value.group} disabled={!value.specialty} error={errors?.group} onChange={(e) => onChange({ specialty: value.specialty, group: e.target.value })}>
+        <SelectField label="Qrup" value={value.group} disabled={disabled || !value.specialty} error={errors?.group} onChange={(e) => onChange({ specialty: value.specialty, group: e.target.value })}>
           <option value="">{value.specialty ? 'Qrupu seçin' : 'Əvvəlcə ixtisası seçin'}</option>
           {options.map((x) => <option key={x.code} value={x.code}>{x.code}</option>)}
         </SelectField>

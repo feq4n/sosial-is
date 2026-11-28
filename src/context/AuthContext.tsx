@@ -131,7 +131,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           },
         },
       });
-      if (error) throw rejectedByRoster(error) ?? error;
+      const rejected = rejectedByRoster(error);
+      if (rejected) {
+        void Promise.resolve(supabase.rpc('log_registration_rejected', {
+          p_first: input.firstName.trim(), p_last: input.lastName.trim(), p_group: input.group, p_email: input.email.trim(),
+        })).then(() => undefined, () => undefined);
+        throw rejected;
+      }
+      if (error) throw error;
       // E-poçt təsdiqi aktivdirsə, mövcud e-poçt xəta vermir, lakin identities boş qayıdır.
       if (data.user && data.user.identities?.length === 0) throw { code: 'user_already_exists', message: 'user_already_exists' };
       return { needsEmailConfirmation: !data.session };

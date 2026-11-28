@@ -1330,3 +1330,77 @@ select t.ok('siyahı: hesab silinəndə qeyd azad olur', not exists (select 1 fr
 delete from public.student_roster;
 
 \echo 'BÜTÜN RLS TESTLƏRİ KEÇDİ'
+
+begin;
+insert into public.student_roster (full_name, full_key, group_code, group_key, email) values
+  ('Rzayev Tural Elman', public._ck_fold('Rzayev Tural Elman'), 'KŞATS25-01SB', public._ck_group_key('KŞATS25-01SB'), 'tural@x.az'),
+  ('Quliyev Kamran Rauf', public._ck_fold('Quliyev Kamran Rauf'), 'KŞATS25-01SB', public._ck_group_key('KŞATS25-01SB'), null);
+
+select t.throws('e-poçt: rəsmi e-poçtu olan qeyd başqa e-poçtla açılmır',
+  $q$insert into auth.users (email, raw_user_meta_data) values ('other@x.az', '{"first_name":"Tural","last_name":"Rzayev","specialty":"KŞATS","group":"KŞATS25/01SB"}')$q$, '42501');
+insert into auth.users (email, raw_user_meta_data) values ('Tural@X.az', '{"first_name":"Tural","last_name":"Rzayev","specialty":"KŞATS","group":"KŞATS25/01SB"}');
+select t.ok('e-poçt: eyni e-poçtla (registrdən asılı olmayaraq) hesab açılır və kilidlənir',
+  exists (select 1 from public.profiles where lower(email) = 'tural@x.az' and identity_locked));
+insert into auth.users (email, raw_user_meta_data) values ('k@t.az', '{"first_name":"Kamran","last_name":"Quliyev","specialty":"KŞATS","group":"KŞATS25/01SB"}');
+select t.ok('e-poçtsuz qeyd istənilən e-poçtla açılır', exists (select 1 from public.profiles where email = 'k@t.az' and identity_locked));
+
+select t.as_user((select id from auth.users where email = 'k@t.az'));
+select t.throws('profil: kilidli tələbə adı dəyişə bilmir',
+  $q$update public.profiles set first_name = 'Başqa' where email = 'k@t.az'$q$, '42501');
+select t.throws('profil: kilidli tələbə qrupu dəyişə bilmir',
+  $q$update public.profiles set specialty = 'KŞATS', group_name = 'KŞATS25/02SB' where email = 'k@t.az'$q$, '42501');
+select t.throws('profil: identity_locked bayrağı müştəri tərəfdən dəyişmir',
+  $q$update public.profiles set identity_locked = false where email = 'k@t.az'$q$, '42501');
+select t.throws('admin RPC: tələbə statistikaya baxa bilmir', $q$select * from public.admin_roster_stats()$q$, '42501');
+select t.throws('admin RPC: tələbə qeydi azad edə bilmir', $q$select public.admin_roster_release(1)$q$, '42501');
+select t.throws('admin RPC: tələbə qeydi düzəldə bilmir', $q$select public.admin_roster_update(1, 'Ad Soyad', 'X1', null)$q$, '42501');
+select t.back();
+
+update public.profiles set role = 'admin' where email = 'Tural@X.az';
+select t.as_user((select id from auth.users where email = 'Tural@X.az'));
+select t.ok('admin: statistika qrup üzrə sayı qaytarır',
+  (select registered from public.admin_roster_stats() where group_code = 'KŞATS25-01SB') = 2);
+select public.admin_roster_update((select id from public.student_roster where full_key like 'quliyev kamran%'), 'Quliyev Kamran Rauf oğlu', 'KŞATS25-02SB', null);
+select t.back();
+select t.ok('admin: qeyd düzəlişi profilə yayılır',
+  (select group_name from public.profiles where email = 'k@t.az') = 'KŞATS25/02SB'
+  and (select first_name from public.profiles where email = 'k@t.az') = 'Kamran');
+
+select t.as_user((select id from auth.users where email = 'Tural@X.az'));
+select public.admin_roster_release((select id from public.student_roster where full_key like 'rzayev tural%'));
+select t.back();
+select t.ok('admin: azad edilən qeyd hesabdan ayrılır, profil kilidi açılır',
+  (select claimed_by from public.student_roster where full_key like 'rzayev tural%') is null
+  and not (select identity_locked from public.profiles where email = 'Tural@X.az'));
+select t.as_user((select id from auth.users where email = 'Tural@X.az'));
+select t.ok('profil: kilidi açılmış hesab adını dəyişə bilir',
+  t.affected($q$update public.profiles set first_name = 'Tural2' where email = 'Tural@X.az'$q$) = 1);
+select t.back();
+
+insert into public.student_roster (full_name, full_key, group_code, group_key) values
+  ('Hacıyev Elçin Samir', public._ck_fold('Hacıyev Elçin Samir'), 'KŞATS25-03SB', public._ck_group_key('KŞATS25-03SB'));
+insert into auth.users (email, raw_user_meta_data) values ('g@t.az', '{"first_name":"Elçin","last_name":"Hacıyev","specialty":"KŞATS","group":"KŞATS25/03SB"}');
+update public.student_roster set listed = false;
+insert into public.student_roster (full_name, full_key, group_code, group_key) values
+  ('Quliyev Kamran Rauf oğlu', public._ck_fold('Quliyev Kamran Rauf oğlu'), 'KŞATS26-01SB', public._ck_group_key('KŞATS26-01SB'));
+select t.ok('semestr keçidi: köçürmə, məzun və silinən sayları düzgündür',
+  (select (moved, graduated, removed) from public.student_roster_carry_over()) = (1::bigint, 1::bigint, 1::bigint));
+select t.ok('semestr keçidi: qeyd və profil yeni qrupa keçir',
+  (select claimed_by from public.student_roster where group_key = public._ck_group_key('KŞATS26-01SB')) = (select id from auth.users where email = 'k@t.az')
+  and (select group_name from public.profiles where email = 'k@t.az') = 'KŞATS26/01SB'
+  and not exists (select 1 from public.student_roster where group_key = public._ck_group_key('KŞATS25-02SB')));
+select t.ok('semestr keçidi: siyahıdan çıxan hesab qeydi saxlanır (məzun)',
+  exists (select 1 from public.student_roster where full_key like 'haciyev elcin%' and claimed_by is not null and not listed));
+select t.ok('semestr keçidi: anon və authenticated icra edə bilmir',
+  not has_function_privilege('anon', 'public.student_roster_carry_over()', 'execute')
+  and not has_function_privilege('authenticated', 'public.student_roster_carry_over()', 'execute'));
+
+select t.as_user(null);
+select public.log_registration_rejected('A', 'B', 'KŞATS25/01SB', 'x@y.az');
+select t.throws('cəhd jurnalı: anon jurnalı oxuya bilmir', $q$select * from public.student_roster_attempts$q$, '42501');
+select t.back();
+select t.ok('cəhd jurnalı: anon yazı əlavə edə bilir', (select count(*) from public.student_roster_attempts) = 1);
+insert into public.student_roster_attempts (first_name) select 'x' from generate_series(1, 199);
+select public.log_registration_rejected('C', 'D', 'KŞATS25/01SB', 'z@y.az');
+select t.ok('cəhd jurnalı: saatlıq limit aşıla bilmir', (select count(*) from public.student_roster_attempts) = 200);
+rollback;

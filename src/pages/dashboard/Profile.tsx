@@ -24,6 +24,7 @@ export default function Profile() {
     ? { specialty: profile.specialty, group: profile.group } : { specialty: '', group: '' };
   const [placement, setPlacement] = useState<Placement>(saved);
   const [placementErrors, setPlacementErrors] = useState<PlacementErrors>({});
+  const locked = Boolean(profile?.identityLocked);
   const placementDirty = placement.specialty !== saved.specialty || placement.group !== saved.group;
   const { register, handleSubmit, formState: { errors, isSubmitting, isDirty } } = useForm<Form>({
     defaultValues: { firstName: profile?.firstName ?? '', lastName: profile?.lastName ?? '' },
@@ -57,13 +58,14 @@ export default function Profile() {
         <Card className="p-6">
           <form onSubmit={onSubmit} noValidate className="grid gap-5">
             <div className="grid gap-5 sm:grid-cols-2">
-              <TextField label="Ad" error={errors.firstName?.message} {...register('firstName', { required: 'Adı yazın', maxLength: { value: 60, message: 'Ən çox 60 simvol' } })} />
-              <TextField label="Soyad" error={errors.lastName?.message} {...register('lastName', { required: 'Soyadı yazın', maxLength: { value: 60, message: 'Ən çox 60 simvol' } })} />
+              <TextField label="Ad" readOnly={locked} error={errors.firstName?.message} {...register('firstName', { required: 'Adı yazın', maxLength: { value: 60, message: 'Ən çox 60 simvol' } })} />
+              <TextField label="Soyad" readOnly={locked} error={errors.lastName?.message} {...register('lastName', { required: 'Soyadı yazın', maxLength: { value: 60, message: 'Ən çox 60 simvol' } })} />
             </div>
-            {!saved.group && <p role="note" className="rounded-xl border border-accent/40 bg-accent-soft px-4 py-3 text-sm text-accent-ink dark:text-accent">İxtisas və qrup hələ seçilməyib. Dərs cədvəlinizin avtomatik görünməsi üçün onları seçin.</p>}
-            <PlacementFields value={placement} errors={placementErrors} onChange={(v) => { setPlacement(v); setPlacementErrors({}); }} />
+            {locked && <p role="note" className="rounded-xl border border-line bg-surface-2 px-4 py-3 text-sm text-muted">Ad, soyad və qrup rəsmi tələbə siyahısı ilə bağlıdır. Dəyişiklik üçün şöbəyə müraciət edin.</p>}
+            {!locked && !saved.group && <p role="note" className="rounded-xl border border-accent/40 bg-accent-soft px-4 py-3 text-sm text-accent-ink dark:text-accent">İxtisas və qrup hələ seçilməyib. Dərs cədvəlinizin avtomatik görünməsi üçün onları seçin.</p>}
+            <PlacementFields value={placement} disabled={locked} errors={placementErrors} onChange={(v) => { setPlacement(v); setPlacementErrors({}); }} />
             {err && <ErrorBanner>{err}</ErrorBanner>}
-            <div><Button type="submit" loading={isSubmitting} disabled={!isDirty && !placementDirty}>Dəyişiklikləri saxla</Button></div>
+            {!locked && <div><Button type="submit" loading={isSubmitting} disabled={!isDirty && !placementDirty}>Dəyişiklikləri saxla</Button></div>}
           </form>
         </Card>
         <div className="grid h-fit gap-6">

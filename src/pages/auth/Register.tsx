@@ -64,7 +64,7 @@ export default function Register() {
         <TextField label="Şifrəni təkrarlayın" type="password" autoComplete="new-password" error={errors.confirm?.message}
           {...register('confirm', { required: 'Şifrəni təkrar yazın', validate: (c) => c === watch('password') || 'Şifrələr eyni deyil' })} />
         <Turnstile onToken={cap.setToken} resetSignal={cap.resetSignal} />
-        {err && <ErrorBanner>{err}</ErrorBanner>}
+        {err && <ErrorBanner>{err}{err === friendlyError({ message: 'registration-rejected' }) && <> <Link to="/contact" className="font-semibold underline">Şöbəyə yazın</Link></>}</ErrorBanner>}
         <Button type="submit" size="lg" loading={isSubmitting}>Hesab yarat</Button>
       </form>
       <p className="mt-6 text-center text-sm text-muted">Artıq hesabınız var? <Link to="/login" className="font-semibold text-brand hover:underline">Daxil olun</Link></p>
