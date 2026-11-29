@@ -12,17 +12,14 @@ import { importTimetable, type ImportResult, type Issue, type IssueLevel } from 
 import { buildTimetableXlsx } from '@/lib/timetableExcel';
 import { getSpecialties } from '@/services/specialties';
 import { activateTimetableVersion, getTimetableVersionData, listTimetableVersions, publishTimetable, useTimetable, type PublishResult } from '@/services/timetable';
+import { saveBlob } from '@/utils/download';
 import { friendlyError } from '@/utils/errors';
 import { formatDateTime } from '@/utils/format';
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 function downloadBytes(name: string, bytes: Uint8Array) {
-  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: XLSX_MIME }));
-  const a = document.createElement('a');
-  a.href = url; a.download = name;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  void saveBlob(name, new Blob([bytes as BlobPart], { type: XLSX_MIME }));
 }
 
 const fileName = (d: TimetableData) => `ders-cedveli-${d.meta.academicYear.replace('/', '-')}-${d.meta.semester}.xlsx`.toLocaleLowerCase('az');

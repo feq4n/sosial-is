@@ -169,7 +169,7 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
       {open && (
         <motion.div className="fixed inset-0 z-[60] grid place-items-end sm:place-items-center bg-overlay p-0 sm:p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
           <motion.div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId}
-            className={cx('w-full max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-surface p-6 shadow-pop outline-none', wide ? 'sm:max-w-2xl' : 'sm:max-w-md')}
+            className={cx('w-full max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-surface p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-pop outline-none', wide ? 'sm:max-w-2xl' : 'sm:max-w-md')}
             initial={reduce ? false : { y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={reduce ? undefined : { y: 30, opacity: 0 }} transition={{ duration: 0.22 }}>
             <div className="mb-4 flex items-start justify-between gap-4">
               <h2 id={titleId} className="text-xl font-bold">{title}</h2>

@@ -168,9 +168,9 @@ describe('Super Admin istifadəçi siyahısında', () => {
       user({ uid: 's2', firstName: 'Cavid', lastName: 'Həsənov', email: 'c@b.az' }),
     ];
     renderAt('/admin/users');
-    expect(await screen.findByText('Developer')).toBeInTheDocument();
+    expect((await screen.findAllByText('Developer')).length).toBeGreaterThan(0);
     expect(screen.queryByLabelText('Fəqan Gəraylı üçün rol')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Cavid Həsənov üçün rol')).toBeInTheDocument();
+    expect(screen.getAllByLabelText('Cavid Həsənov üçün rol').length).toBeGreaterThan(0);
   });
 });
 

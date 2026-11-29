@@ -3,8 +3,9 @@ import { Search } from 'lucide-react';
 import { useAsync } from '@/hooks/useAsync';
 import { useSeo } from '@/hooks/useSeo';
 import { useToast } from '@/components/Toast';
-import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, Modal, PageHeader, SelectField, TextField } from '@/components/ui';
-import { clearRosterAttempts, listRoster, listRosterAttempts, releaseRosterEntry, rosterStats, updateRosterEntry, type RosterRow } from '@/services/roster';
+import { ResponsiveTable, type Column } from '@/components/admin/ResponsiveTable';
+import { Badge, Button, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, Modal, PageHeader, SelectField, TextField } from '@/components/ui';
+import { clearRosterAttempts, listRoster, listRosterAttempts, releaseRosterEntry, rosterStats, updateRosterEntry, type RosterAttempt, type RosterGroupStat, type RosterRow } from '@/services/roster';
 import { friendlyError } from '@/utils/errors';
 import { formatDateTime, matchesQuery } from '@/utils/format';
 
@@ -19,6 +20,27 @@ const errorText = (e: unknown) => {
   const code = typeof e === 'object' && e ? String((e as { code?: unknown }).code ?? '') : '';
   return code === '23505' ? 'Bu qrupda eyni ad-soyadlı qeyd artıq var.' : friendlyError(e);
 };
+
+const rosterColumns: Column<RosterRow>[] = [
+  { key: 'name', header: 'Ad', primary: true, cell: (r) => r.fullName },
+  { key: 'group', header: 'Qrup', cell: (r) => r.groupCode },
+  { key: 'email', header: 'E-poçt', className: 'break-all', cell: (r) => r.email ?? '—' },
+  { key: 'status', header: 'Vəziyyət', cell: (r) => { const st = statusOf(r); return st === 'registered' ? <Badge tone="brand">Qeydiyyatdan keçib</Badge> : st === 'unlisted' ? <Badge tone="accent">Siyahıda yoxdur</Badge> : <Badge>Keçməyib</Badge>; } },
+];
+
+const statColumns: Column<RosterGroupStat>[] = [
+  { key: 'group', header: 'Qrup', primary: true, cell: (g) => g.groupCode },
+  { key: 'total', header: 'Siyahıda', cell: (g) => g.total },
+  { key: 'reg', header: 'Qeydiyyatdan keçib', cell: (g) => `${g.registered} (${Math.round((g.registered / Math.max(1, g.total)) * 100)}%)` },
+  { key: 'free', header: 'Keçməyib', cell: (g) => g.total - g.registered },
+];
+
+const attemptColumns: Column<RosterAttempt>[] = [
+  { key: 'name', header: 'Soyad Ad', primary: true, cell: (a) => `${a.lastName} ${a.firstName}` },
+  { key: 'time', header: 'Vaxt', cell: (a) => formatDateTime(a.createdAt) },
+  { key: 'group', header: 'Qrup', cell: (a) => a.groupCode },
+  { key: 'email', header: 'E-poçt', className: 'break-all', cell: (a) => a.email },
+];
 
 function RosterList() {
   const toast = useToast();
@@ -61,28 +83,15 @@ function RosterList() {
         </SelectField>
       </div>
       {loading ? <ListSkeleton /> : error ? <ErrorState message={error} onRetry={reload} /> : !rows.length ? <EmptyState title="Qeyd tapılmadı" /> : (
-        <Card className="overflow-hidden">
-          <div className="scroll-x"><table className="w-full min-w-[44rem] text-left text-sm">
-            <caption className="sr-only">Tələbə siyahısı</caption>
-            <thead className="bg-surface-2 text-muted"><tr><th scope="col" className="px-4 py-3">Ad</th><th scope="col" className="px-4 py-3">Qrup</th><th scope="col" className="px-4 py-3">E-poçt</th><th scope="col" className="px-4 py-3">Vəziyyət</th><th scope="col" className="px-4 py-3"><span className="sr-only">Əməliyyatlar</span></th></tr></thead>
-            <tbody>{rows.slice((cur - 1) * PAGE_SIZE, cur * PAGE_SIZE).map((r) => {
-              const st = statusOf(r);
-              return (
-                <tr key={r.id} className="border-t border-line">
-                  <td className="px-4 py-3 font-semibold">{r.fullName}</td>
-                  <td className="px-4 py-3">{r.groupCode}</td>
-                  <td className="px-4 py-3">{r.email ?? '—'}</td>
-                  <td className="px-4 py-3">{st === 'registered' ? <Badge tone="brand">Qeydiyyatdan keçib</Badge> : st === 'unlisted' ? <Badge tone="accent">Siyahıda yoxdur</Badge> : <Badge>Keçməyib</Badge>}</td>
-                  <td className="whitespace-nowrap px-4 py-3 text-right">
-                    <Button size="sm" variant="secondary" onClick={() => openEdit(r)}>Düzəlt</Button>
-                    {r.claimedBy && <Button size="sm" variant="ghost" className="ml-2 text-danger" onClick={() => setRelease(r)}>Azad et</Button>}
-                  </td>
-                </tr>);
-            })}</tbody>
-          </table></div>
-          <div className="flex items-center justify-between border-t border-line px-4 py-3 text-sm text-muted"><span>{rows.length} qeyd</span>
+        <div className="grid gap-3">
+          <ResponsiveTable<RosterRow> caption="Tələbə siyahısı" rows={rows.slice((cur - 1) * PAGE_SIZE, cur * PAGE_SIZE)} rowKey={(r) => r.id} columns={rosterColumns}
+            actions={(r) => <>
+              <Button size="sm" variant="secondary" onClick={() => openEdit(r)}>Düzəlt</Button>
+              {r.claimedBy && <Button size="sm" variant="ghost" className="text-danger" onClick={() => setRelease(r)}>Azad et</Button>}
+            </>} />
+          <div className="flex items-center justify-between px-1 text-sm text-muted"><span>{rows.length} qeyd</span>
             <div className="flex items-center gap-2"><Button size="sm" variant="secondary" disabled={cur <= 1} onClick={() => setPage(cur - 1)}>Əvvəlki</Button><span>{cur} / {pages}</span><Button size="sm" variant="secondary" disabled={cur >= pages} onClick={() => setPage(cur + 1)}>Növbəti</Button></div></div>
-        </Card>
+        </div>
       )}
       <Modal open={!!edit} onClose={() => setEdit(null)} title="Qeydi düzəlt">
         <div className="grid gap-4">
@@ -107,15 +116,10 @@ function RosterStats() {
   const total = data.reduce((a, g) => a + g.total, 0);
   const reg = data.reduce((a, g) => a + g.registered, 0);
   return (
-    <Card className="overflow-hidden">
-      <div className="scroll-x"><table className="w-full min-w-[32rem] text-left text-sm">
-        <caption className="sr-only">Qrup üzrə qeydiyyat</caption>
-        <thead className="bg-surface-2 text-muted"><tr><th scope="col" className="px-4 py-3">Qrup</th><th scope="col" className="px-4 py-3">Siyahıda</th><th scope="col" className="px-4 py-3">Qeydiyyatdan keçib</th><th scope="col" className="px-4 py-3">Keçməyib</th></tr></thead>
-        <tbody>{data.map((g) => (
-          <tr key={g.groupCode} className="border-t border-line"><td className="px-4 py-3 font-semibold">{g.groupCode}</td><td className="px-4 py-3">{g.total}</td><td className="px-4 py-3">{g.registered} ({Math.round((g.registered / Math.max(1, g.total)) * 100)}%)</td><td className="px-4 py-3">{g.total - g.registered}</td></tr>))}</tbody>
-        <tfoot className="border-t border-line bg-surface-2 font-bold"><tr><td className="px-4 py-3">Cəmi</td><td className="px-4 py-3">{total}</td><td className="px-4 py-3">{reg}</td><td className="px-4 py-3">{total - reg}</td></tr></tfoot>
-      </table></div>
-    </Card>
+    <div className="grid gap-3">
+      <ResponsiveTable<RosterGroupStat> caption="Qrup üzrə qeydiyyat" rows={data} rowKey={(g) => g.groupCode} columns={statColumns} />
+      <p className="px-1 text-sm font-bold">Cəmi: {total} · qeydiyyatdan keçib: {reg} · keçməyib: {total - reg}</p>
+    </div>
   );
 }
 
@@ -135,14 +139,7 @@ function RosterAttempts() {
   return (
     <>
       <div className="mb-3 flex justify-end"><Button size="sm" variant="secondary" onClick={() => setConfirm(true)}>Jurnalı təmizlə</Button></div>
-      <Card className="overflow-hidden">
-        <div className="scroll-x"><table className="w-full min-w-[40rem] text-left text-sm">
-          <caption className="sr-only">Rədd edilən qeydiyyat cəhdləri</caption>
-          <thead className="bg-surface-2 text-muted"><tr><th scope="col" className="px-4 py-3">Vaxt</th><th scope="col" className="px-4 py-3">Soyad Ad</th><th scope="col" className="px-4 py-3">Qrup</th><th scope="col" className="px-4 py-3">E-poçt</th></tr></thead>
-          <tbody>{data.map((a) => (
-            <tr key={a.id} className="border-t border-line"><td className="whitespace-nowrap px-4 py-3">{formatDateTime(a.createdAt)}</td><td className="px-4 py-3 font-semibold">{a.lastName} {a.firstName}</td><td className="px-4 py-3">{a.groupCode}</td><td className="px-4 py-3">{a.email}</td></tr>))}</tbody>
-        </table></div>
-      </Card>
+      <ResponsiveTable<RosterAttempt> caption="Rədd edilən qeydiyyat cəhdləri" rows={data} rowKey={(a) => a.id} columns={attemptColumns} />
       <ConfirmDialog open={confirm} title="Jurnal təmizlənsin?" text="Bütün rədd edilən cəhdlər silinəcək." confirmLabel="Təmizlə" loading={busy} onConfirm={clear} onClose={() => setConfirm(false)} />
     </>
   );

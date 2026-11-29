@@ -8,8 +8,8 @@ import { Badge, Card, cx } from '@/components/ui';
 const icons: Record<string, LucideIcon> = { 'Sİ': HeartHandshake, 'KŞATS': Wrench, 'KŞŞİ': Network };
 
 const Stat = ({ value, unit, label }: { value?: string; unit: string; label: string }) => (
-  <div className="rounded-2xl border border-line bg-surface-2 p-3 text-center">
-    <p className="text-base font-extrabold leading-tight sm:text-lg">{value ? `${value} ${unit}` : '—'}</p>
+  <div className="rounded-2xl border border-line bg-surface-2 p-2 text-center sm:p-3">
+    <p className="text-sm font-extrabold leading-tight min-[360px]:text-base sm:text-lg">{value ? `${value} ${unit}` : '—'}</p>
     <p className="mt-1 text-xs text-muted">{label}</p>
   </div>
 );

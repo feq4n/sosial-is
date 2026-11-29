@@ -279,7 +279,7 @@ export default function ChatWidget() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.98 }}
             transition={{ duration: 0.18, ease: 'easeOut' }}
-            className="fixed inset-0 z-[55] flex flex-col overflow-hidden bg-surface text-ink sm:inset-auto sm:bottom-24 sm:right-6 sm:h-[min(640px,calc(100dvh-8rem))] sm:w-[400px] sm:rounded-2xl sm:border sm:border-line sm:shadow-pop"
+            className="chat-panel fixed inset-0 z-[55] flex flex-col overflow-hidden bg-surface text-ink sm:inset-auto sm:bottom-24 sm:right-6 sm:h-[min(640px,calc(100dvh-8rem))] sm:w-[400px] sm:rounded-2xl sm:border sm:border-line sm:shadow-pop"
           >
             <header className="flex items-center gap-2 border-b border-line bg-brand-soft px-3 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))]">
               <span className="grid size-9 place-items-center rounded-full bg-brand text-brand-ink" aria-hidden><Sparkles className="size-5" /></span>

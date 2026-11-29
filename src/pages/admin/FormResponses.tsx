@@ -1,19 +1,32 @@
 import { ArrowLeft, Download } from 'lucide-react';
 import { useParams } from 'react-router-dom';
+import { ResponsiveTable, type Column } from '@/components/admin/ResponsiveTable';
 import { Button, ButtonLink, Card, EmptyState, ErrorState, ListSkeleton, PageHeader } from '@/components/ui';
 import { useAsync } from '@/hooks/useAsync';
 import { useSeo } from '@/hooks/useSeo';
-import { answerText, RESPONDENT_LABELS, responsesToCsv, summarize, type FormField } from '@/lib/forms';
+import { answerText, RESPONDENT_LABELS, responsesToCsv, summarize, type FormField, type ResponseRow } from '@/lib/forms';
+import { saveBlob } from '@/utils/download';
 import { formatDateTime } from '@/utils/format';
 import { formsApi } from '@/services/forms';
 
 function downloadCsv(name: string, csv: string) {
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  const a = document.createElement('a');
-  a.href = url; a.download = name;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  void saveBlob(name, new Blob([csv], { type: 'text/csv;charset=utf-8' }));
 }
+
+const responseColumns = (fields: FormField[]): Column<ResponseRow>[] => [
+  { key: 'date', header: 'Tarix', className: 'whitespace-nowrap', cell: (r) => formatDateTime(r.submittedAt) },
+  {
+    key: 'who', header: 'Cavab verən', className: 'max-w-[14rem] break-words',
+    cell: (r) => (r.respondentName || r.respondentEmail ? (
+      <>
+        <span className="block font-semibold">{r.respondentName ?? '—'}</span>
+        {r.respondentEmail && <span className="block break-all text-xs text-muted">{r.respondentEmail}</span>}
+        <span className="mt-0.5 block text-xs text-muted">{RESPONDENT_LABELS[r.respondentKind ?? 'anonymous']}</span>
+      </>
+    ) : <span className="text-muted">{RESPONDENT_LABELS.anonymous}</span>),
+  },
+  ...fields.map((f): Column<ResponseRow> => ({ key: f.id, header: f.label, className: 'max-w-xs whitespace-pre-line break-words', cell: (r) => answerText(r.answers[f.id]) || '—' })),
+];
 
 const pct = (n: number, total: number) => (total ? Math.round((n / total) * 100) : 0);
 
@@ -73,36 +86,7 @@ export function AdminFormResponses() {
             ))}
           </div>
 
-          <Card className="overflow-x-auto">
-            <table className="w-full min-w-[48rem] text-left text-sm">
-              <thead>
-                <tr className="border-b border-line bg-surface-2">
-                  <th scope="col" className="px-4 py-3 font-semibold">№</th>
-                  <th scope="col" className="px-4 py-3 font-semibold">Tarix</th>
-                  <th scope="col" className="px-4 py-3 font-semibold">Cavab verən</th>
-                  {fields.map((f) => <th key={f.id} scope="col" className="px-4 py-3 font-semibold">{f.label}</th>)}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r, i) => (
-                  <tr key={r.id} className="border-b border-line last:border-0 align-top">
-                    <td className="px-4 py-3 text-muted">{i + 1}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-muted">{formatDateTime(r.submittedAt)}</td>
-                    <td className="max-w-[14rem] break-words px-4 py-3">
-                      {r.respondentName || r.respondentEmail ? (
-                        <>
-                          <span className="block font-semibold">{r.respondentName ?? '—'}</span>
-                          {r.respondentEmail && <span className="block break-all text-xs text-muted">{r.respondentEmail}</span>}
-                          <span className="mt-0.5 block text-xs text-muted">{RESPONDENT_LABELS[r.respondentKind ?? 'anonymous']}</span>
-                        </>
-                      ) : <span className="text-muted">{RESPONDENT_LABELS.anonymous}</span>}
-                    </td>
-                    {fields.map((f) => <td key={f.id} className="max-w-xs whitespace-pre-line break-words px-4 py-3">{answerText(r.answers[f.id]) || '—'}</td>)}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Card>
+          <ResponsiveTable<ResponseRow> caption="Cavablar" rows={rows} rowKey={(r) => r.id} columns={responseColumns(fields)} />
         </div>
       )}
     </>

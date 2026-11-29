@@ -6,12 +6,28 @@ import { useRealtime } from '@/hooks/useRealtime';
 import { useSeo } from '@/hooks/useSeo';
 import { useToast } from '@/components/Toast';
 import { deleteMessage, listMessages, listUsers, markMessageRead, setUserRole } from '@/services/users';
+import { ResponsiveTable, type Column } from '@/components/admin/ResponsiveTable';
 import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, Modal, PageHeader, SelectField, TextField } from '@/components/ui';
 import { friendlyError } from '@/utils/errors';
 import { formatDateTime, matchesQuery } from '@/utils/format';
 import { findGroup, shiftLabel, specialtyLabel } from '@/data/timetable';
 import { roleLabels } from '@/utils/labels';
 import type { ContactMessage, Role, UserProfile } from '@/types';
+
+const groupText = (u: UserProfile) => { const g = findGroup(u.group); return g && g.specialty === u.specialty ? `${specialtyLabel(g.specialty)} · ${g.code} · ${shiftLabel(g.shift)}` : '—'; };
+
+const userColumns = (selfId: string | undefined, ask: (v: { u: UserProfile; role: Role }) => void): Column<UserProfile>[] => [
+  { key: 'name', header: 'Ad', primary: true, cell: (u) => `${u.firstName} ${u.lastName}` },
+  { key: 'email', header: 'E-poçt', className: 'break-all', cell: (u) => u.email },
+  { key: 'group', header: 'İxtisas / qrup / növbə', cell: groupText },
+  {
+    key: 'role', header: 'Rol',
+    cell: (u) => (u.isSuperAdmin ? <Badge tone="brand"><ShieldCheck className="size-3" aria-hidden />Developer{u.uid === selfId ? ' (siz)' : ''}</Badge> : u.uid === selfId ? <Badge tone="brand">{roleLabels[u.role]} (siz)</Badge> : (
+      <select aria-label={`${u.firstName} ${u.lastName} üçün rol`} value={u.role} onChange={(e) => ask({ u, role: e.target.value as Role })} className="h-9 rounded-lg border border-line bg-surface px-2 [@media(pointer:coarse)]:h-11">
+        {Object.entries(roleLabels).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+      </select>)),
+  },
+];
 
 export function AdminUsers() {
   useSeo('İstifadəçilər (admin)', undefined, { noindex: true });
@@ -43,26 +59,11 @@ export function AdminUsers() {
         <SelectField label="Rol" value={roleF} onChange={(e) => { setRoleF(e.target.value); setPage(1); }}><option value="">Hamısı</option>{Object.entries(roleLabels).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</SelectField>
       </div>
       {loading ? <ListSkeleton /> : error ? <ErrorState message={error} onRetry={reload} /> : !rows.length ? <EmptyState title="İstifadəçi tapılmadı" /> : (
-        <Card className="overflow-hidden">
-          <div className="scroll-x"><table className="w-full min-w-[48rem] text-left text-sm">
-            <caption className="sr-only">İstifadəçilər</caption>
-            <thead className="bg-surface-2 text-muted"><tr><th scope="col" className="px-4 py-3">Ad</th><th scope="col" className="px-4 py-3">E-poçt</th><th scope="col" className="px-4 py-3">İxtisas / qrup / növbə</th><th scope="col" className="px-4 py-3">Rol</th></tr></thead>
-            <tbody>{rows.slice((cur - 1) * 10, cur * 10).map((u) => (
-              <tr key={u.uid} className="border-t border-line">
-                <td className="px-4 py-3 font-semibold">{u.firstName} {u.lastName}</td>
-                <td className="px-4 py-3">{u.email}</td>
-                <td className="px-4 py-3">{(() => { const g = findGroup(u.group); return g && g.specialty === u.specialty ? `${specialtyLabel(g.specialty)} · ${g.code} · ${shiftLabel(g.shift)}` : '—'; })()}</td>
-                <td className="px-4 py-3">
-                  {u.isSuperAdmin ? <Badge tone="brand"><ShieldCheck className="size-3" aria-hidden />Developer{u.uid === user?.uid ? ' (siz)' : ''}</Badge> : u.uid === user?.uid ? <Badge tone="brand">{roleLabels[u.role]} (siz)</Badge> : (
-                    <select aria-label={`${u.firstName} ${u.lastName} üçün rol`} value={u.role} onChange={(e) => setPending({ u, role: e.target.value as Role })} className="rounded-lg border border-line bg-surface px-2 py-1.5">
-                      {Object.entries(roleLabels).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                    </select>)}
-                </td>
-              </tr>))}</tbody>
-          </table></div>
-          <div className="flex items-center justify-between border-t border-line px-4 py-3 text-sm text-muted"><span>{rows.length} istifadəçi</span>
+        <div className="grid gap-3">
+          <ResponsiveTable<UserProfile> caption="İstifadəçilər" rows={rows.slice((cur - 1) * 10, cur * 10)} rowKey={(u) => u.uid} columns={userColumns(user?.uid, setPending)} />
+          <div className="flex items-center justify-between px-1 text-sm text-muted"><span>{rows.length} istifadəçi</span>
             <div className="flex items-center gap-2"><Button size="sm" variant="secondary" disabled={cur <= 1} onClick={() => setPage(cur - 1)}>Əvvəlki</Button><span>{cur} / {pages}</span><Button size="sm" variant="secondary" disabled={cur >= pages} onClick={() => setPage(cur + 1)}>Növbəti</Button></div></div>
-        </Card>
+        </div>
       )}
       <ConfirmDialog open={!!pending} title="Rol dəyişdirilsin?" confirmLabel="Dəyiş" loading={busy} onConfirm={apply} onClose={() => setPending(null)}
         text={pending ? `${pending.u.firstName} ${pending.u.lastName} üçün rol “${roleLabels[pending.u.role]}” əvəzinə “${roleLabels[pending.role]}” olacaq.` : ''} />

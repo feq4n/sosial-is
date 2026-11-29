@@ -15,6 +15,7 @@ import {
   activateColloquiumSession, deleteColloquiumEntry, deleteColloquiumSession, ENTRY_LIMIT, fetchAllColloquiumEntries, listColloquiumRoster, listColloquiumSessions,
   publishColloquium, ROSTER_LIMIT, searchColloquiumEntries, unlinkColloquiumStudent, type AdminEntry, type ColloquiumSession, type RosterStudent,
 } from '@/services/colloquium';
+import { saveBlob } from '@/utils/download';
 import { friendlyError } from '@/utils/errors';
 import { formatDateTime } from '@/utils/format';
 
@@ -28,11 +29,7 @@ const STATUS_TEXT = { scheduled: '', teacher: 'Müəllim keçirir', pending: 'Ta
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 function downloadBytes(name: string, bytes: Uint8Array) {
-  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: XLSX_MIME }));
-  const a = document.createElement('a');
-  a.href = url; a.download = name;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  void saveBlob(name, new Blob([bytes as BlobPart], { type: XLSX_MIME }));
 }
 
 const isXlsx = (f: File) => /\.xlsx$/i.test(f.name);
