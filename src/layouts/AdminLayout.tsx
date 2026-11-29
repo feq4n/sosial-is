@@ -1,4 +1,4 @@
-import { BookOpen, CalendarCheck, CalendarClock, CalendarDays, CircleHelp, ClipboardCheck, ClipboardList, GraduationCap, Inbox, LayoutDashboard, Mail, Megaphone, PanelBottom, Palette, Settings, StickyNote, UserRound, Users } from 'lucide-react';
+import { BookOpen, CalendarCheck, CalendarClock, CalendarDays, CircleHelp, ClipboardCheck, ClipboardList, GraduationCap, History, Inbox, LayoutDashboard, Mail, Megaphone, PanelBottom, Palette, Settings, StickyNote, UserRound, Users } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useStaffUnread } from '@/hooks/useStaffUnread';
 import { useText } from '@/services/siteConfig';
@@ -23,6 +23,7 @@ export default function AdminLayout() {
       { to: '/admin/faq', label: t('admin.nav.faq'), icon: <CircleHelp className="size-5" /> },
       { to: '/admin/footer', label: t('admin.nav.footer'), icon: <PanelBottom className="size-5" /> },
       { to: '/admin/appearance', label: t('admin.nav.appearance'), icon: <Palette className="size-5" /> },
+      { to: '/admin/activity', label: t('admin.nav.activity'), icon: <History className="size-5" /> },
       { to: '/admin/pages', label: t('admin.nav.pages'), icon: <StickyNote className="size-5" /> },
       { to: '/admin/site', label: t('admin.nav.site'), icon: <Settings className="size-5" /> },
       { to: '/admin/users', label: t('admin.nav.users'), icon: <Users className="size-5" /> },

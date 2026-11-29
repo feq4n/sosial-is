@@ -5,6 +5,7 @@ import { ALLOWED_EMAIL_DOMAINS } from '@/config/site';
 import type { AnnouncementCategory, EventCategory } from '@/types';
 import { BOOT_KEY, bootPayload } from '@/lib/themeCss';
 import { fillVars, TEXT_DEFAULTS } from '@/config/texts';
+import { diffConfig, type DiffItem } from '@/lib/configDiff';
 import { need, unwrap } from './db';
 import { removeStoredFile, uploadFile } from './files';
 import { checkPhotoFile } from '@/utils/upload';
@@ -76,17 +77,57 @@ export async function saveSiteConfig(next: SiteConfig, note = ''): Promise<{ his
   return { historySaved };
 }
 
-export interface ConfigVersion { id: string; createdAt: string; note: string; changedKeys: ConfigKey[] }
+export interface ConfigVersion {
+  id: string; createdAt: string; note: string; changedKeys: ConfigKey[];
+  /** Saxlamanı edən adminin id-si (hesab silinibsə null). */
+  createdBy: string | null;
+  /** “Ad Soyad”, yoxsa e-poçt; məlum deyilsə “Naməlum”. */
+  author: string;
+}
 
 /** Son versiyalar (yeni → köhnə). Cədvəl yoxdursa və ya icazə yoxdursa xəta atır: admin bunu görməlidir. */
 export async function listConfigHistory(): Promise<ConfigVersion[]> {
   need();
-  const rows = unwrap(await supabase.from('site_config_history').select('id, created_at, note, changed_keys').order('created_at', { ascending: false }).limit(30)) as
-    { id: string; created_at: string; note: string; changed_keys: string[] }[] | null;
-  return (rows ?? []).map((r) => ({
+  const rows = unwrap(await supabase.from('site_config_history').select('id, created_at, created_by, note, changed_keys').order('created_at', { ascending: false }).limit(30)) as
+    { id: string; created_at: string; created_by: string | null; note: string; changed_keys: string[] }[] | null;
+  const list = rows ?? [];
+  const ids = [...new Set(list.map((r) => r.created_by).filter((x): x is string => !!x))];
+  const names = new Map<string, string>();
+  if (ids.length) {
+    // Ad axtarışı uğursuz olsa belə tarixçə göstərilir (müəllif “Naməlum” qalır).
+    try {
+      const people = unwrap(await supabase.from('profiles').select('id, first_name, last_name, email').in('id', ids)) as { id: string; first_name: string; last_name: string; email: string }[] | null;
+      for (const p of people ?? []) names.set(p.id, `${p.first_name} ${p.last_name}`.trim() || p.email);
+    } catch { /* ad göstərilmir */ }
+  }
+  return list.map((r) => ({
     id: r.id, createdAt: r.created_at, note: r.note,
     changedKeys: (r.changed_keys ?? []).filter((k): k is ConfigKey => (CONFIG_KEYS as string[]).includes(k)),
+    createdBy: r.created_by, author: (r.created_by && names.get(r.created_by)) || 'Naməlum',
   }));
+}
+
+/** Versiyanın snapshot-ı: həmin saxlamadan ƏVVƏLKİ tam konfiqurasiya. */
+export async function getVersionSnapshot(id: string): Promise<SiteConfig> {
+  need();
+  const rows = unwrap(await supabase.from('site_config_history').select('snapshot').eq('id', id).limit(1)) as { snapshot: unknown }[] | null;
+  const snap = rows?.[0]?.snapshot;
+  if (!snap || typeof snap !== 'object') throw new Error('history-not-found');
+  return normalizeConfig(snap as Partial<Record<ConfigKey, unknown>>);
+}
+
+/** Bu versiyaya qayıtsaq nə dəyişər: hazırkı saxlanılmış vəziyyət → versiyanın snapshot-ı. */
+export async function diffRestore(id: string): Promise<DiffItem[]> {
+  return diffConfig(getSavedConfig(), await getVersionSnapshot(id));
+}
+
+/**
+ * Bu versiyanın yazıldığı saxlama nəyi dəyişdi: snapshot (əvvəl) → növbəti saxlamanın snapshot-ı;
+ * növbəti yoxdursa (ən son versiya) hazırkı saxlanılmış vəziyyət.
+ */
+export async function diffForVersion(id: string, newerId: string | null): Promise<DiffItem[]> {
+  const [before, after] = await Promise.all([getVersionSnapshot(id), newerId ? getVersionSnapshot(newerId) : Promise.resolve(getSavedConfig())]);
+  return diffConfig(before, after);
 }
 
 /** Seçilmiş versiyanı bir addımda tətbiq edir; hazırkı vəziyyət də tarixçəyə düşür (geri qayıtmağı da geri almaq olar). */

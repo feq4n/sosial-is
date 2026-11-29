@@ -52,6 +52,7 @@ const AdminSite = lazy(() => named(import('@/pages/admin/Site'), 'AdminSite'));
 const AdminFaq = lazy(() => named(import('@/pages/admin/Site'), 'AdminFaq'));
 const AdminFooter = lazy(() => named(import('@/pages/admin/Site'), 'AdminFooter'));
 const AdminAppearance = lazy(() => import('@/pages/admin/Appearance'));
+const AdminActivity = lazy(() => named(import('@/pages/admin/Activity'), 'AdminActivity'));
 const AdminPages = lazy(() => named(import('@/pages/admin/Pages'), 'AdminPages'));
 const AdminInbox = lazy(() => named(import('@/pages/admin/Inbox'), 'AdminInbox'));
 const AdminTeam = lazy(() => named(import('@/pages/admin/Team'), 'AdminTeam'));
@@ -139,6 +140,7 @@ export default function AppRoutes() {
                 <Route path="footer" element={<AdminFooter />} />
                 <Route path="site" element={<AdminSite />} />
                 <Route path="appearance" element={<AdminAppearance />} />
+                <Route path="activity" element={<AdminActivity />} />
                 <Route path="pages" element={<AdminPages />} />
                 <Route path="users" element={<AdminUsers />} />
                 <Route path="roster" element={<AdminRoster />} />

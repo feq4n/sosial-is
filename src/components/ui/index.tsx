@@ -183,10 +183,11 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
   );
 }
 
-export function ConfirmDialog({ open, title, text, confirmLabel = 'Sil', loading, onConfirm, onClose }: { open: boolean; title: string; text: string; confirmLabel?: string; loading?: boolean; onConfirm: () => void; onClose: () => void }) {
+export function ConfirmDialog({ open, title, text, confirmLabel = 'Sil', loading, onConfirm, onClose, children }: { open: boolean; title: string; text: string; confirmLabel?: string; loading?: boolean; onConfirm: () => void; onClose: () => void; children?: ReactNode }) {
   return (
     <Modal open={open} onClose={onClose} title={title}>
       <p className="text-muted">{text}</p>
+      {children}
       <div className="mt-6 flex justify-end gap-3">
         <Button variant="secondary" onClick={onClose}>Ləğv et</Button>
         <Button variant="danger" onClick={onConfirm} loading={loading}>{confirmLabel}</Button>

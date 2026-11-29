@@ -4,7 +4,8 @@ import { Badge, Button, ConfirmDialog, EmptyState, ErrorBanner, ErrorState, List
 import { useAsync } from '@/hooks/useAsync';
 import { CONFIG_KEY_LABELS } from '@/lib/siteConfig';
 import { isConfigured } from '@/lib/supabase';
-import { listConfigHistory, type ConfigVersion } from '@/services/siteConfig';
+import { LoadedDiff } from '@/components/admin/DiffList';
+import { diffForVersion, diffRestore, listConfigHistory, type ConfigVersion } from '@/services/siteConfig';
 import { friendlyError } from '@/utils/errors';
 import { formatDateTime } from '@/utils/format';
 import { Panel } from './shared';
@@ -13,6 +14,7 @@ import { Panel } from './shared';
 export function HistoryTab({ dirty, restore }: { dirty: boolean; restore: (v: ConfigVersion) => Promise<void> }) {
   const { data, loading, error, reload } = useAsync(() => (isConfigured ? listConfigHistory() : Promise.resolve([])), []);
   const [target, setTarget] = useState<ConfigVersion | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
@@ -36,8 +38,13 @@ export function HistoryTab({ dirty, restore }: { dirty: boolean; restore: (v: Co
               <History className="size-4 shrink-0 text-muted" aria-hidden />
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold">{formatDateTime(v.createdAt)}{i === 0 && <Badge className="ml-2" tone="brand">Ən son</Badge>}</p>
+                <p className="text-xs text-muted">{v.author}</p>
                 {v.note && <p className="text-sm text-muted">{v.note}</p>}
                 <p className="mt-1 flex flex-wrap gap-1.5">{v.changedKeys.map((k) => <Badge key={k}>{CONFIG_KEY_LABELS[k]}</Badge>)}</p>
+                <button type="button" className="mt-2 text-sm font-semibold text-brand underline-offset-2 hover:underline" aria-expanded={open === v.id} onClick={() => setOpen(open === v.id ? null : v.id)}>
+                  {open === v.id ? 'Gizlət' : 'Nələr dəyişib'}
+                </button>
+                {open === v.id && <div className="mt-2"><LoadedDiff deps={[v.id]} load={() => diffForVersion(v.id, data[i - 1]?.id ?? null)} /></div>}
               </div>
               <Button variant="secondary" size="sm" disabled={dirty} onClick={() => setTarget(v)} aria-label={`${formatDateTime(v.createdAt)} tarixli versiyaya qayıt`}><RotateCcw className="size-4" aria-hidden />Bu versiyaya qayıt</Button>
             </li>
@@ -46,7 +53,14 @@ export function HistoryTab({ dirty, restore }: { dirty: boolean; restore: (v: Co
       )}
       <p className="text-xs text-muted">Hər versiya saxlamadan əvvəlki vəziyyəti göstərir: yəni “14:05” sətri saat 14:05-də edilən dəyişikliklərdən əvvəlki saytı qaytarır.</p>
       <ConfirmDialog open={!!target} title="Bu versiyaya qayıdılsın?" text={`${target ? formatDateTime(target.createdAt) : ''} tarixindən əvvəlki tənzimləmələr saytda dərhal tətbiq olunacaq. Hazırkı vəziyyət tarixçədə qalır, istəsəniz yenə geri qayıda bilərsiniz.`}
-        confirmLabel="Qayıt" loading={busy} onClose={() => setTarget(null)} onConfirm={() => void doRestore()} />
+        confirmLabel="Qayıt" loading={busy} onClose={() => setTarget(null)} onConfirm={() => void doRestore()}>
+        {target && (
+          <div className="mt-4 max-h-72 overflow-y-auto" aria-label="Qayıdanda nə dəyişəcək">
+            <p className="mb-2 text-sm font-semibold">Qayıdanda dəyişəcəklər:</p>
+            <LoadedDiff deps={[target.id]} load={() => diffRestore(target.id)} />
+          </div>
+        )}
+      </ConfirmDialog>
     </Panel>
   );
 }
