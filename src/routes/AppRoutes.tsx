@@ -20,6 +20,7 @@ const About = lazy(() => import('@/pages/public/About'));
 const Contact = lazy(() => import('@/pages/public/Contact'));
 const Staff = lazy(() => import('@/pages/public/Staff'));
 const SpecialtyDetail = lazy(() => import('@/pages/public/SpecialtyDetail'));
+const CustomPage = lazy(() => import('@/pages/public/CustomPage'));
 const NotFound = lazy(() => import('@/pages/public/NotFound'));
 
 const Login = lazy(() => import('@/pages/auth/Login'));
@@ -46,6 +47,8 @@ const AdminMessages = lazy(() => named(import('@/pages/admin/People'), 'AdminMes
 const AdminSite = lazy(() => named(import('@/pages/admin/Site'), 'AdminSite'));
 const AdminFaq = lazy(() => named(import('@/pages/admin/Site'), 'AdminFaq'));
 const AdminFooter = lazy(() => named(import('@/pages/admin/Site'), 'AdminFooter'));
+const AdminAppearance = lazy(() => import('@/pages/admin/Appearance'));
+const AdminPages = lazy(() => named(import('@/pages/admin/Pages'), 'AdminPages'));
 const AdminInbox = lazy(() => named(import('@/pages/admin/Inbox'), 'AdminInbox'));
 const AdminTeam = lazy(() => named(import('@/pages/admin/Team'), 'AdminTeam'));
 const AdminTimetable = lazy(() => named(import('@/pages/admin/Timetable'), 'AdminTimetable'));
@@ -75,6 +78,7 @@ export default function AppRoutes() {
           <Route path="staff" element={<Staff />} />
           <Route path="team" element={<Navigate to="/staff" replace />} />
           <Route path="contact" element={<Contact />} />
+          <Route path="p/:slug" element={<CustomPage />} />
         </Route>
 
         <Route element={<GuestOnly />}>
@@ -117,6 +121,8 @@ export default function AppRoutes() {
                 <Route path="faq" element={<AdminFaq />} />
                 <Route path="footer" element={<AdminFooter />} />
                 <Route path="site" element={<AdminSite />} />
+                <Route path="appearance" element={<AdminAppearance />} />
+                <Route path="pages" element={<AdminPages />} />
                 <Route path="users" element={<AdminUsers />} />
                 <Route path="roster" element={<AdminRoster />} />
                 <Route path="messages" element={<AdminMessages />} />

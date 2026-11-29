@@ -1,11 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { DEFAULT_DARK, DEFAULT_LIGHT } from '@/lib/siteConfig';
+import { useSiteConfig } from '@/services/siteConfig';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 type Theme = 'light' | 'dark';
 
 const KEY = 'sosial-is-theme';
 const DARK_QUERY = '(prefers-color-scheme: dark)';
-const META_COLOR: Record<Theme, string> = { light: '#087A50', dark: '#0f1311' };
 
 interface ThemeValue {
   /** İstifadəçinin seçimi (light | dark | system). */
@@ -23,18 +24,25 @@ export function useTheme() {
   return v;
 }
 
-function readPreference(): ThemePreference {
+/** İstifadəçinin öz seçimi yoxdursa (ilk ziyarət) adminin təyin etdiyi standart rejim (system | light | dark) işləyir. */
+function readPreference(fallback: ThemePreference): ThemePreference {
   try {
     const v = localStorage.getItem(KEY);
-    return v === 'light' || v === 'dark' ? v : 'system';
-  } catch { return 'system'; }
+    return v === 'light' || v === 'dark' ? v : fallback;
+  } catch { return fallback; }
 }
+
+const hasOwnChoice = () => { try { const v = localStorage.getItem(KEY); return v === 'light' || v === 'dark'; } catch { return false; } }
 
 const systemTheme = (): Theme => (typeof window !== 'undefined' && window.matchMedia?.(DARK_QUERY).matches ? 'dark' : 'light');
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [preference, setPreferenceState] = useState<ThemePreference>(readPreference);
+  const { theme: cfg } = useSiteConfig();
+  const [preference, setPreferenceState] = useState<ThemePreference>(() => readPreference(cfg.defaultMode));
   const [system, setSystem] = useState<Theme>(systemTheme);
+
+  // Admin standart rejimi sonradan dəyişəndə (və ya konfiqurasiya gec yüklənəndə) istifadəçi özü seçməyibsə izləyir.
+  useEffect(() => { if (!hasOwnChoice()) setPreferenceState(cfg.defaultMode); }, [cfg.defaultMode]);
 
   // Cihaz teması dəyişəndə (yalnız «system» seçilibsə təsir edir)
   useEffect(() => {
@@ -51,8 +59,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const root = document.documentElement;
     root.classList.toggle('dark', theme === 'dark');
     root.style.colorScheme = theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', META_COLOR[theme]);
-  }, [theme]);
+    const color = theme === 'dark' ? (cfg.dark.bg ?? DEFAULT_DARK.bg) : (cfg.light.brand ?? DEFAULT_LIGHT.brand);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color);
+  }, [theme, cfg.dark.bg, cfg.light.brand]);
 
   const setPreference = useCallback((p: ThemePreference) => {
     setPreferenceState(p);

@@ -9,6 +9,7 @@ import { ALLOWED_EMAIL_DOMAINS } from '@/config/site';
 import { isEmailDomainAllowed } from '@/lib/emailDomain';
 import { friendlyError } from '@/utils/errors';
 import { CAPTCHA_REQUIRED_MESSAGE, Turnstile, useCaptcha } from '@/components/Turnstile';
+import { useFeatures, useText } from '@/services/siteConfig';
 import { AuthLayout } from './AuthLayout';
 import { VerifyCodeStep } from './VerifyCodeStep';
 
@@ -24,6 +25,8 @@ export default function Register() {
   const [err, setErr] = useState('');
   const [pendingEmail, setPendingEmail] = useState('');
   const cap = useCaptcha();
+  const t = useText();
+  const { registration } = useFeatures();
 
   const run = handleSubmit(async (v) => {
     setErr('');
@@ -42,6 +45,14 @@ export default function Register() {
     return run(e);
   };
 
+  if (!registration && !pendingEmail) {
+    return (
+      <AuthLayout title={t('auth.register.title')} text={t('auth.register.closed')}>
+        <p className="text-center text-sm text-muted"><Link to="/login" className="font-semibold text-brand hover:underline">{t('auth.login.title')}</Link> · <Link to="/contact" className="font-semibold text-brand hover:underline">{t('page.contact.title')}</Link></p>
+      </AuthLayout>
+    );
+  }
+
   if (pendingEmail) {
     return (
       <AuthLayout title="E-poçtu təsdiqləyin" text={`${pendingEmail} ünvanına 6 rəqəmli təsdiq kodu göndərildi. Kodu aşağıya yazın, hesabınız açılacaq.`}>
@@ -51,7 +62,7 @@ export default function Register() {
   }
 
   return (
-    <AuthLayout title="Qeydiyyat" text="Tələbə hesabı yaradın. Hər yeni hesab “Tələbə” rolu ilə açılır.">
+    <AuthLayout title={t('auth.register.title')} text={t('auth.register.text')}>
       <form onSubmit={onSubmit} noValidate className="grid gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="Ad" autoComplete="given-name" error={errors.firstName?.message} {...register('firstName', { required: 'Adı yazın', maxLength: { value: 60, message: 'Ən çox 60 simvol' } })} />

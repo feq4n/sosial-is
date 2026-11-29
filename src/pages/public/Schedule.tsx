@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { useSeo } from '@/hooks/useSeo';
+import { useText } from '@/services/siteConfig';
 import { Badge, Button, Card, EmptyState, PageHeader, SelectField } from '@/components/ui';
 import { TimetableGrid } from '@/components/TimetableGrid';
 import { RoomSearch } from '@/components/RoomSearch';
@@ -26,6 +27,7 @@ function GroupTitle({ g }: { g: Group }) {
 }
 
 export default function Schedule() {
+  const t = useText();
   useSeo('Dərs cədvəli', 'Azərbaycan Dövlət Pedaqoji Kolleci üzrə rəsmi dərs cədvəli: ixtisas, qrup və növbəyə görə filtr.');
   const { profile } = useAuth();
   const specList = useSpecialties();
@@ -67,7 +69,7 @@ export default function Schedule() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
-      <PageHeader title="Dərs cədvəli" text={`${timetable.meta.academicYear} tədris ili, ${timetable.meta.semester} semestri. Rəsmi cədvəl üzrə günlər I gündən V günədək göstərilir.`} />
+      <PageHeader title={t('page.schedule.title')} text={t('page.schedule.text', { academicYear: timetable.meta.academicYear, semester: timetable.meta.semester })} />
       <div role="tablist" aria-label="Cədvəl rejimi" className="mb-6 inline-flex rounded-xl border border-line bg-surface p-1">
         {([['groups', 'Qrup üzrə'], ['rooms', 'Otaq üzrə']] as const).map(([m, label]) => {
           const on = (m === 'rooms') === roomMode;

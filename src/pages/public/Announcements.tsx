@@ -4,6 +4,7 @@ import { ArrowLeft, Search, Star } from 'lucide-react';
 import { useAsync } from '@/hooks/useAsync';
 import { useRealtime } from '@/hooks/useRealtime';
 import { useSeo } from '@/hooks/useSeo';
+import { useText } from '@/services/siteConfig';
 import { announcementsApi, isSampleMode } from '@/services/content';
 import { AnnouncementCard } from '@/components/cards';
 import { Badge, ButtonLink, EmptyState, ErrorState, ListSkeleton, PageHeader, SampleNotice, SelectField, TextField, Skeleton } from '@/components/ui';
@@ -12,6 +13,7 @@ import { formatDate, matchesQuery } from '@/utils/format';
 import type { AnnouncementCategory } from '@/types';
 
 export function Announcements() {
+  const t = useText();
   useSeo('Elanlar', 'ADPK ixtisaslarının (Sosial İş, KŞATS, KŞŞİ) son elanları: tədris, imtahan, təcrübə və tələbə həyatı.');
   const { data, loading, error, reload, refresh } = useAsync(() => announcementsApi.list(), []);
   useRealtime({ table: 'announcements' }, refresh, refresh);
@@ -27,7 +29,7 @@ export function Announcements() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
-      <PageHeader title="Elanlar" text="Şöbədən gələn son məlumatlar. Vacib elanlar siyahının başında göstərilir." />
+      <PageHeader title={t('page.announcements.title')} text={t('page.announcements.text')} />
       {isSampleMode && <SampleNotice />}
       <div className="mb-6 grid gap-3 sm:grid-cols-[1fr_12rem_12rem]" role="search">
         <div className="relative"><TextField label="Axtarış" type="search" placeholder="Başlıq və ya mətn üzrə" value={q} onChange={(e) => setQ(e.target.value)} className="pl-10" /><Search className="pointer-events-none absolute bottom-3 left-3 size-5 text-muted" aria-hidden /></div>

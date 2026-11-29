@@ -2,7 +2,7 @@ import { supabase, isConfigured } from '@/lib/supabase';
 import { need, unwrap } from './db';
 import { friendlyUploadMessage, UploadError } from '@/utils/upload';
 
-export type Bucket = 'materials' | 'team-photos';
+export type Bucket = 'materials' | 'team-photos' | 'site-assets';
 
 const uuid = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(16)}-0000-4000-8000-${Math.random().toString(16).slice(2, 14).padEnd(12, '0')}`);
 

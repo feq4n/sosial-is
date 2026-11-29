@@ -1,6 +1,7 @@
 import { Monitor, Moon, Sun, type LucideIcon } from 'lucide-react';
 import { useTheme, type ThemePreference } from '@/context/ThemeContext';
 import { cx } from '@/components/ui';
+import { useFeatures } from '@/services/siteConfig';
 
 const options: { value: ThemePreference; label: string; icon: LucideIcon }[] = [
   { value: 'light', label: 'Açıq', icon: Sun },
@@ -11,10 +12,12 @@ const options: { value: ThemePreference; label: string; icon: LucideIcon }[] = [
 /** Light / Dark / System seçimi. Dar ekranda tək düymə (ardıcıl keçid), geniş ekranda üç düymə. Seçim brauzerdə saxlanılır. */
 export function ThemeToggle({ className }: { className?: string }) {
   const { preference, setPreference } = useTheme();
+  const { themeToggle } = useFeatures();
   const idx = Math.max(0, options.findIndex((o) => o.value === preference));
   const current = options[idx];
   const next = options[(idx + 1) % options.length];
   const CurrentIcon = current.icon;
+  if (!themeToggle) return null;
   return (
     <>
       <button type="button" onClick={() => setPreference(next.value)} aria-label={`Tema: ${current.label}. Dəyişmək üçün basın: ${next.label}`} title={`Tema: ${current.label}`}

@@ -3,6 +3,7 @@ import { Mail, MapPin, Phone } from 'lucide-react';
 import { useSeo } from '@/hooks/useSeo';
 import { useAsync } from '@/hooks/useAsync';
 import { useContactInfo } from '@/services/site';
+import { useText } from '@/services/siteConfig';
 import { teamApi } from '@/services/content';
 import { Card, ErrorState, PageHeader, Skeleton } from '@/components/ui';
 import { StaffMessageForm, type MessageTarget } from '@/components/StaffMessageForm';
@@ -10,6 +11,7 @@ import { StaffMessageForm, type MessageTarget } from '@/components/StaffMessageF
 export default function Contact() {
   useSeo('Əlaqə', 'Sosial İş şöbəsinin rəsmi əlaqə məlumatları və əməkdaşa mesaj göndərmə.');
   const contact = useContactInfo();
+  const t = useText();
   const { data, loading, error, reload } = useAsync(() => teamApi.list(), []);
   const recipients = useMemo<MessageTarget[]>(
     () => (data ?? []).filter((m) => m.active && m.profileId).map((m) => ({ profileId: String(m.profileId), name: m.fullName, jobTitle: m.jobTitle })),
@@ -17,7 +19,7 @@ export default function Contact() {
   );
   return (
     <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
-      <PageHeader title="Əlaqə" text="Şöbənin rəsmi əlaqə məlumatları." />
+      <PageHeader title={t('page.contact.title')} text={t('page.contact.text')} />
       <Card className="p-6 sm:p-8">
         {contact.has ? (
           <ul className="grid gap-4 text-base">
@@ -30,8 +32,8 @@ export default function Contact() {
 
       <section className="mt-8" aria-labelledby="contact-message-title">
         <Card className="p-6 sm:p-8">
-          <h2 id="contact-message-title" className="text-xl font-extrabold">Əməkdaşa mesaj göndərin</h2>
-          <p className="mb-5 mt-1 text-sm text-muted">Qeydiyyat və ya giriş tələb olunmur. Əməkdaşı seçin, ad və qrupunuzu yazın.</p>
+          <h2 id="contact-message-title" className="text-xl font-extrabold">{t('page.contact.messageTitle')}</h2>
+          <p className="mb-5 mt-1 text-sm text-muted">{t('page.contact.messageText')}</p>
           {loading ? <Skeleton className="h-64" />
             : error ? <ErrorState message={error} onRetry={reload} />
             : recipients.length ? <StaffMessageForm recipients={recipients} />

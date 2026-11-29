@@ -245,3 +245,13 @@ Hər kəs (**qeydiyyat və ya giriş olmadan da**) `/contact` səhifəsində əm
 ## Sosial İş AI (süni intellekt köməkçisi)
 
 Saytın sağ aşağı küncündə tədris köməkçisi çatı: server tərəfi Groq çağırışı (`api/chat.ts`), saytdakı materiallardan mənbəli cavab (RAG), rate limit və təhlükəsizlik qoruyucuları. Qurulum, mühit dəyişənləri (`GROQ_API_KEY`, `GROQ_MODEL`), materialların mətnini çıxarma skripti və deploy yoxlaması: **[AI_ASSISTANT.md](./AI_ASSISTANT.md)**.
+
+## Görünüş və tənzimləmələr (admin)
+
+`/admin/appearance` (yalnız admin): rənglər (açıq/tünd, hazır sxemlər, kontrast yoxlaması), şrift, forma, mətnlər, menyu, ana səhifə, funksiya açarları, elan zolağı, loqo/favicon, xüsusi CSS, JSON ehtiyat. `/admin/pages`: əlavə səhifələr (`/p/<slug>`).
+
+- Verilənlər: `site_config` (açar → JSON), `custom_pages`, `site-assets` bucket-i (`20261129000001_site_customization.sql`). Yazma yalnız admin (RLS).
+- Hər dəyər `src/lib/siteConfig.ts › normalizeConfig`-dən keçir (yalnız hex rənglər, icazəli şriftlər, təhlükəsiz keçidlər).
+- CSP `<style>` elementini bloklayır, ona görə CSS CSSOM ilə tətbiq olunur (`src/lib/themeCss.ts`); `public/theme-init.js` keşdən rəngi React-dən əvvəl qoyur.
+- Yeni redaktə olunan mətn əlavə etmək: `src/config/texts.ts`-ə açar yazın, komponentdə `useText()('açar')` işlədin.
+- Developer qeydi (`DEVELOPER`) əvvəlki qərara uyğun olaraq kodda sabit qalır.

@@ -4,6 +4,7 @@ import { ArrowLeft, Download, ExternalLink, Search } from 'lucide-react';
 import { useAsync } from '@/hooks/useAsync';
 import { useSaved } from '@/hooks/useSaved';
 import { useSeo } from '@/hooks/useSeo';
+import { useText } from '@/services/siteConfig';
 import { isSampleMode, materialsApi } from '@/services/content';
 import { MaterialCard, materialAction } from '@/components/cards';
 import { specialtyLabel } from '@/data/timetable';
@@ -14,6 +15,7 @@ import { materialTypes } from '@/utils/labels';
 import type { MaterialType } from '@/types';
 
 export function Materials() {
+  const t = useText();
   useSeo('Tədris materialları', 'Fənlər üzrə mühazirə konspektləri, təqdimatlar və digər tədris materialları.');
   const { data, loading, error, reload } = useAsync(() => materialsApi.list(), []);
   const saved = useSaved();
@@ -30,7 +32,7 @@ export function Materials() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-      <PageHeader title="Tədris materialları" text="Fənlər üzrə resurslar. Daxil olduqdan sonra materialları yadda saxlaya bilərsiniz." />
+      <PageHeader title={t('page.materials.title')} text={t('page.materials.text')} />
       {isSampleMode && <SampleNotice />}
       <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_13rem_11rem_11rem]" role="search">
         <div className="relative"><TextField label="Axtarış" type="search" placeholder="Ad, fənn və ya müəllif" value={q} onChange={(e) => setQ(e.target.value)} className="pl-10" /><Search className="pointer-events-none absolute bottom-3 left-3 size-5 text-muted" aria-hidden /></div>

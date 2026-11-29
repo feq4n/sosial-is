@@ -4,6 +4,7 @@ import { ArrowLeft, CalendarCheck } from 'lucide-react';
 import { useAsync } from '@/hooks/useAsync';
 import { useRealtime } from '@/hooks/useRealtime';
 import { useSeo } from '@/hooks/useSeo';
+import { useText } from '@/services/siteConfig';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/Toast';
 import { eventsApi, isSampleMode } from '@/services/content';
@@ -16,6 +17,7 @@ import { friendlyError } from '@/utils/errors';
 import type { EventCategory } from '@/types';
 
 export function Events() {
+  const t = useText();
   useSeo('Tədbirlər', 'ADPK ixtisaslarının seminar, konfrans və könüllülük tədbirləri.');
   const { data, loading, error, reload, refresh } = useAsync(() => eventsApi.list(), []);
   useRealtime({ table: 'events' }, refresh, refresh);
@@ -29,7 +31,7 @@ export function Events() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
-      <PageHeader title="Tədbirlər" text="Qarşıdan gələn seminar, konfrans və digər fəaliyyətlər." />
+      <PageHeader title={t('page.events.title')} text={t('page.events.text')} />
       {isSampleMode && <SampleNotice />}
       <div className="mb-6 max-w-xs"><SelectField label="Kateqoriya" value={cat} onChange={(e) => setCat(e.target.value as '' | EventCategory)}><option value="">Hamısı</option>{Object.entries(eventCategories).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</SelectField></div>
       {loading ? <ListSkeleton /> : error ? <ErrorState message={error} onRetry={reload} /> : (

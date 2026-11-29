@@ -159,3 +159,15 @@ export interface StaffReply {
   createdAt: string;
   readAt?: string;
 }
+
+/** Admin tərəfindən yaradılan əlavə səhifə (/p/<slug>); məzmun təhlükəsiz Markdown-dır. */
+export interface CustomPage {
+  id: string;
+  slug: string;
+  title: string;
+  summary: string;
+  body: string;
+  sortOrder: number;
+  active: boolean;
+  createdAt: string;
+}
