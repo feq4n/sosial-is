@@ -5,11 +5,10 @@ import { useAuth } from '@/context/AuthContext';
 import { useSeo } from '@/hooks/useSeo';
 import { Button, ErrorBanner, TextField } from '@/components/ui';
 import { hasPlacementErrors, PlacementFields, validatePlacement, type Placement, type PlacementErrors } from '@/components/PlacementFields';
-import { ALLOWED_EMAIL_DOMAINS } from '@/config/site';
 import { isEmailDomainAllowed } from '@/lib/emailDomain';
 import { friendlyError } from '@/utils/errors';
 import { CAPTCHA_REQUIRED_MESSAGE, Turnstile, useCaptcha } from '@/components/Turnstile';
-import { useFeatures, useText } from '@/services/siteConfig';
+import { useAuthRules, useFeatures, useText } from '@/services/siteConfig';
 import { AuthLayout } from './AuthLayout';
 import { VerifyCodeStep } from './VerifyCodeStep';
 
@@ -27,10 +26,11 @@ export default function Register() {
   const cap = useCaptcha();
   const t = useText();
   const { registration } = useFeatures();
+  const rules = useAuthRules();
 
   const run = handleSubmit(async (v) => {
     setErr('');
-    if (hasPlacementErrors(validatePlacement(placement))) return;
+    if (hasPlacementErrors(validatePlacement(placement, rules))) return;
     if (cap.missing) { setErr(CAPTCHA_REQUIRED_MESSAGE); return; }
     try {
       const res = await signUp({ firstName: v.firstName, lastName: v.lastName, email: v.email, password: v.password, specialty: placement.specialty, group: placement.group, captchaToken: cap.token ?? undefined });
@@ -41,7 +41,7 @@ export default function Register() {
   });
 
   const onSubmit = (e: React.FormEvent) => {
-    setPlacementErrors(validatePlacement(placement));
+    setPlacementErrors(validatePlacement(placement, rules));
     return run(e);
   };
 
@@ -68,7 +68,7 @@ export default function Register() {
           <TextField label="Ad" autoComplete="given-name" error={errors.firstName?.message} {...register('firstName', { required: 'Adı yazın', maxLength: { value: 60, message: 'Ən çox 60 simvol' } })} />
           <TextField label="Soyad" autoComplete="family-name" error={errors.lastName?.message} {...register('lastName', { required: 'Soyadı yazın', maxLength: { value: 60, message: 'Ən çox 60 simvol' } })} />
         </div>
-        <TextField label="E-poçt ünvanı" type="email" autoComplete="email" error={errors.email?.message} {...register('email', { required: 'E-poçt ünvanını yazın', pattern: { value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, message: 'E-poçt ünvanı düzgün deyil' }, validate: (e) => isEmailDomainAllowed(e, ALLOWED_EMAIL_DOMAINS) || `Qeydiyyat yalnız bu e-poçt domenləri üçün açıqdır: ${ALLOWED_EMAIL_DOMAINS.join(', ')}` })} />
+        <TextField label="E-poçt ünvanı" type="email" autoComplete="email" error={errors.email?.message} {...register('email', { required: 'E-poçt ünvanını yazın', pattern: { value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, message: 'E-poçt ünvanı düzgün deyil' }, validate: (e) => isEmailDomainAllowed(e, rules.allowedDomains) || `Qeydiyyat yalnız bu e-poçt domenləri üçün açıqdır: ${rules.allowedDomains.join(', ')}` })} />
         <PlacementFields value={placement} errors={placementErrors} onChange={(v) => { setPlacement(v); setPlacementErrors({}); }} />
         <TextField label="Şifrə" type="password" autoComplete="new-password" hint="Ən azı 8 simvol, hərf və rəqəm" error={errors.password?.message}
           {...register('password', { required: 'Şifrəni yazın', minLength: { value: 8, message: 'Şifrə ən azı 8 simvol olmalıdır' }, validate: (p) => (/[A-Za-zƏəİıÖöÜüŞşÇçĞğ]/.test(p) && /\d/.test(p)) || 'Şifrədə hərf və rəqəm olmalıdır' })} />

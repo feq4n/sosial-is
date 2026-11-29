@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { isConfigured, supabase } from '@/lib/supabase';
-import { ADPK_DEFAULT_NAME, CONFIG_KEYS, DEFAULT_CONFIG, changedKeys, configToRows, normalizeConfig, type ConfigKey, type SiteConfig } from '@/lib/siteConfig';
+import { ADPK_DEFAULT_NAME, CONFIG_KEYS, DEFAULT_AI_GREETING, DEFAULT_AI_NAME, DEFAULT_AI_SAMPLES, DEFAULT_CONFIG, changedKeys, configToRows, normalizeConfig, type CatTone, type ConfigKey, type SiteConfig } from '@/lib/siteConfig';
+import { ALLOWED_EMAIL_DOMAINS } from '@/config/site';
+import type { AnnouncementCategory, EventCategory } from '@/types';
 import { BOOT_KEY, bootPayload } from '@/lib/themeCss';
 import { fillVars, TEXT_DEFAULTS } from '@/config/texts';
 import { need, unwrap } from './db';
@@ -43,12 +45,24 @@ export function loadSiteConfig(force = false): Promise<void> {
   return inflight;
 }
 
-/** Yalnız dəyişən açarları yazır (əvvəl yenilə, sətir yoxdursa əlavə et: `key` sütununa UPDATE icazəsi yoxdur). */
-export async function saveSiteConfig(next: SiteConfig): Promise<void> {
+/** Saxlamadan əvvəlki tam konfiqurasiyanı tarixçəyə yazır (geri qaytarmaq üçün). Uğursuzluq saxlamanı bloklamır, amma nəticə qaytarılır. */
+async function recordHistory(prev: SiteConfig, keys: ConfigKey[], note: string): Promise<boolean> {
+  try {
+    const { error } = await supabase.from('site_config_history').insert({ note: note.trim().slice(0, 200), changed_keys: keys, snapshot: configToRows(prev) });
+    return !error;
+  } catch { return false; }
+}
+
+/**
+ * Yalnız dəyişən açarları yazır (əvvəl yenilə, sətir yoxdursa əlavə et: `key` sütununa UPDATE icazəsi yoxdur).
+ * Yazmazdan əvvəl köhnə versiya tarixçəyə düşür. Qaytarılan `historySaved === false` tarixçənin yazılmadığını bildirir.
+ */
+export async function saveSiteConfig(next: SiteConfig, note = ''): Promise<{ historySaved: boolean }> {
   need();
   const clean = normalizeConfig(configToRows(next));
   const keys = changedKeys(saved, clean);
   const rows = configToRows(clean);
+  const historySaved = keys.length ? await recordHistory(saved, keys, note) : true;
   for (const key of keys) {
     const value = rows[key];
     const updated = unwrap(await supabase.from('site_config').update({ value }).eq('key', key).select('key')) as unknown[] | null;
@@ -59,6 +73,29 @@ export async function saveSiteConfig(next: SiteConfig): Promise<void> {
   preview = null;
   writeBootCache(saved);
   emit();
+  return { historySaved };
+}
+
+export interface ConfigVersion { id: string; createdAt: string; note: string; changedKeys: ConfigKey[] }
+
+/** Son versiyalar (yeni → köhnə). Cədvəl yoxdursa və ya icazə yoxdursa xəta atır: admin bunu görməlidir. */
+export async function listConfigHistory(): Promise<ConfigVersion[]> {
+  need();
+  const rows = unwrap(await supabase.from('site_config_history').select('id, created_at, note, changed_keys').order('created_at', { ascending: false }).limit(30)) as
+    { id: string; created_at: string; note: string; changed_keys: string[] }[] | null;
+  return (rows ?? []).map((r) => ({
+    id: r.id, createdAt: r.created_at, note: r.note,
+    changedKeys: (r.changed_keys ?? []).filter((k): k is ConfigKey => (CONFIG_KEYS as string[]).includes(k)),
+  }));
+}
+
+/** Seçilmiş versiyanı bir addımda tətbiq edir; hazırkı vəziyyət də tarixçəyə düşür (geri qayıtmağı da geri almaq olar). */
+export async function restoreConfigVersion(id: string, label: string): Promise<{ historySaved: boolean }> {
+  need();
+  const rows = unwrap(await supabase.from('site_config_history').select('snapshot').eq('id', id).limit(1)) as { snapshot: unknown }[] | null;
+  const snap = rows?.[0]?.snapshot;
+  if (!snap || typeof snap !== 'object') throw new Error('history-not-found');
+  return saveSiteConfig(normalizeConfig(snap as Partial<Record<ConfigKey, unknown>>), `Bərpa: ${label}`);
 }
 
 /** Loqo/favicon üçün şəkil yükləyir; qaytarılan ictimai https ünvanı konfiqurasiyaya yazılır. */
@@ -96,6 +133,35 @@ export function useSiteConfig(): SiteConfig {
 export function useText(): (key: string, vars?: Record<string, string | number>) => string {
   const { texts } = useSiteConfig();
   return useCallback((key, vars) => fillVars(texts[key] ?? TEXT_DEFAULTS[key] ?? key, vars), [texts]);
+}
+
+export const useCategories = () => useSiteConfig().categories;
+
+/** Kateqoriya adları və badge rəngləri (admin dəyəri varsa o, yoxsa standart). Açar tanınmırsa açarın özü göstərilir. */
+export function useCategoryMaps() {
+  const c = useSiteConfig().categories;
+  return useMemo(() => {
+    const labels = (g: Record<string, { label: string }>) => Object.fromEntries(Object.entries(g).map(([k, v]) => [k, v.label])) as Record<string, string>;
+    return {
+      announcements: labels(c.announcements) as Record<AnnouncementCategory, string>,
+      events: labels(c.events) as Record<EventCategory, string>,
+      announcementTone: (k: AnnouncementCategory): CatTone => c.announcements[k]?.tone ?? 'brand',
+      eventTone: (k: EventCategory): CatTone => c.events[k]?.tone ?? 'neutral',
+    };
+  }, [c]);
+}
+export const useScheduleConfig = () => useSiteConfig().schedule;
+
+/** Sosial İş AI: admin dəyəri varsa o, yoxsa standart. */
+export function useAiConfig() {
+  const a = useSiteConfig().ai;
+  return { name: a.name || DEFAULT_AI_NAME, greeting: a.greeting || DEFAULT_AI_GREETING, samples: a.samples.length ? a.samples : DEFAULT_AI_SAMPLES, tone: a.tone };
+}
+
+/** Qeydiyyat qaydaları: admin domen siyahısı boşdursa env (VITE_ALLOWED_EMAIL_DOMAINS) qüvvədədir. */
+export function useAuthRules() {
+  const a = useSiteConfig().auth;
+  return { allowedDomains: a.allowedDomains.length ? a.allowedDomains : ALLOWED_EMAIL_DOMAINS, requireSpecialty: a.requireSpecialty, requireGroup: a.requireGroup };
 }
 
 export const useThemeConfig = () => useSiteConfig().theme;

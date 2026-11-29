@@ -1,3 +1,4 @@
+import { BellSchedule } from '@/components/BellSchedule';
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
@@ -120,6 +121,7 @@ export default function Schedule() {
         </div>
       )}
       </>)}
+      <BellSchedule />
     </div>
   );
 }

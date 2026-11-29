@@ -12,6 +12,7 @@ import { useTabBadge } from '@/hooks/useTabBadge';
 import { disablePush } from '@/lib/push';
 import { deletePushSubscription } from '@/services/notifications';
 import { roleLabels } from '@/utils/labels';
+import { useText } from '@/services/siteConfig';
 
 export interface NavItem { to: string; label: string; icon: ReactNode; end?: boolean; badge?: number }
 
@@ -37,6 +38,7 @@ export default function AppShell({ items, title, extra }: { items: NavItem[]; ti
   const { pathname } = useLocation();
   const nav = useNavigate();
   const reduce = useReducedMotion();
+  const t = useText();
   const wide = useMediaQuery('(min-width: 640px)');
   usePushSync();
   useTabBadge(items.reduce((sum, i) => sum + (i.badge ?? 0), 0));
@@ -69,13 +71,13 @@ export default function AppShell({ items, title, extra }: { items: NavItem[]; ti
       <LiveNotifier />
 
       <header className="sticky top-0 z-30 flex h-12 items-center gap-3 border-b border-line bg-bg/90 px-4 backdrop-blur sm:px-6">
-        <Link to="/" aria-label="İctimai sayta qayıt" className="shrink-0"><AdpkLogo className="size-7" /></Link>
+        <Link to="/" aria-label={t('shell.back')} className="shrink-0"><AdpkLogo className="size-7" /></Link>
         <nav aria-label="Yol" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
           <span className="hidden truncate text-muted sm:inline">{title}</span>
           {current && <ChevronRight className="hidden size-4 shrink-0 text-muted sm:block" aria-hidden />}
           {current && <span className="truncate font-semibold" aria-current="page">{current.label}</span>}
         </nav>
-        <Link to="/" className="hidden h-9 items-center rounded-md px-3 text-sm font-semibold text-muted transition hover:bg-surface-2 hover:text-ink md:inline-flex">İctimai sayta qayıt</Link>
+        <Link to="/" className="hidden h-9 items-center rounded-md px-3 text-sm font-semibold text-muted transition hover:bg-surface-2 hover:text-ink md:inline-flex">{t('shell.back')}</Link>
         <ThemeToggle />
       </header>
 
@@ -101,7 +103,7 @@ export default function AppShell({ items, title, extra }: { items: NavItem[]; ti
             </li>
           ))}
           <li className="relative">
-            <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="dialog" aria-expanded={open} aria-label="Menyu"
+            <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="dialog" aria-expanded={open} aria-label={t('shell.menu')}
               className={cx(circle, open || moreActive ? 'border-brand/50 bg-brand-soft text-brand' : 'border-line text-muted hover:bg-surface-2 hover:text-ink')}>
               <Ellipsis className="size-5" aria-hidden />
               {moreBadge > 0 && <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-accent ring-2 ring-surface" />}

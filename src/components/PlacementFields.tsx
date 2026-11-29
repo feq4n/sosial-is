@@ -5,9 +5,11 @@ import { useSpecialties } from '@/services/specialties';
 export interface Placement { specialty: string; group: string }
 export interface PlacementErrors { specialty?: string; group?: string }
 
-export const validatePlacement = (v: Placement): PlacementErrors => ({
-  specialty: v.specialty ? undefined : 'İxtisası seçin',
-  group: v.group ? undefined : v.specialty ? 'Qrupu seçin' : undefined,
+export interface PlacementRules { requireSpecialty: boolean; requireGroup: boolean }
+/** Qrup ixtisasdan asılıdır: qrup məcburidirsə ixtisas da seçilməlidir. Standart: ikisi də məcburi. */
+export const validatePlacement = (v: Placement, rules: PlacementRules = { requireSpecialty: true, requireGroup: true }): PlacementErrors => ({
+  specialty: (rules.requireSpecialty || rules.requireGroup) && !v.specialty ? 'İxtisası seçin' : undefined,
+  group: rules.requireGroup && v.specialty && !v.group ? 'Qrupu seçin' : undefined,
 });
 
 export const hasPlacementErrors = (e: PlacementErrors) => Boolean(e.specialty || e.group);

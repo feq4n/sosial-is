@@ -1,19 +1,21 @@
 import { Link } from 'react-router-dom';
 import { Bookmark, BookmarkCheck, Calendar, Download, ExternalLink, FileArchive, FileSpreadsheet, FileText, Film, Link2, MapPin, Presentation, Star } from 'lucide-react';
 import type { Announcement, EventItem, Material, MaterialType } from '@/types';
-import { announcementCategories, eventCategories, materialTypes } from '@/utils/labels';
+import { materialTypes } from '@/utils/labels';
+import { useCategoryMaps } from '@/services/siteConfig';
 import { dayAndMonth, formatDate, formatTime, isSafeHttpsUrl } from '@/utils/format';
 import { formatBytes } from '@/utils/upload';
 import { publicFileUrl } from '@/services/files';
 import { Badge, Button, Card, cx } from './ui';
 
 export function AnnouncementCard({ a }: { a: Announcement }) {
+  const cats = useCategoryMaps();
   return (
     <Link to={`/announcements/${a.id}`} className="group block">
       <Card className={cx('p-5 transition group-hover:-translate-y-0.5 group-hover:shadow-pop', a.important && 'border-warn-line bg-warn-soft/50')}>
         <div className="flex flex-wrap items-center gap-2">
           {a.important && <Badge tone="warn"><Star className="size-3" aria-hidden />Vacib</Badge>}
-          <Badge tone="brand">{announcementCategories[a.category]}</Badge>
+          <Badge tone={cats.announcementTone(a.category)}>{cats.announcements[a.category]}</Badge>
           <time dateTime={a.createdAt} className="ml-auto text-xs text-muted">{formatDate(a.createdAt)}</time>
         </div>
         <h3 className="mt-3 text-lg font-bold group-hover:text-brand">{a.title}</h3>
@@ -24,6 +26,7 @@ export function AnnouncementCard({ a }: { a: Announcement }) {
 }
 
 export function EventCard({ e }: { e: EventItem }) {
+  const cats = useCategoryMaps();
   const { day, month } = dayAndMonth(e.startsAt);
   return (
     <Link to={`/events/${e.id}`} className="group block">
@@ -32,7 +35,7 @@ export function EventCard({ e }: { e: EventItem }) {
           <div className="text-center leading-none"><div className="font-display text-2xl font-extrabold">{day}</div><div className="mt-1 text-xs">{month}</div></div>
         </div>
         <div className="min-w-0">
-          <Badge tone="neutral">{eventCategories[e.category]}</Badge>
+          <Badge tone={cats.eventTone(e.category)}>{cats.events[e.category]}</Badge>
           <h3 className="mt-1.5 font-bold group-hover:text-brand">{e.title}</h3>
           <p className="mt-1 flex items-center gap-1.5 text-sm text-muted"><MapPin className="size-3.5 shrink-0" aria-hidden /><span className="truncate">{e.location}</span> · {formatTime(e.startsAt)}</p>
         </div>

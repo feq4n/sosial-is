@@ -8,7 +8,7 @@ import { friendlyError } from '@/utils/errors';
 import { PHOTO_ACCEPT } from '@/utils/upload';
 import { moveItem, newId, Panel, RowActions, selectCls, type TabProps } from './shared';
 
-function ImagePicker({ label, url, fallback, onUrl, previewClass }: { label: string; url: string; fallback: string; onUrl: (u: string) => void; previewClass: string }) {
+export function ImagePicker({ label, url, fallback, onUrl, previewClass, resetLabel = 'Standart' }: { label: string; url: string; fallback: string; onUrl: (u: string) => void; previewClass: string; resetLabel?: string }) {
   const ref = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -23,10 +23,12 @@ function ImagePicker({ label, url, fallback, onUrl, previewClass }: { label: str
     <div className="grid gap-2">
       <p className="text-sm font-semibold">{label}</p>
       <div className="flex items-center gap-3">
-        <img src={url || fallback} alt="" className={`${previewClass} rounded-lg border border-line bg-white object-contain`} />
+        {url || fallback
+          ? <img src={url || fallback} alt="" className={`${previewClass} rounded-lg border border-line bg-white object-contain`} />
+          : <span aria-hidden className={`${previewClass} rounded-lg border border-dashed border-line`} />}
         <input ref={ref} type="file" accept={PHOTO_ACCEPT} className="sr-only" aria-label={`${label}: fayl seç`} onChange={(e) => void pick(e.target.files?.[0])} />
         <Button variant="secondary" loading={busy} onClick={() => ref.current?.click()}><ImageUp className="size-4" aria-hidden />Yüklə</Button>
-        {url && <Button variant="ghost" onClick={() => onUrl('')}><RotateCcw className="size-4" aria-hidden />Standart</Button>}
+        {url && <Button variant="ghost" onClick={() => onUrl('')}><RotateCcw className="size-4" aria-hidden />{resetLabel}</Button>}
       </div>
       <p className="text-xs text-muted">JPG, PNG və ya WEBP, ən çox 2 MB.</p>
       {err && <ErrorBanner>{err}</ErrorBanner>}

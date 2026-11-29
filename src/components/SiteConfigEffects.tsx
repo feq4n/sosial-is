@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { FONTS, fontHref } from '@/lib/siteConfig';
+import { setBellSlots } from '@/lib/bells';
 import { applyCss, buildThemeRules } from '@/lib/themeCss';
 import { useSiteConfig } from '@/services/siteConfig';
 
@@ -20,6 +21,9 @@ export function SiteConfigEffects() {
   const cfg = useSiteConfig();
 
   useEffect(() => { applyCss(buildThemeRules(cfg)); }, [cfg]);
+
+  const bells = cfg.schedule.bells;
+  useEffect(() => { setBellSlots(bells); }, [bells]);
 
   const { fontSans, fontDisplay } = cfg.theme;
   useEffect(() => {

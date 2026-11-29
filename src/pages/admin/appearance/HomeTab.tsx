@@ -1,11 +1,14 @@
 import { Plus, RotateCcw } from 'lucide-react';
-import { Button, CheckField, TextField } from '@/components/ui';
-import { DEFAULT_QUICK_LINKS, HOME_SECTION_LABELS, ICON_NAMES, isSafeUrl, type HomeConfig, type IconName, type QuickLink } from '@/lib/siteConfig';
-import { moveItem, newId, Panel, RowActions, selectCls, type TabProps } from './shared';
+import { Button, CheckField, SelectField, TextField } from '@/components/ui';
+import { mix, readableOn } from '@/lib/color';
+import { DEFAULT_HERO, DEFAULT_QUICK_LINKS, HOME_SECTION_LABELS, ICON_NAMES, isSafeUrl, type HeroBgConfig, type HeroMode, type HomeConfig, type IconName, type QuickLink } from '@/lib/siteConfig';
+import { ImagePicker } from './BrandTab';
+import { ColorInput, moveItem, newId, Panel, RowActions, selectCls, type TabProps } from './shared';
 
 export function HomeTab({ draft, update }: TabProps) {
   const h = draft.home;
   const set = (p: Partial<HomeConfig>) => update((d) => ({ ...d, home: { ...d.home, ...p } }));
+  const setHero = (p: Partial<HeroBgConfig>) => set({ hero: { ...h.hero, ...p } });
   const setQuick = (fn: (q: QuickLink[]) => QuickLink[]) => set({ quickLinks: fn(h.quickLinks) });
   const patchQuick = (i: number, p: Partial<QuickLink>) => setQuick((q) => q.map((x, j) => (j === i ? { ...x, ...p } : x)));
   const setCount = (k: keyof HomeConfig['counts'], v: string) => set({ counts: { ...h.counts, [k]: Math.min(12, Math.max(1, Math.round(Number(v)) || 1)) } });
@@ -30,6 +33,31 @@ export function HomeTab({ draft, update }: TabProps) {
           <CheckField label="Qurum adı ilə nişan göstərilsin" checked={h.showInstitutionChip} onChange={(e) => set({ showInstitutionChip: e.target.checked })} />
           <CheckField label="“Bu gün” dərs kartı göstərilsin" checked={h.showTodayPanel} onChange={(e) => set({ showTodayPanel: e.target.checked })} />
           <CheckField label="Say göstəriciləri (material, tədbir sayı) göstərilsin" checked={h.showStats} onChange={(e) => set({ showStats: e.target.checked })} />
+        </Panel>
+        <Panel title="Giriş bölməsinin fonu" text="Standart fon, öz şəkliniz və ya iki rəngli gradient. Mətn rəngi fona görə avtomatik seçilir (şəkildə tünd qat əlavə olunur).">
+          <SelectField label="Fon növü" value={h.hero.mode} onChange={(e) => setHero({ mode: e.target.value as HeroMode })}>
+            <option value="default">Standart</option><option value="image">Şəkil</option><option value="gradient">Gradient</option>
+          </SelectField>
+          {h.hero.mode === 'image' && (
+            <>
+              <ImagePicker label="Fon şəkli" url={h.hero.imageUrl} fallback="" resetLabel="Sil" previewClass="h-20 w-36" onUrl={(u) => setHero({ imageUrl: u })} />
+              <label className="grid gap-1.5 text-sm font-semibold">Tünd qatın qüvvəsi: {h.hero.overlay}%
+                <input type="range" min={0} max={80} step={5} value={h.hero.overlay} onChange={(e) => setHero({ overlay: Number(e.target.value) })} />
+              </label>
+              <p className="text-xs text-muted">Geniş (ən az 1600 px) və mətnin oxunmasına mane olmayan şəkil seçin. Şəkil qarşısında yazı həmişə ağ göstərilir.</p>
+            </>
+          )}
+          {h.hero.mode === 'gradient' && (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                <ColorInput label="Başlanğıc rəngi" value={h.hero.from} onChange={(v) => setHero({ from: v })} />
+                <ColorInput label="Son rəng" value={h.hero.to} onChange={(v) => setHero({ to: v })} />
+              </div>
+              <TextField label="Bucaq (dərəcə)" type="number" min={0} max={360} value={h.hero.angle} onChange={(e) => setHero({ angle: Math.min(360, Math.max(0, Math.round(Number(e.target.value)) || 0)) })} />
+              <div aria-hidden className="grid h-20 place-items-center rounded-xl border border-line text-lg font-extrabold" style={{ backgroundImage: `linear-gradient(${h.hero.angle}deg, ${h.hero.from}, ${h.hero.to})`, color: readableOn(mix(h.hero.from, h.hero.to, 0.5)) }}>Giriş bölməsi</div>
+              <div><Button variant="ghost" onClick={() => setHero({ from: DEFAULT_HERO.from, to: DEFAULT_HERO.to, angle: DEFAULT_HERO.angle })}><RotateCcw className="size-4" aria-hidden />Standart rənglər</Button></div>
+            </>
+          )}
         </Panel>
         <Panel title="Hər bölmədə neçə element" text="1 ilə 12 arasında.">
           <div className="grid grid-cols-3 gap-3">

@@ -4,15 +4,15 @@ import { ArrowLeft, Search, Star } from 'lucide-react';
 import { useAsync } from '@/hooks/useAsync';
 import { useRealtime } from '@/hooks/useRealtime';
 import { useSeo } from '@/hooks/useSeo';
-import { useText } from '@/services/siteConfig';
+import { useCategoryMaps, useText } from '@/services/siteConfig';
 import { announcementsApi, isSampleMode } from '@/services/content';
 import { AnnouncementCard } from '@/components/cards';
 import { Badge, ButtonLink, EmptyState, ErrorState, ListSkeleton, PageHeader, SampleNotice, SelectField, TextField, Skeleton } from '@/components/ui';
-import { announcementCategories } from '@/utils/labels';
 import { formatDate, matchesQuery } from '@/utils/format';
 import type { AnnouncementCategory } from '@/types';
 
 export function Announcements() {
+  const cats = useCategoryMaps();
   const t = useText();
   useSeo('Elanlar', 'ADPK ixtisaslarının (Sosial İş, KŞATS, KŞŞİ) son elanları: tədris, imtahan, təcrübə və tələbə həyatı.');
   const { data, loading, error, reload, refresh } = useAsync(() => announcementsApi.list(), []);
@@ -35,7 +35,7 @@ export function Announcements() {
         <div className="relative"><TextField label="Axtarış" type="search" placeholder="Başlıq və ya mətn üzrə" value={q} onChange={(e) => setQ(e.target.value)} className="pl-10" /><Search className="pointer-events-none absolute bottom-3 left-3 size-5 text-muted" aria-hidden /></div>
         <SelectField label="Kateqoriya" value={cat} onChange={(e) => setCat(e.target.value as '' | AnnouncementCategory)}>
           <option value="">Hamısı</option>
-          {Object.entries(announcementCategories).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          {Object.entries(cats.announcements).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </SelectField>
         <SelectField label="Sıralama" value={order} onChange={(e) => setOrder(e.target.value as 'new' | 'old')}>
           <option value="new">Əvvəlcə yenilər</option><option value="old">Əvvəlcə köhnələr</option>
@@ -49,6 +49,7 @@ export function Announcements() {
 }
 
 export function AnnouncementDetail() {
+  const cats = useCategoryMaps();
   const { id = '' } = useParams();
   const { data, loading, error, reload } = useAsync(() => announcementsApi.get(id), [id]);
   useSeo(data?.title ?? 'Elan', data?.summary);
@@ -61,7 +62,7 @@ export function AnnouncementDetail() {
             <>
               <div className="flex flex-wrap items-center gap-2">
                 {data.important && <Badge tone="accent"><Star className="size-3" aria-hidden />Vacib</Badge>}
-                <Badge tone="brand">{announcementCategories[data.category]}</Badge>
+                <Badge tone={cats.announcementTone(data.category)}>{cats.announcements[data.category]}</Badge>
                 <time dateTime={data.createdAt} className="text-sm text-muted">{formatDate(data.createdAt)}</time>
               </div>
               <h1 className="mt-4 text-3xl font-extrabold sm:text-4xl">{data.title}</h1>

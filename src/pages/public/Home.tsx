@@ -14,7 +14,19 @@ import { useSiteSettings } from '@/services/site';
 import { SpecialtyCarousel } from '@/components/SpecialtyCard';
 import { useSpecialties } from '@/services/specialties';
 import { useBranding, useFeatures, useHomeConfig, useText } from '@/services/siteConfig';
-import { isExternalUrl, type HomeSectionId } from '@/lib/siteConfig';
+import { isExternalUrl, type HeroBgConfig, type HomeSectionId } from '@/lib/siteConfig';
+import { mix, readableOn } from '@/lib/color';
+
+/** Giriş bölməsinin fonu (şəkil/gradient) və üstündəki mətnin rəngi. Standartda heç nə dəyişmir. */
+function heroLook(h: HeroBgConfig): { style?: React.CSSProperties; overlay?: string; light: boolean | null } {
+  if (h.mode === 'image' && h.imageUrl) {
+    return { style: { backgroundImage: `url("${h.imageUrl}")`, backgroundSize: 'cover', backgroundPosition: 'center' }, overlay: `rgba(0,0,0,${h.overlay / 100})`, light: true };
+  }
+  if (h.mode === 'gradient') {
+    return { style: { backgroundImage: `linear-gradient(${h.angle}deg, ${h.from}, ${h.to})` }, light: readableOn(mix(h.from, h.to, 0.5)) === '#ffffff' };
+  }
+  return { light: null };
+}
 
 function TodayPanel() {
   const { profile } = useAuth();
@@ -107,9 +119,14 @@ export default function Home() {
     { value: isSampleMode ? 0 : upcoming.length, label: t('home.stats.events') },
   ].filter((x) => x.value > 0) : [];
 
+  const look = heroLook(home.hero);
+  const onCustom = look.light !== null;
+  const strong = onCustom ? (look.light ? 'text-white' : 'text-[#111111]') : '';
+  const soft = onCustom ? (look.light ? 'text-white/85' : 'text-[#111111]/80') : 'text-muted';
   const hero = (
-    <section key="hero" className="relative overflow-hidden border-b border-line bg-gradient-to-b from-brand-soft/60 to-bg">
-      <div aria-hidden className="hero-pattern pointer-events-none absolute inset-0" />
+    <section key="hero" style={look.style} className={`relative overflow-hidden border-b border-line ${onCustom ? '' : 'bg-gradient-to-b from-brand-soft/60 to-bg'}`}>
+      {look.overlay && <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: look.overlay }} />}
+      {!onCustom && <div aria-hidden className="hero-pattern pointer-events-none absolute inset-0" />}
       <div className={`relative mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:px-6 sm:py-16 ${home.showTodayPanel ? 'lg:grid-cols-[1.25fr_1fr] lg:items-center' : ''}`}>
         <div className="rise">
           {home.showInstitutionChip && (
@@ -118,8 +135,8 @@ export default function Home() {
               <span className="text-sm font-semibold text-brand-dark dark:text-brand">{orgName}</span>
             </div>
           )}
-          <h1 className="mt-5 max-w-2xl text-3xl font-extrabold leading-[1.1] sm:text-5xl">{site.homeTitle}</h1>
-          <p className="mt-4 max-w-xl text-base text-muted sm:text-lg">{site.homeText}</p>
+          <h1 className={`mt-5 max-w-2xl text-3xl font-extrabold leading-[1.1] sm:text-5xl ${strong}`}>{site.homeTitle}</h1>
+          <p className={`mt-4 max-w-xl text-base sm:text-lg ${soft}`}>{site.homeText}</p>
           <div className="mt-7 flex flex-wrap gap-3">
             {user ? (
               <ButtonLink to="/dashboard" size="lg">{t('home.hero.cabinet')}</ButtonLink>
@@ -131,11 +148,11 @@ export default function Home() {
             )}
           </div>
           {stats.length > 0 && (
-            <dl className="mt-8 flex flex-wrap gap-x-8 gap-y-4 border-t border-line pt-5">
+            <dl className={`mt-8 flex flex-wrap gap-x-8 gap-y-4 border-t pt-5 ${onCustom ? (look.light ? 'border-white/30' : 'border-black/20') : 'border-line'}`}>
               {stats.map((x) => (
                 <div key={x.label} className="flex flex-col-reverse">
-                  <dt className="mt-1 text-sm text-muted">{x.label}</dt>
-                  <dd className="tabular font-display text-3xl font-extrabold leading-none text-brand">{x.value}</dd>
+                  <dt className={`mt-1 text-sm ${soft}`}>{x.label}</dt>
+                  <dd className={`tabular font-display text-3xl font-extrabold leading-none ${onCustom ? strong : 'text-brand'}`}>{x.value}</dd>
                 </div>
               ))}
             </dl>

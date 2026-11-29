@@ -1,5 +1,6 @@
 import { isHex, normalizeHex } from '@/lib/color';
 import { TEXT_BY_KEY } from '@/config/texts';
+import type { AnnouncementCategory, EventCategory } from '@/types';
 
 /**
  * Admin tərəfindən idarə olunan sayt tənzimləmələrinin tipləri, standart dəyərləri və normallaşdırılması.
@@ -158,6 +159,11 @@ export const HOME_SECTION_LABELS: Record<HomeSectionId, string> = {
 };
 export const HOME_SECTION_IDS = Object.keys(HOME_SECTION_LABELS) as HomeSectionId[];
 
+export type HeroMode = 'default' | 'image' | 'gradient';
+/** Ana səhifənin giriş bölməsinin fonu: standart, şəkil (üstündən tünd qat) və ya iki rəngli gradient. */
+export interface HeroBgConfig { mode: HeroMode; imageUrl: string; from: string; to: string; angle: number; overlay: number }
+export const DEFAULT_HERO: HeroBgConfig = { mode: 'default', imageUrl: '', from: '#087a50', to: '#0a4a32', angle: 135, overlay: 45 };
+
 export interface QuickLink { id: string; title: string; text: string; to: string; icon: IconName }
 export interface HomeConfig {
   sections: { id: HomeSectionId; visible: boolean }[];
@@ -166,6 +172,7 @@ export interface HomeConfig {
   showStats: boolean;
   quickLinks: QuickLink[];
   counts: { announcements: number; materials: number; events: number };
+  hero: HeroBgConfig;
 }
 export const DEFAULT_QUICK_LINKS: QuickLink[] = [
   { id: 'q-schedule', to: '/schedule', title: 'Dərs cədvəli', text: 'Qrupunuzun həftəlik cədvəli', icon: 'CalendarDays' },
@@ -178,9 +185,21 @@ export const DEFAULT_HOME: HomeConfig = {
   showInstitutionChip: true, showTodayPanel: true, showStats: true,
   quickLinks: DEFAULT_QUICK_LINKS,
   counts: { announcements: 3, materials: 3, events: 3 },
+  hero: DEFAULT_HERO,
 };
 
 export type BannerTone = 'brand' | 'warn' | 'danger';
+/** startsAt / endsAt: ISO vaxt (UTC) və ya boş. Boş başlama = dərhal, boş bitmə = əl ilə söndürülənədək. */
+export interface BannerConfig { enabled: boolean; text: string; url: string; tone: BannerTone; startsAt: string; endsAt: string }
+/** Zolaq indi görünməlidirmi: aktivdir, mətni var və cari vaxt [startsAt, endsAt) aralığındadır. */
+export function isBannerLive(b: BannerConfig, now: number = Date.now()): boolean {
+  if (!b.enabled || !b.text) return false;
+  const s = b.startsAt ? Date.parse(b.startsAt) : NaN;
+  const e = b.endsAt ? Date.parse(b.endsAt) : NaN;
+  if (Number.isFinite(s) && now < s) return false;
+  if (Number.isFinite(e) && now >= e) return false;
+  return true;
+}
 export interface MaintenanceConfig { enabled: boolean; title: string; message: string }
 export const DEFAULT_MAINTENANCE: MaintenanceConfig = {
   enabled: false, title: 'Sayt texniki işlərə görə müvəqqəti bağlıdır',
@@ -194,13 +213,13 @@ export interface FeaturesConfig {
   topStrip: boolean;
   stickyHeader: boolean;
   footerInstitutionCard: boolean;
-  banner: { enabled: boolean; text: string; url: string; tone: BannerTone };
+  banner: BannerConfig;
   /** Texniki iş rejimi: admin və redaktordan başqa ziyarətçilərə yalnız bu səhifə göstərilir. */
   maintenance: MaintenanceConfig;
 }
 export const DEFAULT_FEATURES: FeaturesConfig = {
   registration: true, chatWidget: true, themeToggle: true, installPrompt: true, topStrip: true, stickyHeader: true, footerInstitutionCard: true,
-  banner: { enabled: false, text: '', url: '', tone: 'brand' },
+  banner: { enabled: false, text: '', url: '', tone: 'brand', startsAt: '', endsAt: '' },
   maintenance: DEFAULT_MAINTENANCE,
 };
 
@@ -229,6 +248,124 @@ export interface BrandingConfig {
 export const ADPK_DEFAULT_NAME = 'Azərbaycan Dövlət Pedaqoji Kolleci';
 export const DEFAULT_BRANDING: BrandingConfig = { logoUrl: '', faviconUrl: '', orgName: '', topStripText: '', showSiteName: true, logoShape: 'round', social: [] };
 
+/* ------------------------------ SEO ------------------------------ */
+
+/** SEO ayarı olan ictimai səhifələr (marşrut → açar). */
+export const SEO_PAGES = [
+  { id: 'home', path: '/', label: 'Ana səhifə' }, { id: 'announcements', path: '/announcements', label: 'Elanlar' },
+  { id: 'materials', path: '/materials', label: 'Materiallar' }, { id: 'schedule', path: '/schedule', label: 'Dərs cədvəli' },
+  { id: 'events', path: '/events', label: 'Tədbirlər' }, { id: 'about', path: '/about', label: 'İxtisaslar' },
+  { id: 'staff', path: '/staff', label: 'Şöbə əməkdaşları' }, { id: 'contact', path: '/contact', label: 'Əlaqə' },
+] as const;
+export type SeoPageId = (typeof SEO_PAGES)[number]['id'];
+export const SEO_PAGE_IDS: readonly SeoPageId[] = SEO_PAGES.map((x) => x.id);
+export interface SeoPage { title: string; description: string; image: string }
+export interface SeoConfig {
+  /** Bütün səhifələr üçün standart paylaşım şəkli (og-image); boş = quraşdırma faylındakı şəkil. */
+  ogImageUrl: string;
+  pages: Partial<Record<SeoPageId, SeoPage>>;
+}
+export const DEFAULT_SEO: SeoConfig = { ogImageUrl: '', pages: {} };
+export const SEO_TITLE_MAX = 70;
+export const SEO_DESC_MAX = 200;
+
+/* ------------------------------ Kateqoriyalar ------------------------------ */
+
+export type CatTone = 'neutral' | 'brand' | 'accent' | 'warn' | 'danger' | 'success';
+export const CAT_TONES: { value: CatTone; label: string }[] = [
+  { value: 'brand', label: 'Əsas rəng' }, { value: 'accent', label: 'Vurğu' }, { value: 'neutral', label: 'Neytral' },
+  { value: 'warn', label: 'Xəbərdarlıq (sarı)' }, { value: 'danger', label: 'Qırmızı' }, { value: 'success', label: 'Yaşıl' },
+];
+export interface CategoryDef { label: string; tone: CatTone }
+/** Açarlar bazadakı CHECK məhdudiyyətinə bağlıdır və sabitdir; admin yalnız adı və rəngi dəyişir. */
+export const ANNOUNCEMENT_CAT_KEYS: readonly AnnouncementCategory[] = ['umumi', 'tedris', 'imtahan', 'telebe-heyati', 'praktika'];
+export const EVENT_CAT_KEYS: readonly EventCategory[] = ['seminar', 'konfrans', 'goenullu', 'tedris-xarici', 'praktika'];
+export interface CategoriesConfig {
+  announcements: Record<AnnouncementCategory, CategoryDef>;
+  events: Record<EventCategory, CategoryDef>;
+}
+export const DEFAULT_CATEGORIES: CategoriesConfig = {
+  announcements: {
+    umumi: { label: 'Ümumi', tone: 'brand' }, tedris: { label: 'Tədris', tone: 'brand' }, imtahan: { label: 'İmtahan', tone: 'brand' },
+    'telebe-heyati': { label: 'Tələbə həyatı', tone: 'brand' }, praktika: { label: 'Təcrübə', tone: 'brand' },
+  },
+  events: {
+    seminar: { label: 'Seminar', tone: 'neutral' }, konfrans: { label: 'Konfrans', tone: 'neutral' }, goenullu: { label: 'Könüllülük', tone: 'neutral' },
+    'tedris-xarici': { label: 'Tədrisdənkənar', tone: 'neutral' }, praktika: { label: 'Təcrübə', tone: 'neutral' },
+  },
+};
+
+/* ------------------------------ Zəng cədvəli ------------------------------ */
+
+export interface BellSlot { shift: 1 | 2; lesson: number; start: string; end: string }
+export interface ScheduleConfig { bells: BellSlot[] }
+/** Rəsmi zəng cədvəli (cədvəl idxalı da bunlara görə yoxlanılır). */
+export const DEFAULT_BELLS: BellSlot[] = [
+  { shift: 1, lesson: 1, start: '09:00', end: '10:20' }, { shift: 1, lesson: 2, start: '10:30', end: '11:50' },
+  { shift: 1, lesson: 3, start: '12:00', end: '13:20' }, { shift: 1, lesson: 4, start: '13:30', end: '14:50' },
+  { shift: 2, lesson: 1, start: '13:30', end: '14:50' }, { shift: 2, lesson: 2, start: '15:00', end: '16:20' },
+  { shift: 2, lesson: 3, start: '16:30', end: '17:50' },
+];
+export const DEFAULT_SCHEDULE: ScheduleConfig = { bells: DEFAULT_BELLS };
+export const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/* ------------------------------ Qeydiyyat qaydaları ------------------------------ */
+
+export interface AuthConfig {
+  /** Boş = məhdudiyyət yoxdur (və ya VITE_ALLOWED_EMAIL_DOMAINS env dəyəri). */
+  allowedDomains: string[];
+  requireSpecialty: boolean;
+  requireGroup: boolean;
+}
+export const DEFAULT_AUTH: AuthConfig = { allowedDomains: [], requireSpecialty: true, requireGroup: true };
+export const DOMAIN_RE = /^(?=.{3,100}$)[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+
+/* ------------------------------ Sosial İş AI ------------------------------ */
+
+export type AiTone = 'default' | 'formal' | 'friendly' | 'brief';
+export const AI_TONE_OPTIONS: { value: AiTone; label: string }[] = [
+  { value: 'default', label: 'Standart' }, { value: 'formal', label: 'Rəsmi' }, { value: 'friendly', label: 'Səmimi' }, { value: 'brief', label: 'Qısa və konkret' },
+];
+export interface AiConfig { name: string; greeting: string; samples: string[]; tone: AiTone }
+export const DEFAULT_AI_NAME = 'Sosial İş AI';
+export const DEFAULT_AI_GREETING = 'Salam! Mən Sosial İş AI-yam, sosial iş üzrə tədris köməkçisi. Mövzuları izah edə, imtahana hazırlığa kömək edə və saytdakı materiallardan mənbə göstərə bilərəm. AI səhv edə bilər, vacib məlumatı yoxlayın.';
+export const DEFAULT_AI_SAMPLES: string[] = [
+  'Sosial iş nədir?', 'Sosial işçinin etik prinsipləri hansılardır?', 'Bu mövzunu sadə dildə izah et.', 'İmtahana hazırlaşmaq üçün mənə suallar hazırla.',
+];
+/** Boş sahə = standart. samples boşdursa standart sualları göstərmək üçün `[]` saxlanılır. */
+export const DEFAULT_AI: AiConfig = { name: '', greeting: '', samples: [], tone: 'default' };
+
+/* ------------------------------ Bildiriş şablonları ------------------------------ */
+
+export interface TemplateDef { key: string; group: string; label: string; default: string; vars: string[] }
+/**
+ * Push və e-poçt bildirişlərinin mətni. Açarlar bazadakı `notif_text()` funksiyası ilə eynidir (miqrasiya 20261129000002);
+ * standart mətnlər də orada təkrarlanır. `{ad}` yer tutucuları göndərilmə anında doldurulur.
+ */
+export const TEMPLATES: TemplateDef[] = [
+  { key: 'message.title', group: 'Yeni mesaj (əməkdaşa)', label: 'Başlıq', default: 'Sosial İş: {sender} sizə mesaj göndərdi', vars: ['sender', 'subject'] },
+  { key: 'message.body', group: 'Yeni mesaj (əməkdaşa)', label: 'Mətn', default: '{subject}', vars: ['sender', 'subject'] },
+  { key: 'guest.title', group: 'Təsdiqlənməmiş qonaq mesajı (əməkdaşa)', label: 'Başlıq', default: 'Sosial İş: təsdiqlənməmiş qonaq mesajı ({sender})', vars: ['sender', 'subject'] },
+  { key: 'guest.body', group: 'Təsdiqlənməmiş qonaq mesajı (əməkdaşa)', label: 'Mətn', default: '{subject}', vars: ['sender', 'subject'] },
+  { key: 'read.title', group: 'Mesaj oxundu (tələbəyə)', label: 'Başlıq', default: 'Sosial İş: mesajınız oxundu', vars: ['subject'] },
+  { key: 'read.body', group: 'Mesaj oxundu (tələbəyə)', label: 'Mətn', default: '{subject}', vars: ['subject'] },
+  { key: 'reply.title', group: 'Yeni cavab', label: 'Başlıq', default: 'Sosial İş: {sender} cavab yazdı', vars: ['sender', 'text'] },
+  { key: 'reply.body', group: 'Yeni cavab', label: 'Mətn', default: '{text}', vars: ['sender', 'text'] },
+  { key: 'form.title', group: 'Yeni form açıldı (tələbələrə)', label: 'Başlıq', default: 'Sosial İş: yeni form açıldı', vars: ['title'] },
+  { key: 'form.body', group: 'Yeni form açıldı (tələbələrə)', label: 'Mətn', default: '{title}', vars: ['title'] },
+];
+export const TEMPLATE_BY_KEY: ReadonlyMap<string, TemplateDef> = new Map(TEMPLATES.map((x) => [x.key, x]));
+export const TEMPLATE_GROUPS: string[] = [...new Set(TEMPLATES.map((x) => x.group))];
+export const TEMPLATE_MAX = 300;
+/** Şablonu nümunə dəyərlərlə doldurur (admin önizləməsi). Bilinməyən `{ad}` olduğu kimi qalır. */
+export function fillTemplate(tpl: string, vars: Record<string, string>): string {
+  return tpl.replace(/\{([a-z]+)\}/g, (m, k: string) => (k in vars ? vars[k] : m));
+}
+/** Şablondakı naməlum yer tutucular (yazı səhvi aşkarlamaq üçün). */
+export function unknownPlaceholders(tpl: string, allowed: readonly string[]): string[] {
+  return [...new Set([...tpl.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1]).filter((k) => !allowed.includes(k)))];
+}
+
 export interface SiteConfig {
   theme: ThemeConfig;
   texts: Record<string, string>;
@@ -236,15 +373,28 @@ export interface SiteConfig {
   home: HomeConfig;
   features: FeaturesConfig;
   branding: BrandingConfig;
+  seo: SeoConfig;
+  categories: CategoriesConfig;
+  schedule: ScheduleConfig;
+  auth: AuthConfig;
+  ai: AiConfig;
+  templates: Record<string, string>;
   /** Xüsusi CSS (yalnız admin; CSSOM ilə tətbiq olunur, CSP-yə uyğundur). */
   css: string;
 }
 export const DEFAULT_CONFIG: SiteConfig = {
   theme: DEFAULT_THEME, texts: {}, nav: DEFAULT_NAV, home: DEFAULT_HOME, features: DEFAULT_FEATURES, branding: DEFAULT_BRANDING, css: '',
+  seo: DEFAULT_SEO, categories: DEFAULT_CATEGORIES, schedule: DEFAULT_SCHEDULE, auth: DEFAULT_AUTH, ai: DEFAULT_AI, templates: {},
 };
 
-export type ConfigKey = 'theme' | 'texts' | 'nav' | 'home' | 'features' | 'branding' | 'custom_css';
-export const CONFIG_KEYS: ConfigKey[] = ['theme', 'texts', 'nav', 'home', 'features', 'branding', 'custom_css'];
+export type ConfigKey = 'theme' | 'texts' | 'nav' | 'home' | 'features' | 'branding' | 'custom_css' | 'seo' | 'categories' | 'schedule' | 'auth' | 'ai' | 'templates';
+export const CONFIG_KEYS: ConfigKey[] = ['theme', 'texts', 'nav', 'home', 'features', 'branding', 'custom_css', 'seo', 'categories', 'schedule', 'auth', 'ai', 'templates'];
+
+/** Bölmələrin admin panelindəki adları (tarixçədə “nə dəyişib” göstərmək üçün). */
+export const CONFIG_KEY_LABELS: Record<ConfigKey, string> = {
+  theme: 'Rənglər və şrift', texts: 'Mətnlər', nav: 'Menyu', home: 'Ana səhifə', features: 'Funksiyalar', branding: 'Brend', custom_css: 'Xüsusi CSS',
+  seo: 'SEO', categories: 'Kateqoriyalar', schedule: 'Zəng cədvəli', auth: 'Qeydiyyat qaydaları', ai: 'Sosial İş AI', templates: 'Bildiriş şablonları',
+};
 
 /* ------------------------------ Yoxlama köməkçiləri ------------------------------ */
 
@@ -354,14 +504,28 @@ function normHome(v: unknown): HomeConfig {
     });
   }
   const c = isObj(v.counts) ? v.counts : {};
+  const h = isObj(v.hero) ? v.hero : {};
+  const hero: HeroBgConfig = {
+    mode: oneOf(h.mode, ['default', 'image', 'gradient'] as const, 'default'),
+    imageUrl: imgUrl(h.imageUrl),
+    from: isHex(h.from) ? normalizeHex(h.from) : DEFAULT_HERO.from,
+    to: isHex(h.to) ? normalizeHex(h.to) : DEFAULT_HERO.to,
+    angle: num(h.angle, 0, 360, DEFAULT_HERO.angle),
+    overlay: num(h.overlay, 0, 80, DEFAULT_HERO.overlay),
+  };
+  // Şəkil rejimi şəkilsiz mənasızdır: standarta qayıdır.
+  if (hero.mode === 'image' && !hero.imageUrl) hero.mode = 'default';
   return {
-    sections, quickLinks,
+    sections, quickLinks, hero,
     showInstitutionChip: bool(v.showInstitutionChip, d.showInstitutionChip),
     showTodayPanel: bool(v.showTodayPanel, d.showTodayPanel),
     showStats: bool(v.showStats, d.showStats),
     counts: { announcements: num(c.announcements, 1, 12, 3), materials: num(c.materials, 1, 12, 3), events: num(c.events, 1, 12, 3) },
   };
 }
+
+/** ISO vaxt → təmiz ISO (UTC); yanlış/boş → ''. */
+const isoDate = (v: unknown): string => { if (typeof v !== 'string' || !v.trim()) return ''; const t = Date.parse(v); return Number.isFinite(t) ? new Date(t).toISOString() : ''; };
 
 function normFeatures(v: unknown): FeaturesConfig {
   const d = DEFAULT_FEATURES;
@@ -373,7 +537,10 @@ function normFeatures(v: unknown): FeaturesConfig {
     registration: bool(v.registration, d.registration), chatWidget: bool(v.chatWidget, d.chatWidget), themeToggle: bool(v.themeToggle, d.themeToggle),
     installPrompt: bool(v.installPrompt, d.installPrompt), topStrip: bool(v.topStrip, d.topStrip), stickyHeader: bool(v.stickyHeader, d.stickyHeader),
     footerInstitutionCard: bool(v.footerInstitutionCard, d.footerInstitutionCard),
-    banner: { enabled: bool(b.enabled, false), text: str(b.text, 300), url: isSafeUrl(url) ? url : '', tone: oneOf(b.tone, ['brand', 'warn', 'danger'] as const, 'brand') },
+    banner: {
+      enabled: bool(b.enabled, false), text: str(b.text, 300), url: isSafeUrl(url) ? url : '', tone: oneOf(b.tone, ['brand', 'warn', 'danger'] as const, 'brand'),
+      startsAt: isoDate(b.startsAt), endsAt: isoDate(b.endsAt),
+    },
     maintenance: { enabled: bool(m.enabled, false), title: str(m.title, 120) || DEFAULT_MAINTENANCE.title, message: str(m.message, 600) || DEFAULT_MAINTENANCE.message },
   };
 }
@@ -402,6 +569,79 @@ function normBranding(v: unknown): BrandingConfig {
   };
 }
 
+
+function normSeo(v: unknown): SeoConfig {
+  if (!isObj(v)) return DEFAULT_SEO;
+  const pages: SeoConfig['pages'] = {};
+  const raw = isObj(v.pages) ? v.pages : {};
+  for (const id of SEO_PAGE_IDS) {
+    const x = raw[id];
+    if (!isObj(x)) continue;
+    const page = { title: str(x.title, SEO_TITLE_MAX), description: str(x.description, SEO_DESC_MAX), image: imgUrl(x.image) };
+    if (page.title || page.description || page.image) pages[id] = page;
+  }
+  return { ogImageUrl: imgUrl(v.ogImageUrl), pages };
+}
+
+function normCategories(v: unknown): CategoriesConfig {
+  const d = DEFAULT_CATEGORIES;
+  const src = isObj(v) ? v : {};
+  const group = <K extends string>(keys: readonly K[], defs: Record<K, CategoryDef>, raw: unknown): Record<K, CategoryDef> => {
+    const r = isObj(raw) ? raw : {};
+    const out = {} as Record<K, CategoryDef>;
+    for (const k of keys) {
+      const x = isObj(r[k]) ? (r[k] as Record<string, unknown>) : {};
+      out[k] = { label: str(x.label, 30) || defs[k].label, tone: oneOf(x.tone, CAT_TONES.map((t) => t.value), defs[k].tone) };
+    }
+    return out;
+  };
+  return { announcements: group(ANNOUNCEMENT_CAT_KEYS, d.announcements, src.announcements), events: group(EVENT_CAT_KEYS, d.events, src.events) };
+}
+
+function normSchedule(v: unknown): ScheduleConfig {
+  if (!isObj(v) || !Array.isArray(v.bells)) return DEFAULT_SCHEDULE;
+  const out: BellSlot[] = [];
+  const seen = new Set<string>();
+  for (const x of v.bells.slice(0, 24)) {
+    if (!isObj(x)) continue;
+    const shift = x.shift === 2 ? 2 : x.shift === 1 ? 1 : null;
+    const lesson = num(x.lesson, 1, 12, 0);
+    const start = str(x.start, 5), end = str(x.end, 5);
+    if (!shift || !lesson || !TIME_RE.test(start) || !TIME_RE.test(end) || start >= end) continue;
+    const key = `${shift}|${lesson}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ shift, lesson, start, end });
+  }
+  out.sort((a, b) => a.shift - b.shift || a.lesson - b.lesson);
+  return out.length ? { bells: out } : DEFAULT_SCHEDULE;
+}
+
+function normAuth(v: unknown): AuthConfig {
+  const d = DEFAULT_AUTH;
+  if (!isObj(v)) return d;
+  const domains = Array.isArray(v.allowedDomains) ? v.allowedDomains : [];
+  const clean = [...new Set(domains.filter((x): x is string => typeof x === 'string').map((x) => x.trim().toLowerCase().replace(/^@/, '')).filter((x) => DOMAIN_RE.test(x)))].slice(0, 20);
+  return { allowedDomains: clean, requireSpecialty: bool(v.requireSpecialty, d.requireSpecialty), requireGroup: bool(v.requireGroup, d.requireGroup) };
+}
+
+function normAi(v: unknown): AiConfig {
+  if (!isObj(v)) return DEFAULT_AI;
+  const samples = (Array.isArray(v.samples) ? v.samples : []).filter((x): x is string => typeof x === 'string').map((x) => x.trim().slice(0, 120)).filter(Boolean).slice(0, 6);
+  return { name: str(v.name, 40), greeting: str(v.greeting, 600), samples, tone: oneOf(v.tone, ['default', 'formal', 'friendly', 'brief'] as const, 'default') };
+}
+
+function normTemplates(v: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!isObj(v)) return out;
+  for (const [k, x] of Object.entries(v)) {
+    if (!TEMPLATE_BY_KEY.has(k) || typeof x !== 'string') continue;
+    const s = x.trim().slice(0, TEMPLATE_MAX);
+    if (s) out[k] = s;
+  }
+  return out;
+}
+
 /** Bazadan gələn xam sətirlər (açar → JSON) və ya idxal olunan obyekt → etibarlı SiteConfig. Naməlum/səhv hissə standarta qayıdır. */
 export function normalizeConfig(raw: Partial<Record<ConfigKey, unknown>> | null | undefined): SiteConfig {
   const r = raw ?? {};
@@ -409,6 +649,7 @@ export function normalizeConfig(raw: Partial<Record<ConfigKey, unknown>> | null 
   return {
     theme: normTheme(r.theme), texts: normTexts(r.texts), nav: normNav(r.nav), home: normHome(r.home),
     features: normFeatures(r.features), branding: normBranding(r.branding),
+    seo: normSeo(r.seo), categories: normCategories(r.categories), schedule: normSchedule(r.schedule), auth: normAuth(r.auth), ai: normAi(r.ai), templates: normTemplates(r.templates),
     css: sanitizeCss(typeof cssRaw === 'string' ? cssRaw : ''),
   };
 }
@@ -418,6 +659,7 @@ export function configToRows(c: SiteConfig): Record<ConfigKey, Record<string, un
   return {
     theme: { ...c.theme }, texts: { ...c.texts }, nav: { items: c.nav }, home: { ...c.home },
     features: { ...c.features }, branding: { ...c.branding }, custom_css: { css: c.css },
+    seo: { ...c.seo }, categories: { ...c.categories }, schedule: { ...c.schedule }, auth: { ...c.auth }, ai: { ...c.ai }, templates: { ...c.templates },
   };
 }
 
@@ -456,6 +698,24 @@ export function validateDraft(c: SiteConfig): string[] {
   }
   c.branding.social.forEach((s) => { if (!/^https:\/\/[^\s\\]+$/.test(s.url.trim())) errs.push(`${SOCIAL_PLATFORMS[s.platform]}: keçid https:// ilə başlamalıdır`); });
   if (c.features.maintenance.enabled && !c.features.maintenance.message.trim()) errs.push('Texniki iş rejimi aktivdir, lakin mətni boşdur');
+  if (b.startsAt && b.endsAt && Date.parse(b.endsAt) <= Date.parse(b.startsAt)) errs.push('Elan zolağı: bitmə vaxtı başlama vaxtından sonra olmalıdır');
+  if (c.home.hero.mode === 'image' && !c.home.hero.imageUrl.trim()) errs.push('Ana səhifə fonu “Şəkil” seçilib, lakin şəkil yüklənməyib');
+  for (const id of SEO_PAGE_IDS) {
+    const img = c.seo.pages[id]?.image;
+    if (img && !/^https:\/\//.test(img)) errs.push('SEO: paylaşım şəkli https:// ilə başlamalıdır');
+  }
+  const bellKeys = new Set<string>();
+  for (const x of c.schedule.bells) {
+    if (!TIME_RE.test(x.start) || !TIME_RE.test(x.end)) errs.push(`Zəng cədvəli, ${x.shift}-ci növbə ${x.lesson}-ci dərs: vaxt SS:DD formatında olmalıdır`);
+    else if (x.start >= x.end) errs.push(`Zəng cədvəli, ${x.shift}-ci növbə ${x.lesson}-ci dərs: bitmə başlamadan sonra olmalıdır`);
+    if (bellKeys.has(`${x.shift}|${x.lesson}`)) errs.push(`Zəng cədvəli: ${x.shift}-ci növbədə ${x.lesson}-ci dərs təkrarlanır`);
+    bellKeys.add(`${x.shift}|${x.lesson}`);
+  }
+  for (const d of c.auth.allowedDomains) if (!DOMAIN_RE.test(d)) errs.push(`Qeydiyyat: “${d}” düzgün domen deyil`);
+  for (const [k, v] of Object.entries(c.templates)) {
+    const bad = unknownPlaceholders(v, TEMPLATE_BY_KEY.get(k)?.vars ?? []);
+    if (bad.length) errs.push(`Bildiriş şablonu “${TEMPLATE_BY_KEY.get(k)?.group} / ${TEMPLATE_BY_KEY.get(k)?.label}”: naməlum yer tutucu {${bad[0]}}`);
+  }
   const open = (c.css.match(/\{/g) ?? []).length, close = (c.css.match(/\}/g) ?? []).length;
   if (open !== close) errs.push('Xüsusi CSS-də { və } sayı bərabər deyil');
   return errs;

@@ -4,6 +4,7 @@ import { supabase, isConfigured, NotConfiguredError } from '@/lib/supabase';
 import { fetchProfile, updateOwnProfile, type ProfileUpdate } from '@/services/profiles';
 import { isValidPlacement } from '@/data/timetable';
 import { ALLOWED_EMAIL_DOMAINS } from '@/config/site';
+import { getSavedConfig } from '@/services/siteConfig';
 import { isEmailDomainAllowed } from '@/lib/emailDomain';
 import type { AuthUser, Role, UserProfile } from '@/types';
 
@@ -114,8 +115,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     async register(input) {
       if (!isConfigured) throw new NotConfiguredError();
-      if (!isValidPlacement(input.specialty, input.group)) throw invalidPlacement();
-      if (!isEmailDomainAllowed(input.email, ALLOWED_EMAIL_DOMAINS)) throw Object.assign(new Error('email-domain-not-allowed'), { code: 'email-domain-not-allowed' });
+      // Admin qaydaları (Görünüş → Qeydiyyat); domen siyahısı boşdursa env dəyəri qüvvədədir. Seçilmiş ixtisas/qrup cütü həmişə düzgün olmalıdır.
+      const rules = getSavedConfig().auth;
+      const domains = rules.allowedDomains.length ? rules.allowedDomains : ALLOWED_EMAIL_DOMAINS;
+      if (input.group ? !isValidPlacement(input.specialty, input.group) : (rules.requireGroup || (rules.requireSpecialty && !input.specialty))) throw invalidPlacement();
+      if (!isEmailDomainAllowed(input.email, domains)) throw Object.assign(new Error('email-domain-not-allowed'), { code: 'email-domain-not-allowed' });
       // Profil sətri verilənlər bazasındakı tətik ilə yaranır; rol həmişə "student"-dir (metadata-dan oxunmur).
       const { data, error } = await supabase.auth.signUp({
         email: input.email.trim(),

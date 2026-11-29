@@ -132,6 +132,37 @@ function parseMessages(body: unknown): ChatMessage[] | ErrCode {
 }
 
 // ---------------------------------------------------------------------------
+// Admin tənzimləməsi: köməkçinin adı və üslubu (site_config.ai, ictimai oxunur). 60 san. keş; xəta halında standart.
+// ---------------------------------------------------------------------------
+const TONE_NOTES: Record<string, string> = {
+  formal: 'Üslub: rəsmi və nəzakətli; "siz" xitabı, sadə və dəqiq cümlələr.',
+  friendly: 'Üslub: isti və səmimi, həvəsləndirici; yenə də dəqiq və hörmətli ol.',
+  brief: 'Üslub: qısa və konkret; əvvəlcə cavab, sonra yalnız lazım olan izah.',
+};
+let aiCache: { at: number; name: string; tone: string } | null = null;
+async function loadAiSettings(): Promise<{ name: string; tone: string }> {
+  if (aiCache && Date.now() - aiCache.at < 60_000) return aiCache;
+  const fallback = { name: '', tone: 'default' };
+  const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
+  const key = process.env.SUPABASE_ANON_KEY ?? process.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? process.env.VITE_SUPABASE_ANON_KEY;
+  if (!url || !key) return fallback;
+  try {
+    const headers: Record<string, string> = { apikey: key, Accept: 'application/json' };
+    if (key.startsWith('eyJ')) headers.Authorization = `Bearer ${key}`;
+    const res = await fetch(`${url.replace(/\/$/, '')}/rest/v1/site_config?select=value&key=eq.ai&limit=1`, { headers, signal: AbortSignal.timeout(RETRIEVAL_TIMEOUT_MS) });
+    if (!res.ok) return fallback;
+    const rows: unknown = await res.json();
+    const v = Array.isArray(rows) ? (rows[0] as { value?: Record<string, unknown> } | undefined)?.value : undefined;
+    const rawName = typeof v?.name === 'string' ? v.name : '';
+    // Ad prompt-a düşür: yalnız hərf/rəqəm/boşluq/tire, ≤40 simvol (sətir sonu, dırnaq, təlimat yazmaq mümkün deyil).
+    const name = rawName.replace(/[^\p{L}\p{N} \-.]/gu, '').trim().slice(0, 40);
+    const tone = typeof v?.tone === 'string' && v.tone in TONE_NOTES ? v.tone : 'default';
+    aiCache = { at: Date.now(), name, tone };
+    return aiCache;
+  } catch { return fallback; }
+}
+
+// ---------------------------------------------------------------------------
 // RAG: ictimai material mətnlərindən axtarış (Supabase RPC, RLS altında)
 // ---------------------------------------------------------------------------
 async function retrieve(query: string): Promise<Hit[]> {
@@ -318,9 +349,12 @@ export async function POST(request: Request): Promise<Response> {
 
   const found = await retrieve(query);
   const { sources, context } = groupSources(found);
+  const ai = await loadAiSettings();
+  const prompt = ai.name ? SYSTEM_PROMPT.replaceAll('"Sosial İş AI"', `"${ai.name}"`) : SYSTEM_PROMPT;
+  const styled = TONE_NOTES[ai.tone] ? `${prompt}\n\n${TONE_NOTES[ai.tone]}` : prompt;
   const system = context
-    ? `${SYSTEM_PROMPT}\n\n<kontekst>\n${context}\n</kontekst>`
-    : `${SYSTEM_PROMPT}\n\n${NO_SOURCE_NOTE}`;
+    ? `${styled}\n\n<kontekst>\n${context}\n</kontekst>`
+    : `${styled}\n\n${NO_SOURCE_NOTE}`;
 
   const result = await askGroq(apiKey, system, messages);
   if (!result.ok) return fail(result.code, result.retryAfter ? { 'Retry-After': result.retryAfter } : {});

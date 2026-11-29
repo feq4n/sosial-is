@@ -89,11 +89,11 @@ describe('idxal / ixrac / yoxlama', () => {
     const c = normalizeConfig({ theme: { light: { brand: '#123456' } }, texts: { 'home.hero.login': 'X' } });
     expect(importConfig(exportConfig(c))).toEqual(c);
     expect(changedKeys(DEFAULT_CONFIG, c).sort()).toEqual(['texts', 'theme']);
-    expect(Object.keys(configToRows(c)).length).toBe(7);
+    expect(Object.keys(configToRows(c)).length).toBe(13);
   });
   it('səhv fayl rədd olunur', () => { expect(() => importConfig('xx')).toThrow(); expect(() => importConfig('{"a":1}')).toThrow(); });
   it('validateDraft səhvləri tapır', () => {
-    const c = { ...DEFAULT_CONFIG, nav: [{ id: 'a', label: 'X', to: 'javascript:1', visible: true }], css: 'a{', features: { ...DEFAULT_CONFIG.features, banner: { enabled: true, text: '', url: '', tone: 'brand' as const } } };
+    const c = { ...DEFAULT_CONFIG, nav: [{ id: 'a', label: 'X', to: 'javascript:1', visible: true }], css: 'a{', features: { ...DEFAULT_CONFIG.features, banner: { enabled: true, text: '', url: '', tone: 'brand' as const, startsAt: '', endsAt: '' } } };
     expect(validateDraft(c).length).toBe(3);
     expect(validateDraft(DEFAULT_CONFIG)).toEqual([]);
   });

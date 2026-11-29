@@ -14,6 +14,7 @@
  *  - warning : ehtimal olunan səhv (toqquşma, təkrar…); admin baxıb təsdiqləməlidir;
  *  - note    : məlumat xarakterli (avtomatik düzəliş, oxşar adlar…).
  */
+import { getSlots } from '@/lib/bells';
 import type { CellValue, Sheet, Workbook } from './xlsx';
 import type { Group, Lesson, LessonKind, LessonWeek, TimetableData } from '@/data/timetable';
 import fixes from '@/data/timetable-fixes.json';
@@ -74,11 +75,8 @@ export const WEEK_LABELS: Record<LessonWeek, string> = { all: 'Hər həftə', up
 export const SUBGROUP_LABELS = ['Hamısı', '1-ci', '2-ci'] as const;
 export const KIND_LABELS: LessonKind[] = ['Mühazirə', 'Seminar', 'Praktika'];
 
-/** Rəsmi zəng cədvəli: (dərs №, başlama, bitmə) → növbə. */
-const SLOTS = new Map<string, 1 | 2>([
-  ['1|09:00|10:20', 1], ['2|10:30|11:50', 1], ['3|12:00|13:20', 1], ['4|13:30|14:50', 1],
-  ['1|13:30|14:50', 2], ['2|15:00|16:20', 2], ['3|16:30|17:50', 2],
-]);
+/** Rəsmi zəng cədvəli (admin paneldən dəyişdirilə bilər, bax: lib/bells.ts): (dərs №, başlama, bitmə) → növbə. */
+const SLOTS = { has: (k: string) => getSlots().has(k), get: (k: string) => getSlots().get(k) };
 const GROUP_RE = /^(\p{L}{2,12})(\d{2})\/(\d{2})SB$/u;
 const DEFAULT_SPECIALTY_ORDER = ['KŞATS', 'KŞŞİ', 'Sİ'];
 const ROMAN: Record<string, number> = { I: 1, II: 2, III: 3, IV: 4 };

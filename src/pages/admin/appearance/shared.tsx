@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
 import { Card } from '@/components/ui';
+import { normalizeHex } from '@/lib/color';
+import { toLocalInput } from '@/utils/format';
 import type { SiteConfig } from '@/lib/siteConfig';
 
 export type Updater = (fn: (d: SiteConfig) => SiteConfig) => void;
@@ -42,3 +44,19 @@ export function moveItem<T>(list: T[], i: number, dir: -1 | 1): T[] {
 export const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
 export const selectCls = 'w-full rounded-xl border border-field-line bg-field px-3.5 py-2.5 text-[0.95rem] text-ink transition focus:border-brand';
+
+/** ISO (UTC) → <input type="datetime-local"> dəyəri (cihazın vaxt qurşağı ilə) və əksi. */
+export const isoToLocal = (iso: string): string => (iso ? toLocalInput(iso) : '');
+export const localToIso = (v: string): string => { if (!v) return ''; const t = new Date(v).getTime(); return Number.isFinite(t) ? new Date(t).toISOString() : ''; };
+
+export function ColorInput({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="grid gap-1.5 text-sm font-semibold">
+      {label}
+      <span className="flex items-center gap-2">
+        <input type="color" value={normalizeHex(value)} onChange={(e) => onChange(normalizeHex(e.target.value))} className="size-11 cursor-pointer rounded-lg border border-field-line bg-field p-0.5" />
+        <span className="tabular font-mono text-xs font-normal text-muted">{normalizeHex(value)}</span>
+      </span>
+    </label>
+  );
+}

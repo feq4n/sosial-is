@@ -5,9 +5,16 @@ import { Badge, Button, ErrorBanner, PageHeader } from '@/components/ui';
 import { useSeo } from '@/hooks/useSeo';
 import { isConfigured } from '@/lib/supabase';
 import { changedKeys, configToRows, normalizeConfig, validateDraft, type SiteConfig } from '@/lib/siteConfig';
-import { removeSiteAssetByUrl, saveSiteConfig, setPreviewConfig, useSavedConfig } from '@/services/siteConfig';
+import { removeSiteAssetByUrl, restoreConfigVersion, saveSiteConfig, setPreviewConfig, useSavedConfig, type ConfigVersion } from '@/services/siteConfig';
+import { formatDateTime } from '@/utils/format';
 import { friendlyError } from '@/utils/errors';
 import { AdvancedTab } from './appearance/AdvancedTab';
+import { AiTab } from './appearance/AiTab';
+import { AuthTab } from './appearance/AuthTab';
+import { ContentTab } from './appearance/ContentTab';
+import { HistoryTab } from './appearance/HistoryTab';
+import { NotifyTab } from './appearance/NotifyTab';
+import { SeoTab } from './appearance/SeoTab';
 import { BrandTab } from './appearance/BrandTab';
 import { ColorsTab } from './appearance/ColorsTab';
 import { FeaturesTab } from './appearance/FeaturesTab';
@@ -18,7 +25,9 @@ import { TextsTab } from './appearance/TextsTab';
 
 const TABS = [
   { id: 'colors', label: 'Rənglər' }, { id: 'look', label: 'Şrift və forma' }, { id: 'texts', label: 'Mətnlər' }, { id: 'nav', label: 'Menyu' },
-  { id: 'home', label: 'Ana səhifə' }, { id: 'features', label: 'Funksiyalar' }, { id: 'brand', label: 'Brend' }, { id: 'advanced', label: 'CSS və ehtiyat' },
+  { id: 'home', label: 'Ana səhifə' }, { id: 'features', label: 'Funksiyalar' }, { id: 'brand', label: 'Brend' },
+  { id: 'seo', label: 'SEO' }, { id: 'content', label: 'Kateqoriya və zəng' }, { id: 'auth', label: 'Qeydiyyat' }, { id: 'notify', label: 'Bildirişlər' }, { id: 'ai', label: 'Sosial İş AI' },
+  { id: 'advanced', label: 'CSS və ehtiyat' }, { id: 'history', label: 'Tarixçə' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 
@@ -33,6 +42,7 @@ export default function AdminAppearance() {
   const [tab, setTab] = useState<TabId>('colors');
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
+  const [note, setNote] = useState('');
 
   useEffect(() => { if (!touched.current) setDraft(saved); }, [saved]);
 
@@ -52,12 +62,18 @@ export default function AdminAppearance() {
     setSaving(true);
     const before = saved.branding;
     try {
-      await saveSiteConfig(draft);
+      const { historySaved } = await saveSiteConfig(draft, note);
+      setNote('');
       touched.current = false;
       const now = normalizeConfig(configToRows(draft)).branding;
       for (const u of [before.logoUrl, before.faviconUrl]) if (u && u !== now.logoUrl && u !== now.faviconUrl) void removeSiteAssetByUrl(u);
-      toast.success('Tənzimləmələr saxlanıldı və saytda tətbiq olundu');
+      toast.success(historySaved ? 'Tənzimləmələr saxlanıldı və saytda tətbiq olundu' : 'Saxlanıldı, lakin köhnə versiya tarixçəyə yazılmadı (20261129000002 miqrasiyası tətbiq olunubmu?)');
     } catch (e) { setErr(friendlyError(e)); } finally { setSaving(false); }
+  };
+  const restore = async (v: ConfigVersion) => {
+    touched.current = false;
+    const { historySaved } = await restoreConfigVersion(v.id, formatDateTime(v.createdAt));
+    toast.success(historySaved ? 'Köhnə versiya bərpa olundu' : 'Bərpa olundu, lakin hazırkı vəziyyət tarixçəyə yazılmadı');
   };
   const discard = () => { touched.current = false; setDraft(saved); setErr(''); };
 
@@ -71,7 +87,8 @@ export default function AdminAppearance() {
             {dirty ? <Badge tone="warn">Saxlanılmamış dəyişikliklər: {changedKeys(saved, preview).length || 1} bölmə</Badge> : <Badge tone="success">Hamısı saxlanılıb</Badge>}
             {!isConfigured && <Badge>Baza qoşulmayıb: yalnız önizləmə</Badge>}
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <input aria-label="Dəyişiklik qeydi (ixtiyari)" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="Qeyd (məs. qəbul elanı əlavə olundu)" className="min-h-9 w-56 rounded-lg border border-field-line bg-field px-3 text-sm" />
             <Button variant="secondary" size="sm" onClick={discard} disabled={!dirty || saving}><Undo2 className="size-4" aria-hidden />Ləğv et</Button>
             <Button size="sm" onClick={() => void save()} loading={saving} disabled={!dirty}><Save className="size-4" aria-hidden />Yadda saxla</Button>
           </div>
@@ -94,7 +111,13 @@ export default function AdminAppearance() {
         {tab === 'home' && <HomeTab {...tabProps} />}
         {tab === 'features' && <FeaturesTab {...tabProps} />}
         {tab === 'brand' && <BrandTab {...tabProps} />}
+        {tab === 'seo' && <SeoTab {...tabProps} />}
+        {tab === 'content' && <ContentTab {...tabProps} />}
+        {tab === 'auth' && <AuthTab {...tabProps} />}
+        {tab === 'notify' && <NotifyTab {...tabProps} />}
+        {tab === 'ai' && <AiTab {...tabProps} />}
         {tab === 'advanced' && <AdvancedTab {...tabProps} setDraftAll={setDraftAll} />}
+        {tab === 'history' && <HistoryTab dirty={dirty} restore={restore} />}
       </div>
     </>
   );

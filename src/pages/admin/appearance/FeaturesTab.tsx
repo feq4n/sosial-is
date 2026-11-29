@@ -1,6 +1,6 @@
-import { CheckField, SelectField, TextArea, TextField } from '@/components/ui';
-import { isSafeUrl, type BannerTone, type FeaturesConfig, type MaintenanceConfig } from '@/lib/siteConfig';
-import { Panel, type TabProps } from './shared';
+import { Badge, CheckField, SelectField, TextArea, TextField } from '@/components/ui';
+import { isBannerLive, isSafeUrl, type BannerTone, type FeaturesConfig, type MaintenanceConfig } from '@/lib/siteConfig';
+import { isoToLocal, localToIso, Panel, type TabProps } from './shared';
 
 export function FeaturesTab({ draft, update }: TabProps) {
   const f = draft.features;
@@ -30,6 +30,15 @@ export function FeaturesTab({ draft, update }: TabProps) {
         <SelectField label="Rəng" value={f.banner.tone} onChange={(e) => setBanner({ tone: e.target.value as BannerTone })}>
           <option value="brand">Əsas rəng</option><option value="warn">Xəbərdarlıq</option><option value="danger">Təcili (qırmızı)</option>
         </SelectField>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <TextField label="Başlama vaxtı (ixtiyari)" type="datetime-local" value={isoToLocal(f.banner.startsAt)} onChange={(e) => setBanner({ startsAt: localToIso(e.target.value) })} hint="Boş = dərhal" />
+          <TextField label="Bitmə vaxtı (ixtiyari)" type="datetime-local" value={isoToLocal(f.banner.endsAt)} onChange={(e) => setBanner({ endsAt: localToIso(e.target.value) })} hint="Boş = əl ilə söndürənədək"
+            error={f.banner.startsAt && f.banner.endsAt && Date.parse(f.banner.endsAt) <= Date.parse(f.banner.startsAt) ? 'Bitmə başlamadan sonra olmalıdır' : undefined} />
+        </div>
+        {f.banner.enabled && f.banner.text && (isBannerLive(f.banner)
+          ? <Badge tone="success">İndi saytda görünür</Badge>
+          : <Badge tone="warn">{f.banner.startsAt && Date.now() < Date.parse(f.banner.startsAt) ? 'Hələ başlamayıb: vaxtı çatanda avtomatik görünəcək' : 'Müddəti bitib: saytda görünmür'}</Badge>)}
+        <p className="text-xs text-muted">Vaxt cihazınızın saat qurşağı ilə daxil edilir. Zolaq başlama və bitmə anında səhifəni yeniləmədən avtomatik görünür və itir.</p>
       </Panel>
       <div className="lg:col-span-2">
         <Panel title="Texniki iş rejimi" text="Aktiv olduqda admin və redaktordan başqa hamı yalnız aşağıdakı mətni görür (giriş səhifəsi açıq qalır ki, siz daxil ola biləsiniz). Bu, interfeysi bağlayır; verilənlərin özü Supabase səviyyəsində qorunmağa davam edir.">

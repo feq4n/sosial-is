@@ -35,7 +35,7 @@ export function AdvancedTab({ draft, update, setDraftAll }: TabProps & { setDraf
         </div>
         {err && <ErrorBanner>{err}</ErrorBanner>}
       </Panel>
-      <Panel title="Hər şeyi sıfırla" text="Rəng, şrift, mətn, menyu, ana səhifə, funksiya və brend tənzimləmələri standarta qayıdır (saxlamaq üçün düyməyə basmalısınız).">
+      <Panel title="Hər şeyi sıfırla" text="Rəng, şrift, mətn, menyu, ana səhifə, funksiya və brend tənzimləmələri standarta qayıdır (saxlamaq üçün düyməyə basmalısınız). Saxladıqdan sonra “Tarixçə” bölməsindən köhnə vəziyyətə bir kliklə qayıda bilərsiniz.">
         <div><Button variant="danger" onClick={() => setConfirm(true)}><RotateCcw className="size-4" aria-hidden />Standarta qaytar</Button></div>
       </Panel>
       <ConfirmDialog open={confirm} title="Hər şey standarta qayıtsın?" text="Qaralamadakı bütün tənzimləmələr silinəcək. Yadda saxlamasanız, saytda heç nə dəyişmir." confirmLabel="Standarta qaytar"

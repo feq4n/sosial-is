@@ -4,19 +4,19 @@ import { ArrowLeft, CalendarCheck } from 'lucide-react';
 import { useAsync } from '@/hooks/useAsync';
 import { useRealtime } from '@/hooks/useRealtime';
 import { useSeo } from '@/hooks/useSeo';
-import { useText } from '@/services/siteConfig';
+import { useCategoryMaps, useText } from '@/services/siteConfig';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/Toast';
 import { eventsApi, isSampleMode } from '@/services/content';
 import { cancelRegistration, isRegistered, registerForEvent } from '@/services/personal';
 import { EventCard, MetaRow } from '@/components/cards';
 import { Badge, Button, ButtonLink, EmptyState, ErrorState, ListSkeleton, PageHeader, SampleNotice, SelectField, Skeleton } from '@/components/ui';
-import { eventCategories } from '@/utils/labels';
 import { formatDateTime } from '@/utils/format';
 import { friendlyError } from '@/utils/errors';
 import type { EventCategory } from '@/types';
 
 export function Events() {
+  const cats = useCategoryMaps();
   const t = useText();
   useSeo('Tədbirlər', 'ADPK ixtisaslarının seminar, konfrans və könüllülük tədbirləri.');
   const { data, loading, error, reload, refresh } = useAsync(() => eventsApi.list(), []);
@@ -33,7 +33,7 @@ export function Events() {
     <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
       <PageHeader title={t('page.events.title')} text={t('page.events.text')} />
       {isSampleMode && <SampleNotice />}
-      <div className="mb-6 max-w-xs"><SelectField label="Kateqoriya" value={cat} onChange={(e) => setCat(e.target.value as '' | EventCategory)}><option value="">Hamısı</option>{Object.entries(eventCategories).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</SelectField></div>
+      <div className="mb-6 max-w-xs"><SelectField label="Kateqoriya" value={cat} onChange={(e) => setCat(e.target.value as '' | EventCategory)}><option value="">Hamısı</option>{Object.entries(cats.events).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</SelectField></div>
       {loading ? <ListSkeleton /> : error ? <ErrorState message={error} onRetry={reload} /> : (
         <>
           {upcoming.length ? <div className="grid gap-4 md:grid-cols-2">{upcoming.map((e) => <EventCard key={e.id} e={e} />)}</div> :
@@ -51,6 +51,7 @@ export function Events() {
 }
 
 export function EventDetail() {
+  const cats = useCategoryMaps();
   const { id = '' } = useParams();
   const { data, loading, error, reload } = useAsync(() => eventsApi.get(id), [id]);
   const { user, profile } = useAuth();
@@ -77,7 +78,7 @@ export function EventDetail() {
       {loading ? <div className="grid gap-3"><Skeleton className="h-8 w-3/4" /><Skeleton className="h-32" /></div> : error ? <ErrorState message={error} onRetry={reload} /> :
         !data ? <EmptyState title="Tədbir tapılmadı" action={<ButtonLink to="/events">Tədbirlərə qayıt</ButtonLink>} /> : (
           <>
-            <Badge tone="brand">{eventCategories[data.category]}</Badge>
+            <Badge tone={cats.eventTone(data.category)}>{cats.events[data.category]}</Badge>
             <h1 className="mt-3 text-3xl font-extrabold sm:text-4xl">{data.title}</h1>
             <div className="mt-4 grid gap-1.5"><MetaRow icon="date">{formatDateTime(data.startsAt)}</MetaRow><MetaRow icon="place">{data.location}</MetaRow></div>
             <p className="mt-6 whitespace-pre-line leading-relaxed">{data.description}</p>

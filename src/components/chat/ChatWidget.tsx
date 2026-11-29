@@ -1,3 +1,4 @@
+import { useAiConfig } from '@/services/siteConfig';
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
@@ -7,14 +8,13 @@ import { useAuth } from '@/context/AuthContext';
 import { CHAT_PUBLIC } from '@/config/site';
 import { Markdown } from './Markdown';
 import {
-  ChatError, MAX_MESSAGE_CHARS, SUGGESTIONS, clearHistory, formatTime, loadHistory, newId, saveHistory, sendChat,
+  ChatError, MAX_MESSAGE_CHARS, clearHistory, formatTime, loadHistory, newId, saveHistory, sendChat,
   type ChatMsg,
 } from '@/lib/chat';
 
 /** Çatın göstərilmədiyi yollar: admin paneli, giriş/qeydiyyat və formlar. */
 const HIDDEN = [/^\/admin(\/|$)/, /^\/(login|register|forgot-password|reset-password)$/, /^\/f\//, /^\/dashboard\/forms\//];
 
-const GREETING = 'Salam! Mən Sosial İş AI-yam, sosial iş üzrə tədris köməkçisi. Mövzuları izah edə, imtahana hazırlığa kömək edə və saytdakı materiallardan mənbə göstərə bilərəm. AI səhv edə bilər, vacib məlumatı yoxlayın.';
 
 function TypingIndicator() {
   return (
@@ -105,6 +105,7 @@ function AssistantMessage({ m, isLast, busy, onRegenerate }: { m: ChatMsg; isLas
 }
 
 export default function ChatWidget() {
+  const ai = useAiConfig();
   const { pathname } = useLocation();
   const panelId = useId();
   const [open, setOpen] = useState(false);
@@ -236,7 +237,7 @@ export default function ChatWidget() {
       <button
         ref={launcherRef}
         type="button"
-        aria-label={open ? 'Sosial İş AI söhbətini bağla' : 'Sosial İş AI söhbətini aç'}
+        aria-label={open ? `${ai.name} söhbətini bağla` : `${ai.name} söhbətini aç`}
         aria-expanded={canChat ? open : notice}
         aria-controls={canChat ? panelId : `${panelId}-notice`}
         onClick={() => (canChat ? setOpen((o) => !o) : setNotice((n) => !n))}
@@ -253,7 +254,7 @@ export default function ChatWidget() {
           <motion.div
             id={`${panelId}-notice`}
             role="alertdialog"
-            aria-label="Sosial İş AI hazırlıq mərhələsindədir"
+            aria-label={`${ai.name} hazırlıq mərhələsindədir`}
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 8 }}
@@ -264,7 +265,7 @@ export default function ChatWidget() {
               <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand text-brand-ink" aria-hidden><Sparkles className="size-5" /></span>
               <div className="min-w-0 flex-1">
                 <h2 className="font-display text-base font-bold leading-tight">Xidmət hazırlıq mərhələsindədir</h2>
-                <p className="mt-1 text-sm leading-relaxed text-muted">Sosial İş AI köməkçisi hazırda sınaq mərhələsindədir və hələlik istifadəyə verilməyib. Yaxın vaxtda əlçatan olacaq.</p>
+                <p className="mt-1 text-sm leading-relaxed text-muted">{ai.name} köməkçisi hazırda sınaq mərhələsindədir və hələlik istifadəyə verilməyib. Yaxın vaxtda əlçatan olacaq.</p>
               </div>
               <IconBtn label="Bağla" onClick={() => setNotice(false)}><X className="size-5" aria-hidden /></IconBtn>
             </div>
@@ -274,7 +275,7 @@ export default function ChatWidget() {
           <motion.section
             id={panelId}
             role="dialog"
-            aria-label="Sosial İş AI söhbəti"
+            aria-label={`${ai.name} söhbəti`}
             initial={{ opacity: 0, y: 16, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.98 }}
@@ -284,7 +285,7 @@ export default function ChatWidget() {
             <header className="flex items-center gap-2 border-b border-line bg-brand-soft px-3 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))]">
               <span className="grid size-9 place-items-center rounded-full bg-brand text-brand-ink" aria-hidden><Sparkles className="size-5" /></span>
               <div className="min-w-0 flex-1">
-                <h2 className="truncate font-display text-base font-bold leading-tight">Sosial İş AI</h2>
+                <h2 className="truncate font-display text-base font-bold leading-tight">{ai.name}</h2>
                 <p className="truncate text-xs text-muted">Tədris köməkçisi · ADPK</p>
               </div>
               <IconBtn label="Yeni söhbət" onClick={() => reset(true)}><SquarePen className="size-[1.15rem]" aria-hidden /></IconBtn>
@@ -295,9 +296,9 @@ export default function ChatWidget() {
             <div ref={listRef} role="log" aria-live="polite" aria-relevant="additions" aria-label="Söhbət" className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-4">
               {empty && (
                 <div className="space-y-3">
-                  <div className="max-w-[92%] rounded-2xl rounded-bl-md bg-surface-2 px-3.5 py-2.5 text-[0.92rem] leading-relaxed">{GREETING}</div>
+                  <div className="max-w-[92%] rounded-2xl rounded-bl-md bg-surface-2 px-3.5 py-2.5 text-[0.92rem] leading-relaxed">{ai.greeting}</div>
                   <ul className="flex flex-wrap gap-2" aria-label="Nümunə suallar">
-                    {SUGGESTIONS.map((s) => (
+                    {ai.samples.map((s) => (
                       <li key={s}>
                         <button type="button" onClick={() => send(s)} disabled={busy}
                           className="rounded-full border border-line bg-surface px-3 py-1.5 text-left text-sm font-semibold text-brand transition hover:bg-brand-soft disabled:opacity-50">
