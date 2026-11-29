@@ -130,6 +130,12 @@ body:has(.studio-bottom-nav) .toast-stack { bottom: calc(max(1rem, env(safe-area
   body:has(.studio-bottom-nav) .chat-pop { bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 10rem); }
 }
 
+/* Sütun şablonu verilməyən `grid` tək "auto" sütun yaradır: uzun başlıq, e-poçt və ya `truncate` mətn bütün səhifəni yana genişləndirirdi.
+   minmax(0, 1fr) sütunu konteynerin eninə sıxır; `grid-cols-*` / `md:grid-cols-*` utility-ləri (utilities qatı) bunu yenə də əzir. */
+@layer base {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+}
+
 html { scroll-behavior: smooth; }
 body {
   background: var(--bg);
@@ -137,6 +143,8 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  /* Çox uzun söz (e-poçt, keçid, uzun ad) kartdan çıxmasın: yalnız sığmayan sözlər qırılır. */
+  overflow-wrap: break-word;
 }
 h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0.02em; }
 
