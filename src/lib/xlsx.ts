@@ -1,5 +1,5 @@
 /**
- * Minimal .xlsx oxuyucu və yazıcı (yalnız `jszip` ilə; əlavə Excel kitabxanası tələb olunmur).
+ * Minimal .xlsx oxuyucu və yazıcı (öz kiçik zip modulu ilə, bax: lib/zip.ts; əlavə Excel kitabxanası tələb olunmur).
  *
  * Oxuyucu: vərəqlərin dəyərlərini (mətn, ədəd, məntiqi) qaytarır. Düsturlar üçün Excel-in yaddaşa yazdığı
  * son nəticə oxunur (openpyxl `data_only=True` ilə eyni). Üslublar, rənglər, birləşdirilmiş xanalar nəzərə alınmır.
@@ -8,6 +8,8 @@
  */
 
 export type CellValue = string | number | boolean | null;
+
+import { readZip, writeZip, type ZipReader } from '@/lib/zip';
 
 export class XlsxError extends Error {
   constructor(message: string) { super(message); this.name = 'XlsxError'; }
@@ -136,17 +138,17 @@ export async function readXlsx(input: ArrayBuffer | Uint8Array): Promise<Workboo
       : 'Bu fayl .xlsx formatında deyil. Yalnız Excel İş Kitabı (.xlsx) qəbul edilir.');
   }
 
-  const { default: JSZip } = await import('jszip');
-  let zip: Awaited<ReturnType<typeof JSZip.loadAsync>>;
-  try { zip = await JSZip.loadAsync(bytes); } catch { throw new XlsxError('Fayl zədəlidir və ya Excel faylı deyil.'); }
+  let zip: ZipReader;
+  try { zip = readZip(bytes); } catch { throw new XlsxError('Fayl zədəlidir və ya Excel faylı deyil.'); }
 
   const read = async (path: string) => {
-    const f = zip.file(path);
-    if (!f) return null;
+    if (!zip.has(path)) return null;
     // Zip bombasından qorunma: açmazdan ƏVVƏL elan edilmiş açılmış ölçü yoxlanılır (sıxılmış fayl 10 MB-dan kiçik ola bilər).
-    const declared = (f as unknown as { _data?: { uncompressedSize?: number } })._data?.uncompressedSize;
+    const declared = zip.size(path);
     if (typeof declared === 'number' && declared > MAX_XML_CHARS * 2) throw new XlsxError('Faylın daxili məzmunu həddindən artıq böyükdür.');
-    const s = await f.async('string');
+    let s: string | null;
+    try { s = await zip.text(path); } catch { throw new XlsxError('Fayl zədəlidir və ya Excel faylı deyil.'); }
+    if (s === null) return null;
     if (s.length > MAX_XML_CHARS) throw new XlsxError('Faylın daxili məzmunu həddindən artıq böyükdür.');
     return s;
   };
@@ -241,9 +243,9 @@ const STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
 
 /** Verilən vərəqlərdən `.xlsx` faylı (bayt massivi) yaradır. */
 export async function writeXlsx(sheets: WriteSheet[]): Promise<Uint8Array> {
-  const { default: JSZip } = await import('jszip');
-  const zip = new JSZip();
-  zip.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+  const files: Record<string, string> = {};
+  const put = (name: string, text: string) => { files[name] = text; };
+  put('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
     + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
     + '<Default Extension="xml" ContentType="application/xml"/>'
@@ -251,17 +253,17 @@ export async function writeXlsx(sheets: WriteSheet[]): Promise<Uint8Array> {
     + '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
     + sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')
     + '</Types>');
-  zip.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+  put('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
     + '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
-  zip.file('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+  put('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
     + `<sheets>${sheets.map((s, i) => `<sheet name="${esc(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`);
-  zip.file('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+  put('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
     + sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')
     + `<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`);
-  zip.file('xl/styles.xml', STYLES);
-  sheets.forEach((s, i) => zip.file(`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s, i + 1)));
-  return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+  put('xl/styles.xml', STYLES);
+  sheets.forEach((s, i) => put(`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s, i + 1)));
+  return writeZip(files);
 }

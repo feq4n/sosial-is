@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import { LayoutDashboard, LogIn, Menu, X } from 'lucide-react';
 import { Logo } from '@/components/Logo';
 import { SiteBanner } from '@/components/SiteBanner';
@@ -60,13 +60,13 @@ export default function PublicLayout() {
         </div>
         <AnimatePresence>
           {open && (
-            <motion.nav id="mobile-nav" aria-label="Mobil naviqasiya" className="overflow-hidden border-t border-line bg-bg xl:hidden"
+            <m.nav id="mobile-nav" aria-label="Mobil naviqasiya" className="overflow-hidden border-t border-line bg-bg xl:hidden"
               initial={reduce ? false : { height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}>
               <div className="grid gap-1 p-4">
                 {links.map((l) => renderLink(l, ({ isActive }) => cx(linkCls({ isActive }), 'py-3 text-base')))}
                 <Link to={user ? '/dashboard' : '/login'} className={btnClass('primary', 'md', 'mt-2')}>{user ? t('layout.cabinet') : t('layout.login')}</Link>
               </div>
-            </motion.nav>
+            </m.nav>
           )}
         </AnimatePresence>
       </header>

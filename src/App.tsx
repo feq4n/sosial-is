@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter } from 'react-router-dom';
-import { MotionConfig } from 'motion/react';
+import { domAnimation, LazyMotion, MotionConfig } from 'motion/react';
 import { AuthProvider } from '@/context/AuthContext';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { ToastProvider } from '@/components/Toast';
@@ -28,6 +28,7 @@ export default function App() {
   useTimetable();
   return (
     <BrowserRouter>
+      <LazyMotion features={domAnimation} strict>
       <MotionConfig reducedMotion="user">
         <ThemeProvider>
           <SiteConfigEffects />
@@ -39,6 +40,7 @@ export default function App() {
           </AuthProvider>
         </ThemeProvider>
       </MotionConfig>
+      </LazyMotion>
     </BrowserRouter>
   );
 }

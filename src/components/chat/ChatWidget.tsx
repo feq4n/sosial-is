@@ -1,7 +1,7 @@
 import { useAiConfig } from '@/services/siteConfig';
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, m as mx } from 'motion/react';
 import { ArrowUp, Check, Copy, RotateCcw, Sparkles, SquarePen, Trash2, TriangleAlert, X } from 'lucide-react';
 import { cx } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
@@ -251,7 +251,7 @@ export default function ChatWidget() {
 
       <AnimatePresence>
         {!canChat && notice && (
-          <motion.div
+          <mx.div
             id={`${panelId}-notice`}
             role="alertdialog"
             aria-label={`${ai.name} hazırlıq mərhələsindədir`}
@@ -269,10 +269,10 @@ export default function ChatWidget() {
               </div>
               <IconBtn label="Bağla" onClick={() => setNotice(false)}><X className="size-5" aria-hidden /></IconBtn>
             </div>
-          </motion.div>
+          </mx.div>
         )}
         {canChat && open && (
-          <motion.section
+          <mx.section
             id={panelId}
             role="dialog"
             aria-label={`${ai.name} söhbəti`}
@@ -311,7 +311,7 @@ export default function ChatWidget() {
               )}
 
               {messages.map((m) => (
-                <motion.div key={m.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.15 }}
+                <mx.div key={m.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.15 }}
                   className={cx('flex', m.role === 'user' ? 'justify-end' : 'justify-start')}>
                   {m.role === 'user' ? (
                     <div className="flex max-w-[88%] flex-col items-end gap-1">
@@ -332,7 +332,7 @@ export default function ChatWidget() {
                   ) : (
                     <AssistantMessage m={m} isLast={m === lastMsg} busy={busy} onRegenerate={regenerate} />
                   )}
-                </motion.div>
+                </mx.div>
               ))}
 
               {busy && <TypingIndicator />}
@@ -365,7 +365,7 @@ export default function ChatWidget() {
                 {over && <span className="shrink-0 font-semibold text-ink" aria-live="polite">{input.length}/{MAX_MESSAGE_CHARS}</span>}
               </p>
             </form>
-          </motion.section>
+          </mx.section>
         )}
       </AnimatePresence>
     </>

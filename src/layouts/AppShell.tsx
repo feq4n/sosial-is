@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import { ChevronRight, Ellipsis, LogOut } from 'lucide-react';
 import { LiveNotifier } from '@/components/LiveNotifier';
 import { AdpkLogo } from '@/components/Logo';
@@ -83,9 +83,9 @@ export default function AppShell({ items, title, extra }: { items: NavItem[]; ti
 
       <main id="main" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-6 pb-32 sm:px-6">
         <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={pathname} initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }}>
+          <m.div key={pathname} initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }}>
             <Outlet />
-          </motion.div>
+          </m.div>
         </AnimatePresence>
       </main>
 
@@ -115,8 +115,8 @@ export default function AppShell({ items, title, extra }: { items: NavItem[]; ti
       <AnimatePresence>
         {open && (
           <div className="fixed inset-0 z-50">
-            <motion.div className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(false)} />
-            <motion.div role="dialog" aria-label={title}
+            <m.div className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(false)} />
+            <m.div role="dialog" aria-label={title}
               className="absolute bottom-[calc(max(1rem,env(safe-area-inset-bottom))+5.25rem)] left-1/2 max-h-[70dvh] w-[min(22rem,calc(100vw-2rem))] -translate-x-1/2 overflow-y-auto rounded-3xl border border-line bg-surface p-2 shadow-pop"
               initial={reduce ? false : { opacity: 0, y: 12, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 12, scale: 0.97 }} transition={{ duration: 0.18 }}>
               {moreItems.length > 0 && (
@@ -141,7 +141,7 @@ export default function AppShell({ items, title, extra }: { items: NavItem[]; ti
                 </div>
                 <button onClick={out} className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-muted transition hover:bg-surface-2 hover:text-ink"><LogOut className="size-5" aria-hidden />Çıxış</button>
               </div>
-            </motion.div>
+            </m.div>
           </div>
         )}
       </AnimatePresence>

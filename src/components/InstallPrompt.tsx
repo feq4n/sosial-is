@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import { Bell, CalendarDays, Download, X, Zap } from 'lucide-react';
 import { Button } from '@/components/ui';
 
@@ -77,20 +77,20 @@ export function InstallPrompt() {
   return (
     <AnimatePresence>
       {visible && (
-        <motion.div className="fixed inset-0 z-[60] grid place-items-end bg-overlay p-0 sm:place-items-center sm:p-4"
+        <m.div className="fixed inset-0 z-[60] grid place-items-end bg-overlay p-0 sm:place-items-center sm:p-4"
           initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseDown={(e) => e.target === e.currentTarget && later()}>
-          <motion.div role="dialog" aria-modal="true" aria-labelledby="install-title" aria-describedby="install-text"
+          <m.div role="dialog" aria-modal="true" aria-labelledby="install-title" aria-describedby="install-text"
             className="relative w-full overflow-hidden rounded-t-3xl bg-surface shadow-pop sm:max-w-sm sm:rounded-3xl"
             initial={reduce ? false : { y: 56, opacity: 0, scale: 0.97 }} animate={{ y: 0, opacity: 1, scale: 1 }}
             exit={reduce ? undefined : { y: 32, opacity: 0, scale: 0.98 }} transition={{ type: 'spring', stiffness: 320, damping: 28 }}>
             <div className="relative grid place-items-center overflow-hidden bg-gradient-to-br from-brand to-brand/75 px-6 pb-9 pt-8">
               <span aria-hidden className="absolute -left-8 -top-10 size-32 rounded-full bg-white/10" />
               <span aria-hidden className="absolute -bottom-12 -right-6 size-36 rounded-full bg-white/10" />
-              <motion.div className="relative grid size-20 place-items-center rounded-[1.4rem] bg-white shadow-pop"
+              <m.div className="relative grid size-20 place-items-center rounded-[1.4rem] bg-white shadow-pop"
                 initial={reduce ? false : { scale: 0.6, rotate: -8 }} animate={reduce ? undefined : { scale: 1, rotate: 0, y: [0, -6, 0] }}
                 transition={reduce ? undefined : { scale: { type: 'spring', stiffness: 260, damping: 16, delay: 0.1 }, rotate: { type: 'spring', stiffness: 260, damping: 16, delay: 0.1 }, y: { duration: 3, repeat: Infinity, ease: 'easeInOut', delay: 0.6 } }}>
                 <img src="/icon-192.png" alt="" width={64} height={64} className="size-16 rounded-2xl" />
-              </motion.div>
+              </m.div>
               <button type="button" onClick={later} aria-label="Bağla" className="absolute right-1.5 top-1.5 grid size-11 place-items-center rounded-full text-white/80 transition hover:bg-white/15 hover:text-white"><X className="size-5" /></button>
             </div>
 
@@ -100,10 +100,10 @@ export function InstallPrompt() {
 
               <ul className="mt-5 grid gap-2.5 text-left">
                 {BENEFITS.map(({ icon: Icon, text }, i) => (
-                  <motion.li key={text} className="flex items-center gap-3 rounded-xl bg-surface-2 px-3.5 py-2.5 text-sm font-medium"
+                  <m.li key={text} className="flex items-center gap-3 rounded-xl bg-surface-2 px-3.5 py-2.5 text-sm font-medium"
                     initial={reduce ? false : { opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.25 + i * 0.08, duration: 0.3 }}>
                     <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand"><Icon className="size-4.5" aria-hidden /></span>{text}
-                  </motion.li>
+                  </m.li>
                 ))}
               </ul>
 
@@ -112,8 +112,8 @@ export function InstallPrompt() {
                 <Button variant="ghost" className="w-full" onClick={later}>İndi yox</Button>
               </div>
             </div>
-          </motion.div>
-        </motion.div>
+          </m.div>
+        </m.div>
       )}
     </AnimatePresence>
   );
