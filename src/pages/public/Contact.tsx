@@ -5,6 +5,7 @@ import { useAsync } from '@/hooks/useAsync';
 import { useContactInfo } from '@/services/site';
 import { useText } from '@/services/siteConfig';
 import { teamApi } from '@/services/content';
+import { SocialLinks } from '@/components/SocialLinks';
 import { Card, ErrorState, PageHeader, Skeleton } from '@/components/ui';
 import { StaffMessageForm, type MessageTarget } from '@/components/StaffMessageForm';
 
@@ -28,6 +29,7 @@ export default function Contact() {
             {contact.address && <li className="flex gap-3"><MapPin className="mt-1 size-5 shrink-0 text-brand" aria-hidden /><span>{contact.address}</span></li>}
           </ul>
         ) : <p className="text-muted">Rəsmi əlaqə məlumatları hələ əlavə edilməyib.</p>}
+        <SocialLinks className="mt-5" />
       </Card>
 
       <section className="mt-8" aria-labelledby="contact-message-title">

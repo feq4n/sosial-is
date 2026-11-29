@@ -181,6 +181,11 @@ export const DEFAULT_HOME: HomeConfig = {
 };
 
 export type BannerTone = 'brand' | 'warn' | 'danger';
+export interface MaintenanceConfig { enabled: boolean; title: string; message: string }
+export const DEFAULT_MAINTENANCE: MaintenanceConfig = {
+  enabled: false, title: 'Sayt texniki işlərə görə müvəqqəti bağlıdır',
+  message: 'Tezliklə yenidən açılacaq. Anlayışınız üçün təşəkkür edirik.',
+};
 export interface FeaturesConfig {
   registration: boolean;
   chatWidget: boolean;
@@ -190,11 +195,22 @@ export interface FeaturesConfig {
   stickyHeader: boolean;
   footerInstitutionCard: boolean;
   banner: { enabled: boolean; text: string; url: string; tone: BannerTone };
+  /** Texniki iş rejimi: admin və redaktordan başqa ziyarətçilərə yalnız bu səhifə göstərilir. */
+  maintenance: MaintenanceConfig;
 }
 export const DEFAULT_FEATURES: FeaturesConfig = {
   registration: true, chatWidget: true, themeToggle: true, installPrompt: true, topStrip: true, stickyHeader: true, footerInstitutionCard: true,
   banner: { enabled: false, text: '', url: '', tone: 'brand' },
+  maintenance: DEFAULT_MAINTENANCE,
 };
+
+export const SOCIAL_PLATFORMS = {
+  instagram: 'Instagram', telegram: 'Telegram', youtube: 'YouTube', facebook: 'Facebook', tiktok: 'TikTok',
+  linkedin: 'LinkedIn', x: 'X (Twitter)', whatsapp: 'WhatsApp', website: 'Veb sayt',
+} as const;
+export type SocialPlatform = keyof typeof SOCIAL_PLATFORMS;
+export const SOCIAL_KEYS = Object.keys(SOCIAL_PLATFORMS) as SocialPlatform[];
+export interface SocialLink { id: string; platform: SocialPlatform; url: string; visible: boolean }
 
 export type LogoShape = 'round' | 'square' | 'none';
 export interface BrandingConfig {
@@ -207,9 +223,11 @@ export interface BrandingConfig {
   topStripText: string;
   showSiteName: boolean;
   logoShape: LogoShape;
+  /** Footer və Əlaqə səhifəsində göstərilən sosial şəbəkə keçidləri (yalnız https://, ən çox 8). */
+  social: SocialLink[];
 }
 export const ADPK_DEFAULT_NAME = 'Azərbaycan Dövlət Pedaqoji Kolleci';
-export const DEFAULT_BRANDING: BrandingConfig = { logoUrl: '', faviconUrl: '', orgName: '', topStripText: '', showSiteName: true, logoShape: 'round' };
+export const DEFAULT_BRANDING: BrandingConfig = { logoUrl: '', faviconUrl: '', orgName: '', topStripText: '', showSiteName: true, logoShape: 'round', social: [] };
 
 export interface SiteConfig {
   theme: ThemeConfig;
@@ -349,16 +367,30 @@ function normFeatures(v: unknown): FeaturesConfig {
   const d = DEFAULT_FEATURES;
   if (!isObj(v)) return d;
   const b = isObj(v.banner) ? v.banner : {};
+  const m = isObj(v.maintenance) ? v.maintenance : {};
   const url = str(b.url, 300);
   return {
     registration: bool(v.registration, d.registration), chatWidget: bool(v.chatWidget, d.chatWidget), themeToggle: bool(v.themeToggle, d.themeToggle),
     installPrompt: bool(v.installPrompt, d.installPrompt), topStrip: bool(v.topStrip, d.topStrip), stickyHeader: bool(v.stickyHeader, d.stickyHeader),
     footerInstitutionCard: bool(v.footerInstitutionCard, d.footerInstitutionCard),
     banner: { enabled: bool(b.enabled, false), text: str(b.text, 300), url: isSafeUrl(url) ? url : '', tone: oneOf(b.tone, ['brand', 'warn', 'danger'] as const, 'brand') },
+    maintenance: { enabled: bool(m.enabled, false), title: str(m.title, 120) || DEFAULT_MAINTENANCE.title, message: str(m.message, 600) || DEFAULT_MAINTENANCE.message },
   };
 }
 
 const imgUrl = (v: unknown) => { const s = str(v, 500); return /^https:\/\/[^\s\\"'<>]+$/.test(s) ? s : ''; };
+
+function normSocial(v: unknown): SocialLink[] {
+  if (!Array.isArray(v)) return [];
+  const out: SocialLink[] = [];
+  v.slice(0, 8).forEach((x, i) => {
+    if (!isObj(x)) return;
+    const url = str(x.url, 300);
+    if (!isExternalUrl(url) || !isSafeUrl(url)) return;
+    out.push({ id: safeId(x.id, `s${i + 1}`), platform: oneOf(x.platform, SOCIAL_KEYS, 'website'), url, visible: bool(x.visible, true) });
+  });
+  return out;
+}
 
 function normBranding(v: unknown): BrandingConfig {
   const d = DEFAULT_BRANDING;
@@ -366,6 +398,7 @@ function normBranding(v: unknown): BrandingConfig {
   return {
     logoUrl: imgUrl(v.logoUrl), faviconUrl: imgUrl(v.faviconUrl), orgName: str(v.orgName, 120), topStripText: str(v.topStripText, 160),
     showSiteName: bool(v.showSiteName, d.showSiteName), logoShape: oneOf(v.logoShape, ['round', 'square', 'none'] as const, d.logoShape),
+    social: normSocial(v.social),
   };
 }
 
@@ -421,6 +454,8 @@ export function validateDraft(c: SiteConfig): string[] {
   for (const [name, u] of [['Loqo', c.branding.logoUrl], ['Favicon', c.branding.faviconUrl]] as const) {
     if (u.trim() && !/^https:\/\/[^\s\\"'<>]+$/.test(u.trim())) errs.push(`${name}: ünvan https:// ilə başlamalıdır`);
   }
+  c.branding.social.forEach((s) => { if (!/^https:\/\/[^\s\\]+$/.test(s.url.trim())) errs.push(`${SOCIAL_PLATFORMS[s.platform]}: keçid https:// ilə başlamalıdır`); });
+  if (c.features.maintenance.enabled && !c.features.maintenance.message.trim()) errs.push('Texniki iş rejimi aktivdir, lakin mətni boşdur');
   const open = (c.css.match(/\{/g) ?? []).length, close = (c.css.match(/\}/g) ?? []).length;
   if (open !== close) errs.push('Xüsusi CSS-də { və } sayı bərabər deyil');
   return errs;

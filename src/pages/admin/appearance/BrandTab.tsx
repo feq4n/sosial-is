@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react';
-import { ImageUp, RotateCcw } from 'lucide-react';
+import { ImageUp, Plus, RotateCcw } from 'lucide-react';
 import { Button, ErrorBanner, SelectField, TextField, CheckField } from '@/components/ui';
 import { useToast } from '@/components/Toast';
-import { ADPK_DEFAULT_NAME, type BrandingConfig, type LogoShape } from '@/lib/siteConfig';
+import { ADPK_DEFAULT_NAME, SOCIAL_KEYS, SOCIAL_PLATFORMS, type BrandingConfig, type LogoShape, type SocialLink, type SocialPlatform } from '@/lib/siteConfig';
 import { uploadSiteAsset } from '@/services/siteConfig';
 import { friendlyError } from '@/utils/errors';
 import { PHOTO_ACCEPT } from '@/utils/upload';
-import { Panel, type TabProps } from './shared';
+import { moveItem, newId, Panel, RowActions, selectCls, type TabProps } from './shared';
 
 function ImagePicker({ label, url, fallback, onUrl, previewClass }: { label: string; url: string; fallback: string; onUrl: (u: string) => void; previewClass: string }) {
   const ref = useRef<HTMLInputElement>(null);
@@ -52,6 +52,31 @@ export function BrandTab({ draft, update }: TabProps) {
         <TextField label="Qurumun adı" maxLength={120} placeholder={ADPK_DEFAULT_NAME} value={b.orgName} onChange={(e) => set({ orgName: e.target.value })} hint="Ana səhifə, footer və giriş səhifələrində göstərilir. Boş = standart." />
         <TextField label="Yuxarı zolağın mətni" maxLength={160} placeholder={`${b.orgName || ADPK_DEFAULT_NAME} · Sosial iş şöbəsi`} value={b.topStripText} onChange={(e) => set({ topStripText: e.target.value })} />
       </Panel>
+      <div className="lg:col-span-2">
+        <Panel title="Sosial şəbəkələr" text="Footer-də, Əlaqə səhifəsində və texniki iş səhifəsində göstərilir. Keçid https:// ilə başlamalıdır (məs. https://instagram.com/adpk, https://t.me/kanal). Ən çox 8.">
+          <ul className="grid gap-3">
+            {b.social.map((s, i) => {
+              const bad = !/^https:\/\/[^\s\\]+$/.test(s.url.trim());
+              const patch = (p: Partial<SocialLink>) => set({ social: b.social.map((x, j) => (j === i ? { ...x, ...p } : x)) });
+              return (
+                <li key={s.id} className="grid gap-3 rounded-xl border border-line bg-surface-2/50 p-3 md:grid-cols-[11rem_1fr_auto_auto] md:items-start">
+                  <select aria-label={`Şəbəkə ${i + 1}: növ`} value={s.platform} onChange={(e) => patch({ platform: e.target.value as SocialPlatform })} className={selectCls}>
+                    {SOCIAL_KEYS.map((k) => <option key={k} value={k}>{SOCIAL_PLATFORMS[k]}</option>)}
+                  </select>
+                  <div>
+                    <input aria-label={`Şəbəkə ${i + 1}: keçid`} value={s.url} maxLength={300} placeholder="https://…" onChange={(e) => patch({ url: e.target.value })} className={`${selectCls} ${bad ? 'border-danger' : ''}`} />
+                    {bad && <p role="alert" className="mt-1 text-xs font-semibold text-danger">https:// ilə başlamalıdır</p>}
+                  </div>
+                  <CheckField label="Göstər" checked={s.visible} onChange={(e) => patch({ visible: e.target.checked })} />
+                  <RowActions name={SOCIAL_PLATFORMS[s.platform]} first={i === 0} last={i === b.social.length - 1}
+                    onUp={() => set({ social: moveItem(b.social, i, -1) })} onDown={() => set({ social: moveItem(b.social, i, 1) })} onRemove={() => set({ social: b.social.filter((_, j) => j !== i) })} />
+                </li>
+              );
+            })}
+          </ul>
+          <div><Button variant="secondary" disabled={b.social.length >= 8} onClick={() => set({ social: [...b.social, { id: newId('s'), platform: 'instagram', url: 'https://', visible: true }] })}><Plus className="size-4" aria-hidden />Şəbəkə əlavə et</Button></div>
+        </Panel>
+      </div>
     </div>
   );
 }

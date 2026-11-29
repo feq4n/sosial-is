@@ -1,12 +1,13 @@
-import { CheckField, SelectField, TextField } from '@/components/ui';
-import { isSafeUrl, type BannerTone, type FeaturesConfig } from '@/lib/siteConfig';
+import { CheckField, SelectField, TextArea, TextField } from '@/components/ui';
+import { isSafeUrl, type BannerTone, type FeaturesConfig, type MaintenanceConfig } from '@/lib/siteConfig';
 import { Panel, type TabProps } from './shared';
 
 export function FeaturesTab({ draft, update }: TabProps) {
   const f = draft.features;
   const set = (p: Partial<FeaturesConfig>) => update((d) => ({ ...d, features: { ...d.features, ...p } }));
+  const setMaint = (p: Partial<MaintenanceConfig>) => set({ maintenance: { ...f.maintenance, ...p } });
   const setBanner = (p: Partial<FeaturesConfig['banner']>) => set({ banner: { ...f.banner, ...p } });
-  const toggle = (key: keyof Omit<FeaturesConfig, 'banner'>, label: string) => (
+  const toggle = (key: Exclude<keyof FeaturesConfig, 'banner' | 'maintenance'>, label: string) => (
     <CheckField label={label} checked={f[key]} onChange={(e) => set({ [key]: e.target.checked })} />
   );
   return (
@@ -30,6 +31,13 @@ export function FeaturesTab({ draft, update }: TabProps) {
           <option value="brand">Əsas rəng</option><option value="warn">Xəbərdarlıq</option><option value="danger">Təcili (qırmızı)</option>
         </SelectField>
       </Panel>
+      <div className="lg:col-span-2">
+        <Panel title="Texniki iş rejimi" text="Aktiv olduqda admin və redaktordan başqa hamı yalnız aşağıdakı mətni görür (giriş səhifəsi açıq qalır ki, siz daxil ola biləsiniz). Bu, interfeysi bağlayır; verilənlərin özü Supabase səviyyəsində qorunmağa davam edir.">
+          <CheckField label="Texniki iş rejimi aktiv olsun" checked={f.maintenance.enabled} onChange={(e) => setMaint({ enabled: e.target.checked })} />
+          <TextField label="Başlıq" maxLength={120} value={f.maintenance.title} onChange={(e) => setMaint({ title: e.target.value })} />
+          <TextArea label="Mətn" rows={3} maxLength={600} value={f.maintenance.message} onChange={(e) => setMaint({ message: e.target.value })} />
+        </Panel>
+      </div>
     </div>
   );
 }

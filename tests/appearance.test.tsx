@@ -69,3 +69,25 @@ describe('admin: Görünüş və tənzimləmələr', () => {
     await user.click(screen.getByRole('button', { name: /Ləğv et/ }));
   });
 });
+
+describe('sosial keçidlər və texniki iş rejimi', () => {
+  it('yalnız https sosial keçidlər qalır', () => {
+    const c = normalizeConfig({ branding: { social: [{ id: 'a', platform: 'telegram', url: 'https://t.me/x' }, { id: 'b', platform: 'instagram', url: 'http://x' }, { id: 'c', platform: 'zzz', url: 'javascript:1' }] } });
+    expect(c.branding.social.map((s) => s.id)).toEqual(['a']);
+  });
+  it('footer-də göstərilir', async () => {
+    act(() => setPreviewConfig(normalizeConfig({ branding: { social: [{ id: 'a', platform: 'telegram', url: 'https://t.me/x' }] } })));
+    wrap(<AppRoutes />, '/contact');
+    expect((await screen.findAllByRole('link', { name: 'Telegram' }))[0]).toHaveAttribute('href', 'https://t.me/x');
+    act(() => setPreviewConfig(null));
+  });
+  it('texniki işdə ziyarətçi növbə səhifəsini görür, giriş açıq qalır', async () => {
+    act(() => setPreviewConfig(normalizeConfig({ features: { maintenance: { enabled: true, title: 'Təmir gedir', message: 'Gözləyin' } } })));
+    const r = wrap(<AppRoutes />, '/events');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Təmir gedir' })).toBeInTheDocument();
+    r.unmount();
+    wrap(<AppRoutes />, '/login');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Daxil ol' })).toBeInTheDocument();
+    act(() => setPreviewConfig(null));
+  });
+});

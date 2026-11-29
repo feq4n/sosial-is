@@ -3,6 +3,7 @@ import { ExternalLink, Mail, MapPin, Phone } from 'lucide-react';
 import { AdpkLogo, Logo } from '@/components/Logo';
 import { DEVELOPER } from '@/config/site';
 import { useContactInfo, useFooterLinks, useSiteSettings } from '@/services/site';
+import { SocialLinks } from '@/components/SocialLinks';
 import { useBranding, useFeatures, useText } from '@/services/siteConfig';
 
 const linkCls = 'inline-flex min-h-9 items-center gap-1 transition hover:text-brand hover:underline';
@@ -21,6 +22,7 @@ export function SiteFooter() {
         <div>
           <Logo />
           {s.footerText && <p className="mt-4 max-w-sm text-sm text-muted">{s.footerText}</p>}
+          <SocialLinks className="mt-4 max-w-sm" />
           {footerInstitutionCard && (
             <div className="mt-5 flex max-w-sm items-center gap-3 rounded-2xl border border-line bg-surface p-3">
               <AdpkLogo className="size-14" />

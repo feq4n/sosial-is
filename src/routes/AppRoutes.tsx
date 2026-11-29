@@ -5,6 +5,9 @@ import DashboardLayout from '@/layouts/DashboardLayout';
 import AdminLayout from '@/layouts/AdminLayout';
 import { PageLoader } from '@/components/PageLoader';
 import { GuestOnly, RequireAuth, RequireRole } from './guards';
+import { useAuth } from '@/context/AuthContext';
+import { useFeatures } from '@/services/siteConfig';
+import { useLocation } from 'react-router-dom';
 import Home from '@/pages/public/Home';
 
 const named = <T extends Record<string, unknown>, K extends keyof T>(imp: Promise<T>, k: K) => imp.then((m) => ({ default: m[k] as React.ComponentType }));
@@ -20,6 +23,7 @@ const About = lazy(() => import('@/pages/public/About'));
 const Contact = lazy(() => import('@/pages/public/Contact'));
 const Staff = lazy(() => import('@/pages/public/Staff'));
 const SpecialtyDetail = lazy(() => import('@/pages/public/SpecialtyDetail'));
+const Maintenance = lazy(() => import('@/pages/public/Maintenance'));
 const CustomPage = lazy(() => import('@/pages/public/CustomPage'));
 const NotFound = lazy(() => import('@/pages/public/NotFound'));
 
@@ -60,7 +64,20 @@ const StudentForms = lazy(() => import('@/pages/dashboard/Forms'));
 const FormSubmission = lazy(() => import('@/pages/dashboard/FormSubmission'));
 const FormEntry = lazy(() => import('@/pages/public/FormEntry'));
 
+/** Texniki iş rejimi: admin/redaktordan başqa hamıya növbə səhifəsi; giriş və şifrə bərpası yolları açıq qalır. */
+const OPEN_DURING_MAINTENANCE = /^\/(login|forgot-password|reset-password)\/?$/;
+function useMaintenanceBlocked() {
+  const { maintenance } = useFeatures();
+  const { role, user, loading } = useAuth();
+  const { pathname } = useLocation();
+  if (!maintenance.enabled || OPEN_DURING_MAINTENANCE.test(pathname)) return false;
+  if (loading) return false;
+  return !(user && (role === 'admin' || role === 'editor'));
+}
+
 export default function AppRoutes() {
+  const blocked = useMaintenanceBlocked();
+  if (blocked) return <Suspense fallback={<PageLoader />}><Maintenance /></Suspense>;
   return (
     <Suspense fallback={<PageLoader />}>
       <Routes>

@@ -255,3 +255,4 @@ Saytın sağ aşağı küncündə tədris köməkçisi çatı: server tərəfi G
 - CSP `<style>` elementini bloklayır, ona görə CSS CSSOM ilə tətbiq olunur (`src/lib/themeCss.ts`); `public/theme-init.js` keşdən rəngi React-dən əvvəl qoyur.
 - Yeni redaktə olunan mətn əlavə etmək: `src/config/texts.ts`-ə açar yazın, komponentdə `useText()('açar')` işlədin.
 - Developer qeydi (`DEVELOPER`) əvvəlki qərara uyğun olaraq kodda sabit qalır.
+- Sosial şəbəkə keçidləri (`branding.social`) və texniki iş rejimi (`features.maintenance`) də `site_config`-dədir; yeni miqrasiya tələb etmir.
