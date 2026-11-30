@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Save, Undo2 } from 'lucide-react';
+import { Link2, Save, Undo2 } from 'lucide-react';
 import { useToast } from '@/components/Toast';
 import { Badge, Button, ErrorBanner, PageHeader } from '@/components/ui';
 import { useSeo } from '@/hooks/useSeo';
 import { isConfigured } from '@/lib/supabase';
-import { changedKeys, configToRows, normalizeConfig, validateDraft, type SiteConfig } from '@/lib/siteConfig';
-import { removeSiteAssetByUrl, restoreConfigVersion, saveSiteConfig, setPreviewConfig, useSavedConfig, type ConfigVersion } from '@/services/siteConfig';
+import { changedKeys, configToRows, normalizeConfig, validateDraft, type ConfigKey, type SiteConfig } from '@/lib/siteConfig';
+import { createPreviewLink, removeSiteAssetByUrl, restoreConfigVersion, saveSiteConfig, setPreviewConfig, useSavedConfig, type ConfigVersion } from '@/services/siteConfig';
 import { formatDateTime } from '@/utils/format';
 import { friendlyError } from '@/utils/errors';
 import { AdvancedTab } from './appearance/AdvancedTab';
@@ -43,6 +43,8 @@ export default function AdminAppearance() {
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
   const [note, setNote] = useState('');
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [linking, setLinking] = useState(false);
 
   useEffect(() => { if (!touched.current) setDraft(saved); }, [saved]);
 
@@ -70,10 +72,20 @@ export default function AdminAppearance() {
       toast.success(historySaved ? 'Tənzimləmələr saxlanıldı və saytda tətbiq olundu' : 'Saxlanıldı, lakin köhnə versiya tarixçəyə yazılmadı (20261129000002 miqrasiyası tətbiq olunubmu?)');
     } catch (e) { setErr(friendlyError(e)); } finally { setSaving(false); }
   };
-  const restore = async (v: ConfigVersion) => {
+  const restore = async (v: ConfigVersion, keys?: ConfigKey[]) => {
     touched.current = false;
-    const { historySaved } = await restoreConfigVersion(v.id, formatDateTime(v.createdAt));
+    const { historySaved } = await restoreConfigVersion(v.id, formatDateTime(v.createdAt), keys);
     toast.success(historySaved ? 'Köhnə versiya bərpa olundu' : 'Bərpa olundu, lakin hazırkı vəziyyət tarixçəyə yazılmadı');
+  };
+  const makePreviewLink = async () => {
+    setErr('');
+    if (errors.length) { setErr(errors[0]); return; }
+    setLinking(true);
+    try {
+      const url = await createPreviewLink(draft);
+      setPreviewUrl(url);
+      try { await navigator.clipboard.writeText(url); toast.success('Önizləmə linki kopyalandı (48 saat qüvvədədir)'); } catch { toast.success('Önizləmə linki hazırdır, aşağıdan kopyalayın'); }
+    } catch (e) { setErr(friendlyError(e)); } finally { setLinking(false); }
   };
   const discard = () => { touched.current = false; setDraft(saved); setErr(''); };
 
@@ -89,10 +101,17 @@ export default function AdminAppearance() {
           </div>
           <div className="flex flex-wrap gap-2">
             <input aria-label="Dəyişiklik qeydi (ixtiyari)" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="Qeyd (məs. qəbul elanı əlavə olundu)" className="min-h-9 w-56 rounded-lg border border-field-line bg-field px-3 text-sm" />
+            <Button variant="secondary" size="sm" onClick={() => void makePreviewLink()} loading={linking} disabled={!dirty || saving || !isConfigured}><Link2 className="size-4" aria-hidden />Önizləmə linki</Button>
             <Button variant="secondary" size="sm" onClick={discard} disabled={!dirty || saving}><Undo2 className="size-4" aria-hidden />Ləğv et</Button>
             <Button size="sm" onClick={() => void save()} loading={saving} disabled={!dirty}><Save className="size-4" aria-hidden />Yadda saxla</Button>
           </div>
         </div>
+        {previewUrl && (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <input readOnly aria-label="Önizləmə linki" value={previewUrl} onFocus={(e) => e.currentTarget.select()} className="min-h-9 min-w-0 flex-1 rounded-lg border border-field-line bg-field px-3 text-sm" />
+            <span className="text-xs text-muted">Linki açan şəxs saxlanmamış dəyişiklikləri görür (48 saat). Sonrakı dəyişikliklər üçün yeni link yaradın.</span>
+          </div>
+        )}
         {err && <ErrorBanner>{err}</ErrorBanner>}
         {!err && dirty && errors.length > 0 && <p role="alert" className="text-sm font-semibold text-danger">{errors[0]}{errors.length > 1 ? ` (+${errors.length - 1})` : ''}</p>}
       </div>

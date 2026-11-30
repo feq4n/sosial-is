@@ -191,6 +191,9 @@ export const DEFAULT_HOME: HomeConfig = {
 export type BannerTone = 'brand' | 'warn' | 'danger';
 /** startsAt / endsAt: ISO vaxt (UTC) və ya boş. Boş başlama = dərhal, boş bitmə = əl ilə söndürülənədək. */
 export interface BannerConfig { enabled: boolean; text: string; url: string; tone: BannerTone; startsAt: string; endsAt: string }
+/** Planlanmış zolaq (növbə): əsas zolaqdan sonra, sıra ilə yoxlanılır. */
+export interface QueuedBanner extends BannerConfig { id: string }
+export const BANNER_QUEUE_MAX = 10;
 /** Zolaq indi görünməlidirmi: aktivdir, mətni var və cari vaxt [startsAt, endsAt) aralığındadır. */
 export function isBannerLive(b: BannerConfig, now: number = Date.now()): boolean {
   if (!b.enabled || !b.text) return false;
@@ -199,6 +202,11 @@ export function isBannerLive(b: BannerConfig, now: number = Date.now()): boolean
   if (Number.isFinite(s) && now < s) return false;
   if (Number.isFinite(e) && now >= e) return false;
   return true;
+}
+
+/** İndi göstəriləcək zolaq: əsas zolaq, yoxsa növbədən vaxtı çatmış ilk zolaq; yoxdursa null. */
+export function liveBanner(f: Pick<FeaturesConfig, 'banner' | 'bannerQueue'>, now: number = Date.now()): BannerConfig | null {
+  return [f.banner, ...f.bannerQueue].find((b) => isBannerLive(b, now)) ?? null;
 }
 export interface MaintenanceConfig { enabled: boolean; title: string; message: string }
 export const DEFAULT_MAINTENANCE: MaintenanceConfig = {
@@ -214,12 +222,15 @@ export interface FeaturesConfig {
   stickyHeader: boolean;
   footerInstitutionCard: boolean;
   banner: BannerConfig;
+  /** Tarixlə planlanan əlavə zolaqlar: əsas zolaq görünmürsə, vaxtı çatmış ilk zolaq göstərilir. */
+  bannerQueue: QueuedBanner[];
   /** Texniki iş rejimi: admin və redaktordan başqa ziyarətçilərə yalnız bu səhifə göstərilir. */
   maintenance: MaintenanceConfig;
 }
 export const DEFAULT_FEATURES: FeaturesConfig = {
   registration: true, chatWidget: true, themeToggle: true, installPrompt: true, topStrip: true, stickyHeader: true, footerInstitutionCard: true,
   banner: { enabled: false, text: '', url: '', tone: 'brand', startsAt: '', endsAt: '' },
+  bannerQueue: [],
   maintenance: DEFAULT_MAINTENANCE,
 };
 
@@ -527,20 +538,39 @@ function normHome(v: unknown): HomeConfig {
 /** ISO vaxt → təmiz ISO (UTC); yanlış/boş → ''. */
 const isoDate = (v: unknown): string => { if (typeof v !== 'string' || !v.trim()) return ''; const t = Date.parse(v); return Number.isFinite(t) ? new Date(t).toISOString() : ''; };
 
+function normBanner(v: unknown): BannerConfig {
+  const b = isObj(v) ? v : {};
+  const url = str(b.url, 300);
+  return {
+    enabled: bool(b.enabled, false), text: str(b.text, 300), url: isSafeUrl(url) ? url : '', tone: oneOf(b.tone, ['brand', 'warn', 'danger'] as const, 'brand'),
+    startsAt: isoDate(b.startsAt), endsAt: isoDate(b.endsAt),
+  };
+}
+
+function normBannerQueue(v: unknown): QueuedBanner[] {
+  if (!Array.isArray(v)) return [];
+  const seen = new Set<string>();
+  const out: QueuedBanner[] = [];
+  v.slice(0, BANNER_QUEUE_MAX).forEach((x, i) => {
+    if (!isObj(x)) return;
+    let id = safeId(x.id, `b${i + 1}`);
+    while (seen.has(id)) id = `${id}x`.slice(0, 40);
+    seen.add(id);
+    out.push({ id, ...normBanner(x) });
+  });
+  return out;
+}
+
 function normFeatures(v: unknown): FeaturesConfig {
   const d = DEFAULT_FEATURES;
   if (!isObj(v)) return d;
-  const b = isObj(v.banner) ? v.banner : {};
   const m = isObj(v.maintenance) ? v.maintenance : {};
-  const url = str(b.url, 300);
   return {
     registration: bool(v.registration, d.registration), chatWidget: bool(v.chatWidget, d.chatWidget), themeToggle: bool(v.themeToggle, d.themeToggle),
     installPrompt: bool(v.installPrompt, d.installPrompt), topStrip: bool(v.topStrip, d.topStrip), stickyHeader: bool(v.stickyHeader, d.stickyHeader),
     footerInstitutionCard: bool(v.footerInstitutionCard, d.footerInstitutionCard),
-    banner: {
-      enabled: bool(b.enabled, false), text: str(b.text, 300), url: isSafeUrl(url) ? url : '', tone: oneOf(b.tone, ['brand', 'warn', 'danger'] as const, 'brand'),
-      startsAt: isoDate(b.startsAt), endsAt: isoDate(b.endsAt),
-    },
+    banner: normBanner(v.banner),
+    bannerQueue: normBannerQueue(v.bannerQueue),
     maintenance: { enabled: bool(m.enabled, false), title: str(m.title, 120) || DEFAULT_MAINTENANCE.title, message: str(m.message, 600) || DEFAULT_MAINTENANCE.message },
   };
 }
@@ -693,6 +723,12 @@ export function validateDraft(c: SiteConfig): string[] {
   const b = c.features.banner;
   if (b.enabled && !b.text.trim()) errs.push('Elan zolağı aktivdir, lakin mətni boşdur');
   if (b.url.trim() && !isSafeUrl(b.url.trim())) errs.push('Elan zolağının keçidi /yol (daxili) və ya https:// ilə başlamalıdır');
+  c.features.bannerQueue.forEach((q, i) => {
+    const n = `Zolaq növbəsi, ${i + 1}-ci zolaq`;
+    if (q.enabled && !q.text.trim()) errs.push(`${n}: aktivdir, lakin mətni boşdur`);
+    if (q.url.trim() && !isSafeUrl(q.url.trim())) errs.push(`${n}: keçid /yol (daxili) və ya https:// ilə başlamalıdır`);
+    if (q.startsAt && q.endsAt && Date.parse(q.endsAt) <= Date.parse(q.startsAt)) errs.push(`${n}: bitmə vaxtı başlama vaxtından sonra olmalıdır`);
+  });
   for (const [name, u] of [['Loqo', c.branding.logoUrl], ['Favicon', c.branding.faviconUrl]] as const) {
     if (u.trim() && !/^https:\/\/[^\s\\"'<>]+$/.test(u.trim())) errs.push(`${name}: ünvan https:// ilə başlamalıdır`);
   }

@@ -15,3 +15,13 @@ Derived from UI/UX Pro Max searches (color, typography, landing, ux domains), ad
 - `src/layouts/AppShell.tsx`: floating pill dock (Supabase style round icon buttons, tooltips on desktop) on every screen size: first 4 items on mobile, 6 on wider screens, plus a "Menyu" popover with the rest, account and logout. Slim top bar with breadcrumb.
 - Chat button (mobile) and toasts sit above the dock.
 - No Supabase, routing, auth, data or business logic was changed.
+
+## Jurnal, seçmə bərpa, zolaq növbəsi, önizləmə, statik SEO (v5)
+
+- **Miqrasiya:** `20261130000001_audit_log_and_previews.sql` (yeni cədvəllər `admin_audit_log`, `site_config_previews`, tətiklər, `get_site_preview`). Deploydan əvvəl Supabase-də işə salın.
+- **Hərəkət jurnalı** (`/admin/activity`): "Sayt tənzimləmələri" (tarixçə + müəllif + fərq + iki versiyanın müqayisəsi) və "Məzmun əməliyyatları" (elan, material, tədbir, form, ixtisas, əməkdaş, əlavə səhifə, rol). Məzmun jurnalını bazadakı tətiklər yazır (müştəri yaza bilməz); giriş etməmiş kontekst (service_role, skriptlər) jurnala düşmür. Son 5000 sətir saxlanılır.
+- **Seçmə bərpa:** tarixçədə "Bu versiyaya qayıt" bölmələr üzrə fərqi göstərir; yalnız seçilən bölmələr qaytarılır.
+- **Zolaq növbəsi:** `features.bannerQueue` (≤10). Göstərilən zolaq: əvvəlcə əsas zolaq, görünmürsə növbədən vaxtı çatmış ilk zolaq; başlama/bitmə anında özü dəyişir.
+- **Önizləmə linki:** Görünüş səhifəsində "Önizləmə linki" saxlanmamış qaralamanı 48 saatlıq qeyd kimi yazır; `/?preview=<uuid>` açan brauzer həmin qaralamanı görür (noindex, "Bağla" düyməsi). Yalnız admin yaradır; ziyarətçi yalnız id ilə `get_site_preview` vasitəsilə oxuyur.
+- **Statik SEO:** `api/seo.ts` yalnız bot istifadəçi agentləri üçün (`vercel.json` rewrite) index.html-in başlıq/təsvir/şəkil teqlərini admin SEO tənzimləməsinə və elan başlığına görə doldurur. Adi istifadəçilərə təsir etmir. Mühit: mövcud `SUPABASE_URL`/`VITE_SUPABASE_URL` və publishable açar.
+- **Bundle limiti:** ümumi JS limiti 380 → 395 KB (cari 388 KB).

@@ -1,11 +1,11 @@
 // Build-dən sonra dist/assets/*.js ölçüsünü (gzip) yoxlayır. İstifadə: node scripts/check-bundle-size.mjs [dist]
-// Limitlər cari ölçüdən (~101 KB tək fayl, ~312 KB cəmi) bir qədər yuxarıdır; yeni böyük asılılıq əlavə olunanda PR-ı dayandırır.
+// Limitlər cari ölçüdən (~125 KB tək fayl, ~388 KB cəmi: jurnal, önizləmə, zolaq növbəsi və fərq admin səhifələri əlavə olundu) bir qədər yuxarıdır; yeni böyük asılılıq əlavə olunanda PR-ı dayandırır.
 import { readdirSync, readFileSync, appendFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { join } from 'node:path';
 
 const MAX_FILE_KB = Number(process.env.MAX_FILE_KB ?? 125);
-const MAX_TOTAL_KB = Number(process.env.MAX_TOTAL_KB ?? 380);
+const MAX_TOTAL_KB = Number(process.env.MAX_TOTAL_KB ?? 395);
 const dir = join(process.argv[2] ?? 'dist', 'assets');
 
 const files = readdirSync(dir).filter((f) => f.endsWith('.js')).map((f) => ({ f, kb: gzipSync(readFileSync(join(dir, f))).length / 1024 }));

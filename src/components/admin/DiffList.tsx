@@ -3,6 +3,17 @@ import { useAsync } from '@/hooks/useAsync';
 import type { DiffItem } from '@/lib/configDiff';
 
 const MAX_SHOWN = 40;
+const HEX_RE = /^#[0-9a-f]{6}$/i;
+
+/** Rəng dəyərinin yanında kiçik kvadrat (yalnız hex). */
+function Value({ v, className }: { v: string; className: string }) {
+  return (
+    <span className={`inline-flex items-center gap-1.5 ${className}`}>
+      {HEX_RE.test(v) && <span aria-hidden className="inline-block size-4 shrink-0 rounded border border-line" style={{ backgroundColor: v }} />}
+      {v}
+    </span>
+  );
+}
 
 /** Fərq siyahısı: “Rəng (açıq rejim): Əsas rəng   #087a50 → #1d4ed8”. */
 export function DiffList({ items }: { items: DiffItem[] }) {
@@ -14,9 +25,9 @@ export function DiffList({ items }: { items: DiffItem[] }) {
         <li key={`${d.key}-${i}`} className="rounded-lg border border-line bg-surface px-3 py-2 text-sm">
           <p className="font-semibold">{d.label}</p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 break-words">
-            <span className="text-muted line-through decoration-muted/60">{d.from}</span>
+            <Value v={d.from} className="text-muted line-through decoration-muted/60" />
             <ArrowRight className="size-3.5 shrink-0 text-muted" aria-hidden />
-            <span className="font-semibold text-brand">{d.to}</span>
+            <Value v={d.to} className="font-semibold text-brand" />
           </p>
         </li>
       ))}

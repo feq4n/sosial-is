@@ -103,14 +103,16 @@ describe('sitemap və robots', () => {
 
 describe('vercel.json', () => {
   const cfg = JSON.parse(read('vercel.json'));
-  const rewrite = new RegExp(`^${cfg.rewrites[0].source}$`);
+  // Bot rewrite-ı (/api/seo) SPA qaydasından əvvəl gəlir; burada SPA qaydası yoxlanılır.
+  const spa = cfg.rewrites.find((r: { destination: string }) => r.destination === '/index.html');
+  const rewrite = new RegExp(`^${spa.source}$`);
 
   it('SPA rewrite statik faylları və /assets-i tutmur, marşrutları tutur', () => {
     for (const f of ['/sitemap.xml', '/robots.txt', '/og-image.png', '/favicon.ico', '/favicon-32.png', '/apple-touch-icon.png', '/icon-192.png', '/icon-512.png', '/logo-profile.png', '/assets/index-abc.js']) {
       expect(rewrite.test(f)).toBe(false);
     }
     for (const r of ['/', '/schedule', '/announcements/abc', '/admin/users', '/f/abc']) expect(rewrite.test(r)).toBe(true);
-    expect(cfg.rewrites[0].destination).toBe('/index.html');
+    expect(spa.has).toBeUndefined();
   });
 
   it('şəxsi yollar üçün X-Robots-Tag noindex göndərilir', () => {

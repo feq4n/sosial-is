@@ -2,26 +2,29 @@ import { useState } from 'react';
 import { History, RotateCcw } from 'lucide-react';
 import { Badge, Button, ConfirmDialog, EmptyState, ErrorBanner, ErrorState, ListSkeleton } from '@/components/ui';
 import { useAsync } from '@/hooks/useAsync';
-import { CONFIG_KEY_LABELS } from '@/lib/siteConfig';
+import { CONFIG_KEY_LABELS, type ConfigKey } from '@/lib/siteConfig';
 import { isConfigured } from '@/lib/supabase';
 import { LoadedDiff } from '@/components/admin/DiffList';
+import { RestoreChooser } from '@/components/admin/RestoreChooser';
 import { diffForVersion, diffRestore, listConfigHistory, type ConfigVersion } from '@/services/siteConfig';
 import { friendlyError } from '@/utils/errors';
 import { formatDateTime } from '@/utils/format';
 import { Panel } from './shared';
 
 /** Hər saxlamadan əvvəlki versiya burada qalır (son 30). Bir klikləmə ilə həmin versiyaya qayıdılır; hazırkı vəziyyət də tarixçəyə düşür. */
-export function HistoryTab({ dirty, restore }: { dirty: boolean; restore: (v: ConfigVersion) => Promise<void> }) {
+export function HistoryTab({ dirty, restore }: { dirty: boolean; restore: (v: ConfigVersion, keys?: ConfigKey[]) => Promise<void> }) {
   const { data, loading, error, reload } = useAsync(() => (isConfigured ? listConfigHistory() : Promise.resolve([])), []);
   const [target, setTarget] = useState<ConfigVersion | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [keys, setKeys] = useState<ConfigKey[]>([]);
+  const [total, setTotal] = useState(0);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
   const doRestore = async () => {
     if (!target) return;
     setBusy(true); setErr('');
-    try { await restore(target); setTarget(null); reload(); }
+    try { await restore(target, keys.length === total ? undefined : keys); setTarget(null); reload(); }
     catch (e) { setErr(friendlyError(e)); setTarget(null); } finally { setBusy(false); }
   };
 
@@ -46,20 +49,15 @@ export function HistoryTab({ dirty, restore }: { dirty: boolean; restore: (v: Co
                 </button>
                 {open === v.id && <div className="mt-2"><LoadedDiff deps={[v.id]} load={() => diffForVersion(v.id, data[i - 1]?.id ?? null)} /></div>}
               </div>
-              <Button variant="secondary" size="sm" disabled={dirty} onClick={() => setTarget(v)} aria-label={`${formatDateTime(v.createdAt)} tarixli versiyaya qayıt`}><RotateCcw className="size-4" aria-hidden />Bu versiyaya qayıt</Button>
+              <Button variant="secondary" size="sm" disabled={dirty} onClick={() => { setKeys([]); setTotal(0); setTarget(v); }} aria-label={`${formatDateTime(v.createdAt)} tarixli versiyaya qayıt`}><RotateCcw className="size-4" aria-hidden />Bu versiyaya qayıt</Button>
             </li>
           ))}
         </ul>
       )}
       <p className="text-xs text-muted">Hər versiya saxlamadan əvvəlki vəziyyəti göstərir: yəni “14:05” sətri saat 14:05-də edilən dəyişikliklərdən əvvəlki saytı qaytarır.</p>
       <ConfirmDialog open={!!target} title="Bu versiyaya qayıdılsın?" text={`${target ? formatDateTime(target.createdAt) : ''} tarixindən əvvəlki tənzimləmələr saytda dərhal tətbiq olunacaq. Hazırkı vəziyyət tarixçədə qalır, istəsəniz yenə geri qayıda bilərsiniz.`}
-        confirmLabel="Qayıt" loading={busy} onClose={() => setTarget(null)} onConfirm={() => void doRestore()}>
-        {target && (
-          <div className="mt-4 max-h-72 overflow-y-auto" aria-label="Qayıdanda nə dəyişəcək">
-            <p className="mb-2 text-sm font-semibold">Qayıdanda dəyişəcəklər:</p>
-            <LoadedDiff deps={[target.id]} load={() => diffRestore(target.id)} />
-          </div>
-        )}
+        confirmLabel={total && keys.length !== total ? "Seçilənləri qaytar" : "Qayıt"} confirmDisabled={total === 0 || keys.length === 0} loading={busy} onClose={() => { setTarget(null); setKeys([]); setTotal(0); }} onConfirm={() => void doRestore()}>
+        {target && <RestoreChooser deps={[target.id]} load={() => diffRestore(target.id)} selected={keys} onSelect={(k, n) => { setKeys(k); setTotal(n); }} />}
       </ConfirmDialog>
     </Panel>
   );

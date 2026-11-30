@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { isConfigured, supabase } from '@/lib/supabase';
-import { ADPK_DEFAULT_NAME, CONFIG_KEYS, DEFAULT_AI_GREETING, DEFAULT_AI_NAME, DEFAULT_AI_SAMPLES, DEFAULT_CONFIG, changedKeys, configToRows, normalizeConfig, type CatTone, type ConfigKey, type SiteConfig } from '@/lib/siteConfig';
+import { ADPK_DEFAULT_NAME, CONFIG_KEYS, CONFIG_KEY_LABELS, DEFAULT_AI_GREETING, DEFAULT_AI_NAME, DEFAULT_AI_SAMPLES, DEFAULT_CONFIG, changedKeys, configToRows, normalizeConfig, type CatTone, type ConfigKey, type SiteConfig } from '@/lib/siteConfig';
 import { ALLOWED_EMAIL_DOMAINS } from '@/config/site';
 import type { AnnouncementCategory, EventCategory } from '@/types';
 import { BOOT_KEY, bootPayload } from '@/lib/themeCss';
 import { fillVars, TEXT_DEFAULTS } from '@/config/texts';
-import { diffConfig, type DiffItem } from '@/lib/configDiff';
-import { need, unwrap } from './db';
+import type { DiffItem } from '@/lib/configDiff';
+
+/** Fərq kitabxanası admin səhifələrində lazım olur: əsas bundle-a düşməsin deyə tələb olunanda yüklənir. */
+const diffConfig = async (a: SiteConfig, b: SiteConfig): Promise<DiffItem[]> => (await import('@/lib/configDiff')).diffConfig(a, b);
+import { isUuid, need, unwrap } from './db';
 import { removeStoredFile, uploadFile } from './files';
 import { checkPhotoFile } from '@/utils/upload';
 
@@ -85,21 +88,25 @@ export interface ConfigVersion {
   author: string;
 }
 
+/** Admin id-lərini “Ad Soyad”a çevirir. Axtarış uğursuz olsa boş xəritə qaytarılır (müəllif “Naməlum” qalır, siyahı yenə də göstərilir). */
+async function actorNames(raw: (string | null)[]): Promise<Map<string, string>> {
+  const ids = [...new Set(raw.filter((x): x is string => !!x))];
+  const names = new Map<string, string>();
+  if (!ids.length) return names;
+  try {
+    const people = unwrap(await supabase.from('profiles').select('id, first_name, last_name, email').in('id', ids)) as { id: string; first_name: string; last_name: string; email: string }[] | null;
+    for (const p of people ?? []) names.set(p.id, `${p.first_name} ${p.last_name}`.trim() || p.email);
+  } catch { /* ad göstərilmir */ }
+  return names;
+}
+
 /** Son versiyalar (yeni → köhnə). Cədvəl yoxdursa və ya icazə yoxdursa xəta atır: admin bunu görməlidir. */
 export async function listConfigHistory(): Promise<ConfigVersion[]> {
   need();
   const rows = unwrap(await supabase.from('site_config_history').select('id, created_at, created_by, note, changed_keys').order('created_at', { ascending: false }).limit(30)) as
     { id: string; created_at: string; created_by: string | null; note: string; changed_keys: string[] }[] | null;
   const list = rows ?? [];
-  const ids = [...new Set(list.map((r) => r.created_by).filter((x): x is string => !!x))];
-  const names = new Map<string, string>();
-  if (ids.length) {
-    // Ad axtarışı uğursuz olsa belə tarixçə göstərilir (müəllif “Naməlum” qalır).
-    try {
-      const people = unwrap(await supabase.from('profiles').select('id, first_name, last_name, email').in('id', ids)) as { id: string; first_name: string; last_name: string; email: string }[] | null;
-      for (const p of people ?? []) names.set(p.id, `${p.first_name} ${p.last_name}`.trim() || p.email);
-    } catch { /* ad göstərilmir */ }
-  }
+  const names = await actorNames(list.map((r) => r.created_by));
   return list.map((r) => ({
     id: r.id, createdAt: r.created_at, note: r.note,
     changedKeys: (r.changed_keys ?? []).filter((k): k is ConfigKey => (CONFIG_KEYS as string[]).includes(k)),
@@ -130,13 +137,58 @@ export async function diffForVersion(id: string, newerId: string | null): Promis
   return diffConfig(before, after);
 }
 
+/** İki vəziyyət arasındakı fərq: hər tərəf ya versiyanın snapshot-ı (həmin saxlamadan əvvəlki vəziyyət), ya da “current” (hazırkı saxlanılmış). */
+export async function diffVersions(from: string, to: string): Promise<DiffItem[]> {
+  const load = (id: string) => (id === 'current' ? Promise.resolve(getSavedConfig()) : getVersionSnapshot(id));
+  const [a, b] = await Promise.all([load(from), load(to)]);
+  return diffConfig(a, b);
+}
+
 /** Seçilmiş versiyanı bir addımda tətbiq edir; hazırkı vəziyyət də tarixçəyə düşür (geri qayıtmağı da geri almaq olar). */
-export async function restoreConfigVersion(id: string, label: string): Promise<{ historySaved: boolean }> {
+export async function restoreConfigVersion(id: string, label: string, keys?: ConfigKey[]): Promise<{ historySaved: boolean }> {
   need();
-  const rows = unwrap(await supabase.from('site_config_history').select('snapshot').eq('id', id).limit(1)) as { snapshot: unknown }[] | null;
-  const snap = rows?.[0]?.snapshot;
-  if (!snap || typeof snap !== 'object') throw new Error('history-not-found');
-  return saveSiteConfig(normalizeConfig(snap as Partial<Record<ConfigKey, unknown>>), `Bərpa: ${label}`);
+  const snap = await getVersionSnapshot(id);
+  if (!keys) return saveSiteConfig(snap, `Bərpa: ${label}`);
+  // Seçmə bərpa: yalnız seçilmiş bölmələr köhnə versiyadan götürülür, qalanı hazırkı vəziyyətdə qalır.
+  const old = configToRows(snap);
+  const next = normalizeConfig({ ...configToRows(getSavedConfig()), ...Object.fromEntries(keys.map((k) => [k, old[k]])) } as Partial<Record<ConfigKey, unknown>>);
+  return saveSiteConfig(next, `Bərpa (${keys.map((k) => CONFIG_KEY_LABELS[k]).join(', ')}): ${label}`);
+}
+
+/* ------------------------------ Məzmun əməliyyatları jurnalı ------------------------------ */
+
+export type AuditAction = 'create' | 'update' | 'delete' | 'role';
+export interface AuditEntry { id: string; createdAt: string; action: AuditAction; entity: string; summary: string; author: string }
+
+/** Məzmun jurnalı (yeni → köhnə): bazadakı tətiklər yazır, yalnız admin oxuya bilir. */
+export async function listAuditLog(limit = 200): Promise<AuditEntry[]> {
+  need();
+  const rows = unwrap(await supabase.from('admin_audit_log').select('id, created_at, actor_id, action, entity, summary').order('created_at', { ascending: false }).limit(limit)) as
+    { id: number | string; created_at: string; actor_id: string | null; action: string; entity: string; summary: string }[] | null;
+  const list = rows ?? [];
+  const names = await actorNames(list.map((r) => r.actor_id));
+  return list.map((r) => ({
+    id: String(r.id), createdAt: r.created_at, entity: r.entity, summary: r.summary,
+    action: (['create', 'update', 'delete', 'role'] as const).includes(r.action as AuditAction) ? (r.action as AuditAction) : 'update',
+    author: (r.actor_id && names.get(r.actor_id)) || 'Naməlum',
+  }));
+}
+
+/** Önizləmə linki: saxlanmamış qaralama 48 saatlıq müvəqqəti qeyd kimi yazılır, link ona aiddir (təxmin edilə bilməyən uuid). */
+export async function createPreviewLink(draft: SiteConfig): Promise<string> {
+  need();
+  const snapshot = configToRows(normalizeConfig(configToRows(draft)));
+  const rows = unwrap(await supabase.from('site_config_previews').insert({ snapshot }).select('id')) as { id: string }[] | null;
+  const id = rows?.[0]?.id;
+  if (!id) throw new Error('preview-failed');
+  return `${window.location.origin}/?preview=${id}`;
+}
+
+/** Önizləmənin snapshot-ı (vaxtı bitibsə və ya id yanlışdırsa null). Ziyarətçilər də çağıra bilir: bazadakı funksiya yalnız id ilə oxuyur. */
+export async function fetchPreviewConfig(id: string): Promise<SiteConfig | null> {
+  if (!isConfigured || !isUuid(id)) return null;
+  const snap = unwrap(await supabase.rpc('get_site_preview', { p_id: id })) as unknown;
+  return snap && typeof snap === 'object' ? normalizeConfig(snap as Partial<Record<ConfigKey, unknown>>) : null;
 }
 
 /** Loqo/favicon üçün şəkil yükləyir; qaytarılan ictimai https ünvanı konfiqurasiyaya yazılır. */

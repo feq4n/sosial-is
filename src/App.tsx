@@ -6,6 +6,7 @@ import { ThemeProvider } from '@/context/ThemeContext';
 import { ToastProvider } from '@/components/Toast';
 import { InstallPrompt } from '@/components/InstallPrompt';
 import { SiteConfigEffects } from '@/components/SiteConfigEffects';
+import { PreviewBar } from '@/components/PreviewBar';
 import { useFeatures } from '@/services/siteConfig';
 import AppRoutes from '@/routes/AppRoutes';
 import { useTimetable } from '@/services/timetable';
@@ -36,6 +37,7 @@ export default function App() {
             <ToastProvider>
               <AppRoutes />
               <GlobalWidgets />
+              <PreviewBar />
             </ToastProvider>
           </AuthProvider>
         </ThemeProvider>

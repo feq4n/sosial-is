@@ -75,6 +75,7 @@ const CONFIG_KEY_LABELS_FALLBACK: Record<ConfigKey, string> = {
 function itemName(key: ConfigKey, item: Record<string, unknown>): string {
   const id = String(item.id ?? '');
   if (key === 'home' && id in HOME_SECTION_LABELS) return HOME_SECTION_LABELS[id as keyof typeof HOME_SECTION_LABELS];
+  if (key === 'features' && typeof item.text === 'string') return item.text.slice(0, 40) || id;
   if (key === 'branding' && typeof item.platform === 'string') return SOCIAL_PLATFORMS[item.platform as keyof typeof SOCIAL_PLATFORMS] ?? item.platform;
   return String(item.label ?? item.title ?? id);
 }
@@ -83,10 +84,11 @@ const listTitle = (key: ConfigKey, path: string[]): string => {
   if (key === 'nav') return 'Menyu';
   if (key === 'home') return p === 'sections' ? 'Ana səhifə bölməsi' : 'Sürətli keçid';
   if (key === 'branding') return 'Sosial şəbəkə';
+  if (key === 'features') return 'Planlanmış zolaq';
   if (key === 'schedule') return 'Zəng';
   return p;
 };
-const FIELD_LABELS: Record<string, string> = { label: 'ad', title: 'başlıq', text: 'mətn', to: 'keçid', visible: 'görünür', icon: 'ikon', url: 'keçid', platform: 'şəbəkə', start: 'başlama', end: 'bitmə' };
+const FIELD_LABELS: Record<string, string> = { enabled: 'aktiv', tone: 'rəng', startsAt: 'başlama vaxtı', endsAt: 'bitmə vaxtı', label: 'ad', title: 'başlıq', text: 'mətn', to: 'keçid', visible: 'görünür', icon: 'ikon', url: 'keçid', platform: 'şəbəkə', start: 'başlama', end: 'bitmə' };
 
 function walk(key: ConfigKey, a: unknown, b: unknown, path: string[], out: DiffItem[]): void {
   if (sameJson(a, b)) return;
