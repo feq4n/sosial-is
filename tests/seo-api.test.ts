@@ -80,6 +80,34 @@ describe('api/seo (bot üçün statik meta)', () => {
   });
 });
 
+describe('təhlükəsizlik', () => {
+  it('yad host rədd edilir, öz host-lar və *.vercel.app qəbul olunur; fetch çağırılmır', async () => {
+    const calls = stubFetch({});
+    const { GET: fresh } = await import('../api/seo');
+    for (const bad of ['https://evil.example/api/seo?path=/', 'http://sosial-is.info/api/seo?path=/', 'https://sosial-is.info.evil.example/api/seo?path=/']) {
+      expect((await fresh(new Request(bad))).status, bad).toBe(400);
+    }
+    expect(calls).toHaveLength(0);
+    for (const ok of ['https://sosial-is.info/api/seo?path=/', 'https://www.sosial-is.info/api/seo?path=/', 'https://sosial-is-git-x-team.vercel.app/api/seo?path=/']) {
+      expect((await fresh(new Request(ok))).status, ok).toBe(200);
+    }
+  });
+
+  it('SITE_HOSTS src/config/site.ts SITE_URL ilə uyğundur', () => {
+    const site = /SITE_URL = 'https:\/\/([^']+)'/.exec(readFileSync('src/config/site.ts', 'utf8'))![1].replace(/\/+$/, '');
+    expect(readFileSync('api/seo.ts', 'utf8')).toContain(`'${site}'`);
+  });
+
+  it('SEO tənzimləməsində __proto__ və naməlum açarlar nəzərə alınmır', async () => {
+    stubFetch({ seo: JSON.parse('{"pages":{"__proto__":{"title":"HACK"},"evil":{"title":"X"},"events":{"title":"Real"}}}') });
+    const { GET: fresh } = await import('../api/seo');
+    const html = await (await fresh(new Request('https://sosial-is.info/api/seo?path=/events'))).text();
+    expect(meta(html, /<title>([^<]*)<\/title>/)).toBe('Real');
+    const home = await (await fresh(new Request('https://sosial-is.info/api/seo?path=/'))).text();
+    expect(meta(home, /<title>([^<]*)<\/title>/)).toBe('Sosial İş');
+  });
+});
+
 describe('vercel.json bot rewrite-ı', () => {
   const cfg = JSON.parse(readFileSync('vercel.json', 'utf8'));
   it('bot rewrite-ı ümumi SPA rewrite-ından əvvəl gəlir və api/seo-ya yönləndirir', () => {

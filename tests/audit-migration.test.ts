@@ -24,6 +24,10 @@ describe('miqrasiya 20261130000001: jurnal və önizləmə', () => {
     }
   });
 
+  it('jurnalın müəllif sütununda FK yoxdur: jurnal yazısı məzmun əməliyyatını bloklamır', () => {
+    expect(section('create table public.admin_audit_log', 'create index')).not.toMatch(/actor_id[^,]*references/);
+  });
+
   it('giriş etməmiş kontekst (service_role, skriptlər) jurnala düşmür', () => {
     expect(sql.match(/if auth\.uid\(\) is null then return null; end if;/g)).toHaveLength(2);
   });

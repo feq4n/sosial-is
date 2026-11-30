@@ -15,7 +15,8 @@
 create table public.admin_audit_log (
   id         bigint generated always as identity primary key,
   created_at timestamptz not null default now(),
-  actor_id   uuid default auth.uid() references auth.users (id) on delete set null,
+  -- FK yoxdur: hesab silinsə də jurnal sətri qalır (müəllif “Naməlum” görünür); FK pozuntusu məzmun yazısını bloklamasın.
+  actor_id   uuid default auth.uid(),
   action     text not null check (action in ('create', 'update', 'delete', 'role')),
   entity     text not null check (char_length(entity) between 1 and 40),
   entity_id  text,

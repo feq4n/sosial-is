@@ -14,6 +14,8 @@
  */
 
 const SITE_NAME = 'Sosial İş';
+// src/config/site.ts SITE_URL ilə eyni host (tests/seo-api.test.ts uyğunluğu yoxlayır). Preview deploy-lar üçün *.vercel.app və Vercel-in öz host dəyişənləri.
+const SITE_HOSTS = ['sosial-is.info', 'www.sosial-is.info'];
 const TIMEOUT_MS = 4_000;
 const CACHE_MS = 5 * 60_000;
 const PRIVATE_PATH_RE = /^\/(admin|dashboard|login|register|forgot-password|reset-password|f|api)(\/|$)/;
@@ -32,6 +34,14 @@ interface SeoCfg { ogImageUrl: string; pages: Record<string, SeoPage> }
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const clip = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 const httpsUrl = (v: unknown) => { const s = clip(v, 500); return /^https:\/\/[^\s\\"'<>]+$/.test(s) ? s : ''; };
+
+/** index.html yalnız bu layihənin öz hostundan götürülür: saxta Host başlığı ilə başqa saytın səhifəsini qaytarmaq/keşləmək mümkün olmasın. */
+function ownHost(u: URL): boolean {
+  const host = u.hostname.toLowerCase();
+  if (u.protocol !== 'https:') return false;
+  const vercel = [process.env.VERCEL_URL, process.env.VERCEL_BRANCH_URL, process.env.VERCEL_PROJECT_PRODUCTION_URL].filter(Boolean).map((x) => String(x).toLowerCase());
+  return SITE_HOSTS.includes(host) || host.endsWith('.vercel.app') || vercel.includes(host);
+}
 
 function supa(): { url: string; headers: Record<string, string> } | null {
   const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
@@ -58,9 +68,10 @@ async function loadSeo(): Promise<SeoCfg> {
   if (seoCache && Date.now() - seoCache.at < CACHE_MS) return seoCache.cfg;
   const rows = await rest('site_config?select=value&key=eq.seo&limit=1');
   const v = (rows?.[0] as { value?: Record<string, unknown> } | undefined)?.value;
-  const pages: Record<string, SeoPage> = {};
+  const pages: Record<string, SeoPage> = Object.create(null);
   const rawPages = v && typeof v.pages === 'object' && v.pages ? (v.pages as Record<string, Record<string, unknown>>) : {};
-  for (const [id, p] of Object.entries(rawPages)) if (p && typeof p === 'object') pages[id] = { title: clip(p.title, 70), description: clip(p.description, 200), image: httpsUrl(p.image) };
+  const known = new Set(Object.values(PAGES).map((x) => x.id));
+  for (const [id, p] of Object.entries(rawPages)) if (known.has(id) && p && typeof p === 'object') pages[id] = { title: clip(p.title, 70), description: clip(p.description, 200), image: httpsUrl(p.image) };
   const cfg = { ogImageUrl: httpsUrl(v?.ogImageUrl), pages };
   seoCache = { at: Date.now(), cfg };
   return cfg;
@@ -94,6 +105,7 @@ const htmlResponse = (body: string, cache = 'public, s-maxage=300, stale-while-r
 
 export async function GET(request: Request): Promise<Response> {
   const reqUrl = new URL(request.url);
+  if (!ownHost(reqUrl)) return new Response('Bad request', { status: 400 });
   let shell: string;
   try {
     // Statik fayl birbaşa verilir (rewrite yalnız bot agentlərinə tətbiq olunur), dövr yaranmır.
