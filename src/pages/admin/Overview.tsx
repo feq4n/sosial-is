@@ -7,6 +7,7 @@ import { announcementsApi, eventsApi, materialsApi } from '@/services/content';
 import { groups, lessons } from '@/data/timetable';
 import { listMessages, listUsers } from '@/services/users';
 import { Card, ErrorState, PageHeader, Skeleton } from '@/components/ui';
+import { GuideCard } from '@/components/admin/GuideCard';
 
 export default function AdminOverview() {
   useSeo('İdarəetmə paneli', undefined, { noindex: true });
@@ -31,6 +32,7 @@ export default function AdminOverview() {
   return (
     <>
       <PageHeader title="İdarəetmə paneli" text="Saytın məzmunu və istifadəçilər üzrə ümumi göstəricilər." />
+      <GuideCard />
       {loading ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-28" />)}</div> : error ? <ErrorState message={error} onRetry={reload} /> : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {stats.filter((s) => s.show !== false).map((s) => (

@@ -96,6 +96,7 @@ export const TEXTS: TextDef[] = [
   t('admin.nav.users', 'Kabinet və admin paneli', 'Admin menyusu: istifadəçilər', 'İstifadəçilər'),
   t('admin.nav.roster', 'Kabinet və admin paneli', 'Admin menyusu: tələbə siyahısı', 'Tələbə siyahısı'),
   t('admin.nav.messages', 'Kabinet və admin paneli', 'Admin menyusu: mesajlar', 'Mesajlar'),
+  t('admin.nav.guide', 'Kabinet və admin paneli', 'Admin menyusu: bələdçi', 'Bələdçi'),
   t('shell.menu', 'Kabinet və admin paneli', 'Alt panel: “Menyu” düyməsi', 'Menyu'),
   t('shell.back', 'Kabinet və admin paneli', 'Yuxarı panel: ictimai sayta qayıt', 'İctimai sayta qayıt'),
 ];

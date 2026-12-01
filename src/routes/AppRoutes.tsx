@@ -41,6 +41,7 @@ const Colloquium = lazy(() => import('@/pages/dashboard/Colloquium'));
 const SentMessages = lazy(() => import('@/pages/dashboard/SentMessages'));
 
 const AdminOverview = lazy(() => import('@/pages/admin/Overview'));
+const AdminGuide = lazy(() => import('@/pages/admin/Guide'));
 const AdminAnnouncements = lazy(() => named(import('@/pages/admin/Content'), 'AdminAnnouncements'));
 const AdminMaterials = lazy(() => named(import('@/pages/admin/Content'), 'AdminMaterials'));
 const AdminEvents = lazy(() => named(import('@/pages/admin/Content'), 'AdminEvents'));
@@ -131,6 +132,7 @@ export default function AppRoutes() {
               <Route path="materials" element={<AdminMaterials />} />
               <Route path="events" element={<AdminEvents />} />
               <Route path="inbox" element={<AdminInbox />} />
+              <Route path="guide" element={<AdminGuide />} />
               <Route element={<RequireRole roles={['admin']} />}>
                 <Route path="specialties" element={<AdminSpecialties />} />
                 <Route path="timetable" element={<AdminTimetable />} />

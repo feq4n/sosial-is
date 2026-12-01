@@ -1,4 +1,4 @@
-import { BookOpen, CalendarCheck, CalendarClock, CalendarDays, CircleHelp, ClipboardCheck, ClipboardList, GraduationCap, History, Inbox, LayoutDashboard, Mail, Megaphone, PanelBottom, Palette, Settings, StickyNote, UserRound, Users } from 'lucide-react';
+import { BookOpen, BookOpenCheck, CalendarCheck, CalendarClock, CalendarDays, CircleHelp, ClipboardCheck, ClipboardList, GraduationCap, History, Inbox, LayoutDashboard, Mail, Megaphone, PanelBottom, Palette, Settings, StickyNote, UserRound, Users } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useStaffUnread } from '@/hooks/useStaffUnread';
 import { useText } from '@/services/siteConfig';
@@ -30,6 +30,7 @@ export default function AdminLayout() {
       { to: '/admin/roster', label: t('admin.nav.roster'), icon: <ClipboardCheck className="size-5" /> },
       { to: '/admin/messages', label: t('admin.nav.messages'), icon: <Mail className="size-5" /> },
     ] : []),
+    { to: '/admin/guide', label: t('admin.nav.guide'), icon: <BookOpenCheck className="size-5" /> },
   ];
   return <AppShell items={items} title={t('admin.title')} />;
 }
