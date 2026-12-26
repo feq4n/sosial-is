@@ -19,6 +19,7 @@ export default function AdminLayout() {
       { to: '/admin/timetable', label: t('admin.nav.timetable'), icon: <CalendarClock className="size-5" /> },
       { to: '/admin/colloquium', label: t('admin.nav.colloquium'), icon: <CalendarCheck className="size-5" /> },
       { to: '/admin/exams', label: t('admin.nav.exams'), icon: <NotebookPen className="size-5" /> },
+      { to: '/admin/quizzes', label: 'Testlər', icon: <NotebookPen className="size-5" /> },
       { to: '/admin/forms', label: t('admin.nav.forms'), icon: <ClipboardList className="size-5" /> },
       { to: '/admin/team', label: t('admin.nav.team'), icon: <UserRound className="size-5" /> },
       { to: '/admin/faq', label: t('admin.nav.faq'), icon: <CircleHelp className="size-5" /> },

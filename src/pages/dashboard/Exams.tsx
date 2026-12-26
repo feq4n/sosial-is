@@ -5,7 +5,7 @@ import { StudentPicker } from '@/components/StudentPicker';
 import { friendlyError } from '@/utils/errors';
 import { useAsync } from '@/hooks/useAsync';
 import { useSeo } from '@/hooks/useSeo';
-import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageHeader, cx } from '@/components/ui';
+import { Badge, Button, ButtonLink, Card, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageHeader, cx } from '@/components/ui';
 import { countdownLabel, dayLabel, todayIso, weekdayLabel } from '@/lib/schedule';
 import { confirmExamStudent, getMyExams, linkMyExamStudent, resetExamStudent, searchExamStudents, type ExamItem, type MyExams } from '@/services/exams';
 
@@ -85,7 +85,7 @@ export default function Exams() {
   const data = useAsync(getMyExams, []);
   return (
     <>
-      <PageHeader title="İmtahan cədvəli" text={data.data?.session ? data.data.session.title : 'Fənlər üzrə imtahan vaxtlarınız.'} />
+      <PageHeader title="İmtahan cədvəli" text={data.data?.session ? data.data.session.title : 'Fənlər üzrə imtahan vaxtlarınız.'} actions={<ButtonLink to="/dashboard/quizzes">Testlərlə hazırlaş</ButtonLink>} />
       {data.loading ? <ListSkeleton rows={3} /> : data.error ? <ErrorState message={data.error} onRetry={data.reload} /> : !data.data?.session ? (
         <EmptyState title="İmtahan cədvəli hələ dərc olunmayıb" icon={<NotebookPen className="size-7" aria-hidden />} />
       ) : (

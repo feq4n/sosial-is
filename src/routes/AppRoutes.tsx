@@ -39,6 +39,8 @@ const Notifications = lazy(() => import('@/pages/dashboard/Notifications'));
 const PersonalSchedule = lazy(() => import('@/pages/dashboard/PersonalSchedule'));
 const Colloquium = lazy(() => import('@/pages/dashboard/Colloquium'));
 const SentMessages = lazy(() => import('@/pages/dashboard/SentMessages'));
+const Quizzes = lazy(() => import('@/pages/dashboard/Quizzes'));
+const AdminQuizzes = lazy(() => import('@/pages/admin/Quizzes'));
 const Exams = lazy(() => import('@/pages/dashboard/Exams'));
 const AdminExams = lazy(() => named(import('@/pages/admin/Exams'), 'AdminExams'));
 
@@ -123,6 +125,7 @@ export default function AppRoutes() {
             <Route path="schedule" element={<PersonalSchedule />} />
             <Route path="colloquium" element={<Colloquium />} />
             <Route path="exams" element={<Exams />} />
+            <Route path="quizzes" element={<Quizzes />} />
             <Route path="forms" element={<StudentForms />} />
             <Route path="forms/:formId" element={<FormSubmission />} />
             <Route path="messages" element={<SentMessages />} />
@@ -141,6 +144,7 @@ export default function AppRoutes() {
                 <Route path="timetable" element={<AdminTimetable />} />
                 <Route path="colloquium" element={<AdminColloquium />} />
                 <Route path="exams" element={<AdminExams />} />
+                <Route path="quizzes" element={<AdminQuizzes />} />
                 <Route path="team" element={<AdminTeam />} />
                 <Route path="faq" element={<AdminFaq />} />
                 <Route path="footer" element={<AdminFooter />} />

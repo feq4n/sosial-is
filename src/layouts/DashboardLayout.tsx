@@ -15,6 +15,7 @@ export default function DashboardLayout() {
     { to: '/dashboard/schedule', label: t('dash.nav.schedule'), icon: <CalendarDays className="size-5" /> },
     { to: '/dashboard/colloquium', label: t('dash.nav.colloquium'), icon: <CalendarClock className="size-5" /> },
     { to: '/dashboard/exams', label: t('dash.nav.exams'), icon: <NotebookPen className="size-5" /> },
+    { to: '/dashboard/quizzes', label: 'Testlər', icon: <NotebookPen className="size-5" /> },
     { to: '/dashboard/forms', label: t('dash.nav.forms'), icon: <ClipboardList className="size-5" /> },
     { to: '/dashboard/messages', label: t('dash.nav.messages'), icon: <Send className="size-5" />, badge: unreadReplies },
     { to: '/dashboard/saved', label: t('dash.nav.saved'), icon: <Bookmark className="size-5" /> },
