@@ -16,6 +16,8 @@ const EMAIL_MAX = 160;
 
 const TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 const CAPTCHA_TOKEN_MAX = 2048;
+// MÜVƏQQƏTİ: CAPTCHA-nı geri qaytarmaq üçün `false` edin (src/components/Turnstile.tsx-də də).
+const CAPTCHA_TEMPORARILY_DISABLED: boolean = true;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -84,6 +86,7 @@ const between = (v: string | null, min: number, max: number): v is string => v !
  * Cloudflare əlçatmazdırsa sorğu rədd edilir (fail-closed): bot qoruması səssizcə keçilmir.
  */
 async function captchaOk(token: unknown, ip: string): Promise<boolean> {
+  if (CAPTCHA_TEMPORARILY_DISABLED) return true;
   const secret = (process.env.TURNSTILE_SECRET_KEY ?? '').trim();
   if (!secret) {
     // Production-da secret unudulubsa bot qoruması səssizcə söndürülməsin (fail-closed); lokal/preview-da icazə verilir.
