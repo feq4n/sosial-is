@@ -26,14 +26,14 @@ type Mode = keyof typeof MODES;
 interface Props { mode: Mode; list: Question[]; stats: Stats; update: (fn: (s: Stats) => Stats) => void }
 
 function Session({ mode, list, stats, update }: Props) {
-  const [queue, setQueue] = useState(() => (mode === 'real' ? realPick(list) : mode === 'smart' ? smartPick(list, stats) : shuffle(list).slice(0, mode === 'exam' ? 50 : list.length)).map(mix));
+  const [queue, setQueue] = useState(() => (mode === 'smart' ? smartPick(list, stats) : shuffle(list)).map(mix));
   const [i, setI] = useState(0);
   const [pick, setPick] = useState<number>();
   const [score, setScore] = useState(0);
   const [combo, setCombo] = useState(0);
   const [mistakes, setMistakes] = useState<Question[]>([]);
   const [coin, setCoin] = useState(() => Math.random());
-  const limit = mode === 'speed' ? 60 : mode === 'exam' || mode === 'real' ? 2400 : -1;
+  const limit = mode === 'speed' ? 60 : -1;
   // Bitmə vaxtı saxlanır: arxa fonda qalan səhifədə də taymer düz işləyir
   const [end] = useState(() => Date.now() + limit * 1000);
   const [left, setLeft] = useState(limit);
@@ -52,8 +52,6 @@ function Session({ mode, list, stats, update }: Props) {
   if (over) return (
     <Card className="grid gap-3 p-5">
       <p className="text-center text-2xl font-bold">{mode === 'cards' ? 'Bitdi' : `${score} düzgün cavab`}</p>
-      {mode === 'real' && REAL.map(([l]) => <p key={l} className="text-center">{LEVELS[l]}: {queue.filter((q) => q.level === l).length - mistakes.filter((q) => q.level === l).length - queue.slice(i).filter((q) => q.level === l).length} / {queue.filter((q) => q.level === l).length}</p>)}
-      {(mode === 'exam' || mode === 'real') && <p className="text-center">Nəticə: {Math.round((score / queue.length) * 100)}%</p>}
       {mistakes.map((m, n) => <div key={n} className="rounded-xl border border-line p-3 text-sm"><p>{m.q}</p><p className="font-bold text-brand">{m.o[m.c]}</p></div>)}
     </Card>
   );
@@ -71,7 +69,7 @@ function Session({ mode, list, stats, update }: Props) {
       setMistakes([...mistakes, x]);
       if (mode === 'learn' || mode === 'smart') setQueue([...queue, mix(x)]);
     }
-    if (mode === 'exam' || mode === 'real' || mode === 'speed') next(); else setPick(n);
+    if (mode === 'speed') next(); else setPick(n);
   };
   const starred = stats.star.includes(x.q);
   return (
@@ -80,7 +78,7 @@ function Session({ mode, list, stats, update }: Props) {
         <span>{i + 1} / {queue.length}</span>
         {left > 0 && <span className="font-bold">{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</span>}
         {mode === 'lives' && <span>Can: {3 - mistakes.length}</span>}
-        {combo > 2 && mode !== 'exam' && mode !== 'real' && <span className="font-bold text-brand">Ardıcıl {combo} düz!</span>}
+        {combo > 2 && <span className="font-bold text-brand">Ardıcıl {combo} düz!</span>}
         <button type="button" aria-pressed={starred} className="min-h-11 px-2 font-bold" onClick={() => update((s) => ({ ...s, star: starred ? s.star.filter((q) => q !== x.q) : [...s.star, x.q] }))}>{starred ? '★ Seçilib' : '☆ Seç'}</button>
       </div>
       <h2 className="text-lg font-bold">{x.q}</h2>
@@ -92,6 +90,77 @@ function Session({ mode, list, stats, update }: Props) {
       ))}
       {mode === 'cards' && pick === undefined && <Button onClick={() => setPick(0)}>Cavabı göstər</Button>}
       {pick !== undefined && <Button onClick={next}>Növbəti</Button>}
+    </Card>
+  );
+}
+
+/** Sınaq və real imtahan: cavab sonda yoxlanır, əvvəlki suala qayıdıb dəyişmək olur. */
+function Exam({ mode, list, update }: Omit<Props, 'stats'>) {
+  const [queue] = useState(() => (mode === 'real' ? realPick(list) : shuffle(list).slice(0, 50)).map(mix));
+  const [picks, setPicks] = useState<(number | undefined)[]>([]);
+  const [i, setI] = useState(0);
+  const [end] = useState(() => Date.now() + 2400 * 1000);
+  const [left, setLeft] = useState(2400);
+  const [asking, setAsking] = useState(false);
+  const [done, setDone] = useState(false);
+  const finish = () => {
+    if (done) return;
+    setDone(true);
+    update((s) => queue.reduce((acc, q, n) => (picks[n] === undefined ? acc : record(acc, q.q, picks[n] === q.c)), s));
+  };
+  useEffect(() => {
+    if (done) return;
+    if (left === 0) { finish(); return; }
+    const t = setTimeout(() => setLeft(Math.max(0, Math.ceil((end - Date.now()) / 1000))), 1000);
+    return () => clearTimeout(t);
+  });
+
+  const right = (l?: number) => queue.filter((q, n) => (!l || q.level === l) && picks[n] === q.c).length;
+  const empty = queue.filter((_, n) => picks[n] === undefined).length;
+  if (done) return (
+    <Card className="grid gap-3 p-5">
+      <p className="text-center text-2xl font-bold">{right()} / {queue.length} ({Math.round((right() / queue.length) * 100)}%)</p>
+      {mode === 'real' && REAL.map(([l, n]) => <p key={l} className="text-center">{LEVELS[l]}: {right(l)} / {n}</p>)}
+      {queue.map((q, n) => picks[n] === q.c ? null : (
+        <div key={n} className="rounded-xl border border-line p-3 text-sm">
+          <p>{n + 1}. {q.q}</p>
+          <p className="text-muted">Sizin cavab: {picks[n] === undefined ? 'cavabsız' : q.o[picks[n]]}</p>
+          <p className="font-bold text-brand">Düzgün: {q.o[q.c]}</p>
+        </div>
+      ))}
+    </Card>
+  );
+  const x = queue[i];
+  return (
+    <Card className="grid gap-3 p-4 sm:p-6">
+      <div className="flex justify-between text-sm text-muted">
+        <span>{i + 1} / {queue.length}</span>
+        <span className="font-bold">{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</span>
+      </div>
+      <h2 className="text-lg font-bold">{x.q}</h2>
+      {x.o.map((o, n) => (
+        <button key={`${i}-${n}`} type="button" aria-pressed={picks[i] === n}
+          onClick={() => { const next = [...picks]; next[i] = n; setPicks(next); }}
+          className={cx('flex min-h-11 items-center gap-3 rounded-xl border-2 p-3 text-left', picks[i] === n ? 'border-brand bg-brand-soft font-bold' : 'border-line')}>
+          <span aria-hidden>{picks[i] === n ? '●' : '○'}</span>{o}
+        </button>
+      ))}
+      <div className="grid grid-cols-2 gap-2">
+        <Button variant="secondary" disabled={i === 0} onClick={() => setI(i - 1)}>Əvvəlki</Button>
+        <Button disabled={i === queue.length - 1} onClick={() => setI(i + 1)}>Növbəti</Button>
+      </div>
+      <div className="flex flex-wrap gap-1.5" aria-label="Suallar">
+        {queue.map((_, n) => (
+          <button key={n} type="button" aria-current={n === i} aria-label={`Sual ${n + 1}${picks[n] === undefined ? '' : ', cavablanıb'}`} onClick={() => setI(n)}
+            className={cx('size-10 rounded-lg border-2 text-sm font-bold', picks[n] === undefined ? 'border-line' : 'border-brand bg-brand-soft', n === i && 'ring-2 ring-brand')}>{n + 1}</button>
+        ))}
+      </div>
+      {asking ? (
+        <div role="alert" className="grid gap-2 rounded-xl border border-line p-3">
+          <p>{empty ? `${empty} sual cavabsızdır. ` : ''}İmtahan bitirilsin?</p>
+          <div className="flex gap-2"><Button onClick={finish}>Bəli, bitir</Button><Button variant="secondary" onClick={() => setAsking(false)}>Davam et</Button></div>
+        </div>
+      ) : <Button variant="secondary" onClick={() => setAsking(true)}>İmtahanı bitir</Button>}
     </Card>
   );
 }
@@ -176,6 +245,7 @@ function Subject({ bank }: { bank: Bank }) {
       <Button variant="secondary" onClick={() => setRun(undefined)}>Rejimlərə qayıt ({MODES[run.mode][0]})</Button>
       {run.mode === 'match' ? <Match key={run.n} list={run.list} />
         : run.mode === 'read' ? <Reader list={run.list} />
+        : run.mode === 'real' || run.mode === 'exam' ? <Exam key={run.n} mode={run.mode} list={run.list} update={setStats} />
         : <Session key={run.n} mode={run.mode === 'star' || run.mode === 'wrong' ? 'learn' : run.mode} list={run.list} stats={stats} update={setStats} />}
     </div>
   );
