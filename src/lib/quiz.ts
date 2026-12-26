@@ -1,4 +1,4 @@
-export interface Question { q: string; o: string[]; c: number }
+export interface Question { q: string; o: string[]; c: number; n?: number }
 
 export function shuffle<T>(a: readonly T[]): T[] {
   const r = [...a];

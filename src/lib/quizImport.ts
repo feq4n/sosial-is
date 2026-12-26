@@ -17,7 +17,7 @@ export function parseLines(lines: Line[], wrapped = false): Question[] {
     // "A) x   B) y" bir sətirdə olarsa ayrılır
     for (const part of text.trim().split(/\s+(?=[*+]?[B-H]\)\s)/)) {
       const q = Q.exec(part), o = O.exec(part), a = ANSWER.exec(part);
-      if (q) out.push((cur = { q: q[2], o: [], c: -1 }));
+      if (q) out.push((cur = { n: Number(q[1]), q: q[2], o: [], c: -1 }));
       else if (!cur || !part) continue;
       else if (o) {
         const star = !!o[1] || /\s*\*$/.test(o[2]);
@@ -31,7 +31,8 @@ export function parseLines(lines: Line[], wrapped = false): Question[] {
       }
     }
   }
-  return out.filter((x) => x.o.length >= 2);
+  // Problemli suallar atılmır: admin onları görüb düzəldir
+  return out;
 }
 
 const xmlDoc = (s: string) => new DOMParser().parseFromString(s, 'application/xml');

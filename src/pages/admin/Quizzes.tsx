@@ -4,57 +4,123 @@ import { useToast } from '@/components/Toast';
 import { useAsync } from '@/hooks/useAsync';
 import type { Question } from '@/lib/quiz';
 import { ACCEPT, importQuiz, parseLines } from '@/lib/quizImport';
-import { addBank, deleteBank, listBanks, type Bank } from '@/services/quiz';
+import { addBank, deleteBank, listBanks, updateBank, type Bank } from '@/services/quiz';
 import { friendlyError } from '@/utils/errors';
+
+const field = 'w-full rounded-xl border border-line bg-surface p-3';
+const bad = (x: Question) => x.o.length < 2 || x.c < 0 || x.c >= x.o.length;
+const toText = (x: Question) => [x.q, ...x.o.map((o, i) => (i === x.c ? `*${o}` : o))].join('\n');
+
+/** Bir sualın redaktoru: 1-ci sətir sual, qalanları variantlar, düzgün olanın əvvəlində *. */
+function Editor({ start, onSave, onCancel, onRemove }: { start: string; onSave: (x: Question) => void; onCancel: () => void; onRemove?: () => void }) {
+  const [text, setText] = useState(start);
+  const [first = '', ...rest] = text.split('\n').map((l) => l.trim()).filter(Boolean);
+  const value = { q: first, o: rest.map((l) => l.replace(/^\*\s*/, '')), c: rest.findIndex((l) => l.startsWith('*')) };
+  const ok = !!first && !bad(value) && rest.filter((l) => l.startsWith('*')).length === 1;
+  return (
+    <div className="grid gap-2 rounded-xl border border-brand/50 p-3">
+      <p className="text-sm text-muted">1-ci sətirdə sual, sonrakı hər sətirdə bir variant. Düzgün variantın əvvəlinə * qoyun.</p>
+      <textarea autoFocus aria-label="Sual və variantlar" rows={7} className={field} value={text} onChange={(e) => setText(e.target.value)} />
+      <div className="flex flex-wrap gap-2">
+        <Button disabled={!ok} onClick={() => onSave(value)}>Yadda saxla</Button>
+        <Button variant="secondary" onClick={onCancel}>Bağla</Button>
+        {onRemove && <Button variant="danger" onClick={onRemove}>Sualı sil</Button>}
+      </div>
+    </div>
+  );
+}
 
 export default function AdminQuizzes() {
   const banks = useAsync(listBanks);
   const toast = useToast();
   const [title, setTitle] = useState('');
   const [draft, setDraft] = useState<Question[]>([]);
+  const [editId, setEditId] = useState<string>();
+  const [open, setOpen] = useState<number>();
+  const [paste, setPaste] = useState('');
+  const [find, setFind] = useState('');
   const [busy, setBusy] = useState(false);
   const [doomed, setDoomed] = useState<Bank>();
-  const missing = draft.map((q, i) => ({ q, i })).filter((x) => x.q.c < 0);
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
     try { await fn(); } catch (e) { toast.error(friendlyError(e)); } finally { setBusy(false); }
   };
+  const load = (found: Question[]) => {
+    if (!found.length) return toast.error('Sual tapılmadı. Format: "1. Sual", "A) variant".');
+    setDraft(found); setOpen(undefined);
+  };
+  const reset = () => { setTitle(''); setDraft([]); setEditId(undefined); setOpen(undefined); setPaste(''); setFind(''); };
+  const nums = new Set(draft.map((x) => x.n));
+  const last = Math.max(0, ...draft.map((x) => x.n ?? 0));
+  const gaps = Array.from({ length: Math.min(last, 2000) }, (_, i) => i + 1).filter((n) => !nums.has(n));
+  const problems = draft.filter(bad).length;
+  const term = find.trim().toLowerCase();
+  const shown = draft.map((x, i) => ({ x, i })).filter(({ x, i }) => open === i || (term ? String(x.n) === term || x.q.toLowerCase().includes(term) : bad(x))).slice(0, 20);
+  const save = (i: number, v: Question) => {
+    setDraft(i < draft.length ? draft.map((x, k) => (k === i ? { ...v, n: x.n } : x)) : [...draft, { ...v, n: gaps[0] ?? last + 1 }]);
+    setOpen(undefined);
+  };
+
   return (
     <>
-      <PageHeader title="İmtahan testləri" text="Hər fənn üçün ayrıca Word faylı yükləyin. Düzgün variant qırmızı və ya * ilə işarələnib; işarəsizləri aşağıda özünüz seçin." />
-      <Card className="grid gap-3 p-4">
-        <input className="rounded-xl border border-line bg-surface p-3" placeholder="Fənnin adı" aria-label="Fənnin adı" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
-        <input type="file" accept={ACCEPT} aria-label="Test faylı" onChange={(e) => {
-          const f = e.target.files?.[0];
-          setDraft([]);
-          if (f) void run(async () => {
-            const found = await importQuiz(f);
-            if (!found.length) toast.error('Sual tapılmadı. Format: "1. Sual", "A) variant".');
-            setDraft(found);
-          });
-        }} />
-        <textarea className="min-h-24 rounded-xl border border-line bg-surface p-3" aria-label="Sualların mətni" placeholder={'və ya mətni yapışdırın:\n1. Sual\n*A) düzgün\nB) səhv'}
-          onChange={(e) => setDraft(parseLines(e.target.value.split('\n').map((text) => ({ text }))))} />
-        {draft.length > 0 && <p className="text-sm">{draft.length} sual oxundu, {missing.length} sualda cavab seçilməyib.</p>}
-        {missing.slice(0, 10).map(({ q, i }) => (
-          <label key={i} className="grid gap-1 text-sm">
-            <span>{q.q}</span>
-            <select className="min-h-11 w-full rounded-xl border border-line bg-surface p-2" value={-1}
-              onChange={(e) => setDraft(draft.map((x, n) => (n === i ? { ...x, c: Number(e.target.value) } : x)))}>
-              <option value={-1}>Düzgün cavabı seçin</option>
-              {q.o.map((o, n) => <option key={n} value={n}>{o}</option>)}
-            </select>
-          </label>
-        ))}
-        <Button disabled={busy || !title.trim() || !draft.length || missing.length > 0} onClick={() => void run(async () => {
-          await addBank(title, draft); setTitle(''); setDraft([]); banks.reload();
-        })}>Testi dərc et</Button>
+      <PageHeader title="İmtahan testləri" text="Fayl seçin, yoxlayın, dərc edin." />
+      <Card className="grid gap-4 p-4">
+        <label className="grid gap-1 font-bold">Fənnin adı
+          <input className={`${field} font-normal`} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
+        </label>
+        <label className="grid cursor-pointer place-items-center gap-1 rounded-2xl border-2 border-dashed border-brand/50 bg-brand-soft px-4 py-8 text-center focus-within:ring-2 focus-within:ring-brand">
+          <span className="font-bold">{busy ? 'Gözləyin…' : 'Fayl seçin'}</span>
+          <span className="text-sm text-muted">Word, PDF, Excel, PowerPoint, TXT, CSV</span>
+          <input type="file" accept={ACCEPT} className="sr-only" disabled={busy} onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (f) void run(async () => load(await importQuiz(f)));
+          }} />
+        </label>
+        <details>
+          <summary className="min-h-11 cursor-pointer py-2 font-bold">Mətn yapışdırmaq</summary>
+          <textarea className={field} rows={6} aria-label="Sualların mətni" placeholder={'1. Sual\n*A) düzgün\nB) səhv'} value={paste} onChange={(e) => setPaste(e.target.value)} />
+          <Button variant="secondary" disabled={!paste.trim()} onClick={() => load(parseLines(paste.split('\n').map((text) => ({ text }))))}>Mətni oxu</Button>
+        </details>
+
+        {draft.length > 0 && (
+          <>
+            <div role="status" className="rounded-xl border border-line p-3">
+              <p className="text-lg font-bold">{draft.length} sual</p>
+              <p className="text-sm">{problems ? `${problems} sualı düzəltmək lazımdır (aşağıda).` : 'Oxunan sualların hamısı qaydasındadır.'}</p>
+              {gaps.length > 0 && <p className="text-sm">Çatışmayan nömrələr: {gaps.slice(0, 30).join(', ')}</p>}
+            </div>
+            <Button variant="secondary" onClick={() => setOpen(draft.length)}>Sual əlavə et (№ {gaps[0] ?? last + 1})</Button>
+            {open === draft.length && <Editor start="" onSave={(v) => save(draft.length, v)} onCancel={() => setOpen(undefined)} />}
+            <input className={field} aria-label="Sual axtar" placeholder="Nömrə və ya söz ilə sual axtar" value={find} onChange={(e) => setFind(e.target.value)} />
+            {shown.map(({ x, i }) => (open === i
+              ? <Editor key={i} start={toText(x)} onSave={(v) => save(i, v)} onCancel={() => setOpen(undefined)} onRemove={() => { setDraft(draft.filter((_, k) => k !== i)); setOpen(undefined); }} />
+              : <button key={i} type="button" onClick={() => setOpen(i)} className={`rounded-xl border p-3 text-left ${bad(x) ? 'border-danger bg-danger-soft' : 'border-line'}`}>{x.n}. {x.q}</button>))}
+          </>
+        )}
+        <div className={`flex flex-wrap gap-2 rounded-xl bg-surface py-2 ${open === undefined ? 'sticky bottom-20 lg:bottom-2' : ''}`}>
+          <Button disabled={busy || !title.trim() || !draft.length || problems > 0} onClick={() => void run(async () => {
+            if (editId) await updateBank(editId, title, draft); else await addBank(title, draft);
+            toast.success('Yadda saxlanıldı'); reset(); banks.reload();
+          })}>{editId ? 'Dəyişiklikləri saxla' : 'Testi dərc et'}</Button>
+          {(draft.length > 0 || editId) && <Button variant="secondary" onClick={reset}>Ləğv et</Button>}
+        </div>
       </Card>
       <div className="mt-4 grid gap-2">
         {banks.loading ? <ListSkeleton rows={2} /> : banks.error ? <ErrorState message={banks.error} onRetry={banks.reload} /> : banks.data?.map((b) => (
-          <Card key={b.id} className="flex items-center justify-between gap-3 p-4">
+          <Card key={b.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
             <span className="break-words font-bold">{b.title} ({b.questions.length})</span>
-            <Button variant="danger" onClick={() => setDoomed(b)}>Sil</Button>
+            <span className="flex gap-2">
+              <Button variant="secondary" onClick={() => void run(async () => {
+                const link = `${window.location.origin}/t/${b.share_token}`;
+                try { await navigator.clipboard.writeText(link); toast.success('Link kopyalandı'); }
+                catch { window.prompt('Linki kopyalayın', link); }
+              })}>Linki kopyala</Button>
+              <Button variant="secondary" onClick={() => {
+                reset(); setEditId(b.id); setTitle(b.title); setDraft(b.questions.map((q, i) => ({ ...q, n: q.n ?? i + 1 }))); window.scrollTo(0, 0);
+              }}>Redaktə et</Button>
+              <Button variant="danger" onClick={() => setDoomed(b)}>Sil</Button>
+            </span>
           </Card>
         ))}
       </div>
