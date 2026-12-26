@@ -5,13 +5,14 @@ import Exams from '@/pages/dashboard/Exams';
 
 const getMyExams = vi.hoisted(() => vi.fn());
 vi.mock('@/services/exams', () => ({ getMyExams }));
+vi.mock('@/components/Toast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
 
 const show = () => render(<MemoryRouter><Exams /></MemoryRouter>);
 const session = { id: '1', title: 'Qış sessiyası' };
 
 describe('tələbə imtahan səhifəsi', () => {
   it('gələcək və keçmiş imtahanları ayırır', async () => {
-    getMyExams.mockResolvedValue({ session, state: 'matched', student: { name: 'Sınaq Bir', group: 'Sİ25/01SB' }, items: [
+    getMyExams.mockResolvedValue({ session, state: 'matched', confirmed: true, student: { name: 'Sınaq Bir', group: 'Sİ25/01SB' }, items: [
       { subject: 'Köhnə fənn', date: '2000-01-01' }, { subject: 'Yeni fənn', date: '2999-01-01', start: '09:00', end: '11:00', format: 'Test', place: 'zal' }] });
     show();
     expect(await screen.findByText('Yeni fənn')).toBeTruthy();
@@ -20,9 +21,9 @@ describe('tələbə imtahan səhifəsi', () => {
     expect(screen.getByText(/gün qalıb/)).toBeTruthy();
   });
 
-  it('təsdiqlənməmiş hesaba cədvəl göstərmir', async () => {
-    getMyExams.mockResolvedValue({ session, state: 'unverified', student: null, items: [] });
+  it('«Bu mənəm» təsdiqindən əvvəl sətirləri göstərmir', async () => {
+    getMyExams.mockResolvedValue({ session, state: 'matched', confirmed: false, student: { name: 'Sınaq Bir', group: 'Sİ25/01SB' }, items: [] });
     show();
-    expect(await screen.findByText(/təsdiqlənməyib/)).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /Bu mənəm/ })).toBeTruthy();
   });
 });

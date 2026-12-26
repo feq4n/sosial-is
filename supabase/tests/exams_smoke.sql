@@ -31,19 +31,22 @@ select t.ok('imtahan: kollokvium cədvəllərinə toxunulmur', t.cnt($q$select 1
 select t.back();
 
 select t.as_user('00000000-0000-0000-0000-0000000000e1');
-select t.ok('imtahan: təsdiqlənmiş tələbə yalnız öz sətrini görür',
-  public.my_exams() ->> 'state' = 'matched' and jsonb_array_length(public.my_exams() -> 'items') = 1
-  and public.my_exams()::text not like '%Nigar%');
+select t.ok('imtahan: təsdiqdən əvvəl sətirlər görünmür',
+  public.my_exams() ->> 'state' = 'matched' and jsonb_array_length(public.my_exams() -> 'items') = 0);
+select public.confirm_exam_student();
+select t.ok('imtahan: təsdiqdən sonra yalnız öz sətri',
+  jsonb_array_length(public.my_exams() -> 'items') = 1 and public.my_exams()::text not like '%Nigar%');
+select t.throws('imtahan: təsdiqli seçim dəyişmir', $q$select public.reset_exam_student()$q$, '42501');
 select t.ok('imtahan: tələbə cədvəldən birbaşa oxuya bilmir', t.cnt('select 1 from public.exam_entries') = 0);
-select t.throws('imtahan: tələbə özünü bağlaya bilmir', $q$select public.admin_link_exam_student('si26/01sb', 'sinaqova nigar bir', 'ex-a@test.az')$q$, '42501');
-select t.back();
-select t.as_user('00000000-0000-0000-0000-0000000000e2');
-select t.ok('imtahan: eyni ad-soyadlı tələbə avtomatik bağlanmır',
-  public.my_exams() ->> 'state' = 'ambiguous' and jsonb_array_length(public.my_exams() -> 'items') = 0);
+select t.throws('imtahan: tələbə admin funksiyasını çağıra bilmir', $q$select public.admin_link_exam_student('si26/01sb', 'sinaqova nigar bir', 'ex-a@test.az')$q$, '42501');
 select t.back();
 select t.as_user('00000000-0000-0000-0000-0000000000e3');
-select t.ok('imtahan: yalnız profil adı kifayət etmir',
-  public.my_exams() ->> 'state' = 'unverified' and jsonb_array_length(public.my_exams() -> 'items') = 0);
+select t.ok('imtahan: uyğunluq yoxdursa tələbə özü seçir',
+  public.my_exams() ->> 'state' = 'choose' and jsonb_array_length(public.my_exams() -> 'items') = 0
+  and jsonb_array_length(public.search_exam_students('Sİ26/01SB', 'sinaqova')) = 3);
+select public.link_exam_student((public.search_exam_students('Sİ26/01SB', 'aysel') -> 0 ->> 'id')::bigint);
+select public.confirm_exam_student();
+select t.ok('imtahan: seçim və təsdiqdən sonra görünür', jsonb_array_length(public.my_exams() -> 'items') = 1);
 select t.back();
 
 select t.as_user('00000000-0000-0000-0000-0000000000ef');

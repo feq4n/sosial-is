@@ -1,15 +1,13 @@
-import { CalendarClock, Clock } from 'lucide-react';
+import { useState } from 'react';
+import { Check, Clock, NotebookPen, UserCheck } from 'lucide-react';
+import { useToast } from '@/components/Toast';
+import { StudentPicker } from '@/components/StudentPicker';
+import { friendlyError } from '@/utils/errors';
 import { useAsync } from '@/hooks/useAsync';
 import { useSeo } from '@/hooks/useSeo';
-import { Badge, Card, EmptyState, ErrorState, ListSkeleton, PageHeader, cx } from '@/components/ui';
+import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageHeader, cx } from '@/components/ui';
 import { countdownLabel, dayLabel, todayIso, weekdayLabel } from '@/lib/schedule';
-import { getMyExams, type ExamItem, type MyExams } from '@/services/exams';
-
-const PROBLEMS = {
-  unverified: ['Hesabınız tələbə siyahısı ilə təsdiqlənməyib', 'İmtahan vaxtlarınızı görmək üçün şöbəyə müraciət edin: admin hesabınızı adınızla bağlamalıdır.'],
-  ambiguous: ['Eyni ad-soyadlı tələbə var', 'Başqasının cədvəli göstərilməsin deyə şöbə hesabınızı əl ilə bağlamalıdır.'],
-  missing: ['Sizin üçün imtahan tapılmadı', 'Səhv olduğunu düşünürsünüzsə, şöbəyə müraciət edin.'],
-} as const;
+import { confirmExamStudent, getMyExams, linkMyExamStudent, resetExamStudent, searchExamStudents, type ExamItem, type MyExams } from '@/services/exams';
 
 function ExamCard({ item, today }: { item: ExamItem; today: string }) {
   const past = !!item.date && item.date < today;
@@ -29,24 +27,55 @@ function ExamCard({ item, today }: { item: ExamItem; today: string }) {
   );
 }
 
-function Content({ data }: { data: MyExams }) {
+function Content({ data, reload }: { data: MyExams; reload: () => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [notMe, setNotMe] = useState(false);
   const today = todayIso();
-  if (data.state !== 'matched') {
-    const [title, text] = PROBLEMS[data.state ?? 'missing'];
-    return <EmptyState title={title} text={text} />;
+
+  async function run(action: () => Promise<unknown>) {
+    setBusy(true);
+    try { await action(); } catch (e) { toast.error(friendlyError(e)); }
+    finally { setBusy(false); setNotMe(false); reload(); }
   }
+
+  if (data.state === 'choose') {
+    return <StudentPicker groups={data.groups ?? []} defaults={{ group: data.defaults?.group ?? undefined, query: data.defaults?.query ?? undefined }}
+      search={searchExamStudents} link={linkMyExamStudent} onDone={reload} />;
+  }
+  if (!data.student) return <EmptyState title="Sizin üçün imtahan tapılmadı" text="Səhv olduğunu düşünürsünüzsə, şöbəyə müraciət edin." />;
   const upcoming = data.items.filter((i) => !i.date || i.date >= today);
   const past = data.items.filter((i) => !!i.date && i.date < today);
   return (
     <div className="grid gap-3">
-      {data.student && <p className="break-words text-sm text-muted"><strong className="text-ink">{data.student.name}</strong> · {data.student.group}</p>}
-      {upcoming.length ? upcoming.map((i, n) => <ExamCard key={n} item={i} today={today} />) : <EmptyState title="Qarşıda imtahan yoxdur" />}
-      {past.length > 0 && (
-        <details className="mt-2">
-          <summary className="cursor-pointer text-sm font-bold">Keçmiş imtahanlar ({past.length})</summary>
-          <div className="mt-3 grid gap-3">{past.map((i, n) => <ExamCard key={n} item={i} today={today} />)}</div>
-        </details>
+      <Card className="flex flex-wrap items-center gap-3 p-4">
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-soft text-brand"><UserCheck className="size-5" aria-hidden /></span>
+        <div className="min-w-0 flex-1 basis-[12rem]">
+          <p className="break-words font-bold leading-snug">{data.student.name}</p>
+          <p className="text-sm text-muted">{data.student.group}</p>
+        </div>
+        {data.confirmed === false && (
+          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+            <Button size="sm" loading={busy} onClick={() => void run(confirmExamStudent)}><Check className="size-4" aria-hidden />Bu mənəm</Button>
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => setNotMe(true)}>Bu mən deyiləm</Button>
+          </div>
+        )}
+      </Card>
+      {data.confirmed === false ? (
+        <p role="note" className="rounded-xl border border-line bg-surface-2 px-4 py-3 text-sm text-muted">İmtahan vaxtlarınızı görmək üçün yuxarıda <strong className="text-ink">«Bu mənəm»</strong> düyməsinə basın. Təsdiqdən sonra seçimi yalnız admin dəyişə bilər.</p>
+      ) : (
+        <>
+          {upcoming.length ? upcoming.map((i, n) => <ExamCard key={n} item={i} today={today} />) : <EmptyState title="Qarşıda imtahan yoxdur" />}
+          {past.length > 0 && (
+            <details className="mt-2">
+              <summary className="cursor-pointer text-sm font-bold">Keçmiş imtahanlar ({past.length})</summary>
+              <div className="mt-3 grid gap-3">{past.map((i, n) => <ExamCard key={n} item={i} today={today} />)}</div>
+            </details>
+          )}
+        </>
       )}
+      <ConfirmDialog open={notMe} title="Bu siz deyilsiniz?" confirmLabel="Bəli, başqa tələbəni seçəcəyəm" loading={busy} onClose={() => setNotMe(false)} onConfirm={() => void run(resetExamStudent)}
+        text="Cari seçim silinəcək və özünüzü yenidən tapa biləcəksiniz." />
     </div>
   );
 }
@@ -58,11 +87,11 @@ export default function Exams() {
     <>
       <PageHeader title="İmtahan cədvəli" text={data.data?.session ? data.data.session.title : 'Fənlər üzrə imtahan vaxtlarınız.'} />
       {data.loading ? <ListSkeleton rows={3} /> : data.error ? <ErrorState message={data.error} onRetry={data.reload} /> : !data.data?.session ? (
-        <EmptyState title="İmtahan cədvəli hələ dərc olunmayıb" icon={<CalendarClock className="size-7" aria-hidden />} />
+        <EmptyState title="İmtahan cədvəli hələ dərc olunmayıb" icon={<NotebookPen className="size-7" aria-hidden />} />
       ) : (
         <>
           {data.data.session.note && <p role="note" className="mb-4 rounded-xl border border-accent/40 bg-accent-soft px-4 py-3 text-sm">{data.data.session.note}</p>}
-          <Content data={data.data} />
+          <Content data={data.data} reload={data.reload} />
         </>
       )}
     </>

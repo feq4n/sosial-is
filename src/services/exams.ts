@@ -6,7 +6,10 @@ import { fromRow, likeEscape, need, unwrap } from './db';
 export interface ExamItem { subject: string; date?: string; start?: string; end?: string; format?: string; place?: string }
 export interface MyExams {
   session: { id: string; title: string; note?: string } | null;
-  state: 'matched' | 'unverified' | 'ambiguous' | 'missing' | null;
+  state: 'matched' | 'choose' | 'missing' | null;
+  confirmed?: boolean;
+  groups?: string[];
+  defaults?: { group?: string | null; query?: string | null };
   student: { name: string; group: string } | null;
   items: ExamItem[];
 }
@@ -17,6 +20,15 @@ export async function getMyExams(): Promise<MyExams> {
   if (!raw?.session) return { session: null, state: null, student: null, items: [] };
   return { ...raw, items: (raw.items ?? []).map((i) => fromRow<ExamItem>(i as unknown as Record<string, unknown>)) };
 }
+
+export async function searchExamStudents(group: string, query: string): Promise<{ id: number; name: string }[]> {
+  need();
+  const rows = unwrap(await supabase.rpc('search_exam_students', { p_group: group, p_query: query.trim() })) as { id: number; name: string }[] | null;
+  return Array.isArray(rows) ? rows.map((r) => ({ id: Number(r.id), name: String(r.name) })) : [];
+}
+export async function linkMyExamStudent(id: number) { need(); unwrap(await supabase.rpc('link_exam_student', { p_student_id: id })); }
+export async function confirmExamStudent() { need(); unwrap(await supabase.rpc('confirm_exam_student')); }
+export async function resetExamStudent() { need(); unwrap(await supabase.rpc('reset_exam_student')); }
 
 export interface ExamSession {
   id: string; title: string; sourceName?: string; note?: string; entryCount: number; studentCount: number; groupCount: number;
