@@ -10,21 +10,6 @@ const Q = /^(\d{1,4})\s*[.)]\s*(.+)$/;
 const O = /^([*+])?\s*[A-Ha-h]\s*[).]\s*(.+)$/;
 const ANSWER = /^(?:düzgün\s+)?cavab\s*[:-]\s*([A-H])\b/i;
 
-function splitInline(line: string): string[] {
-  const parts: string[] = [];
-  let depth = 0, start = 0;
-  for (let i = 0; i < line.length; i++) {
-    if (line[i] === '(') depth++;
-    else if (line[i] === ')') depth = Math.max(0, depth - 1);
-    else if (!depth && /\s/.test(line[i]) && /^[*+]?[B-H]\)\s/.test(line.slice(i + 1))) {
-      parts.push(line.slice(start, i).trim());
-      start = i + 1;
-    }
-  }
-  parts.push(line.slice(start).trim());
-  return parts;
-}
-
 export function parseLines(lines: Line[], wrapped = false): Question[] {
   const out: Question[] = [];
   let cur: Question | undefined;
@@ -33,7 +18,7 @@ export function parseLines(lines: Line[], wrapped = false): Question[] {
     const head = /^(asan|orta|çətin)\s+suallar/.exec(text.trim().toLocaleLowerCase('az'));
     if (head) { level = head[1] === 'asan' ? 1 : head[1] === 'orta' ? 2 : 3; cur = undefined; continue; }
     // "A) x   B) y" bir sətirdə olarsa ayrılır
-    for (const part of splitInline(text.trim())) {
+    for (const part of text.trim().split(/\s+(?=[*+]?[B-H]\)\s)/)) {
       const q = Q.exec(part), o = O.exec(part), a = ANSWER.exec(part);
       if (q) out.push((cur = { n: Number(q[1]), q: q[2], o: [], c: -1, level }));
       else if (!cur || !part) continue;
@@ -57,51 +42,6 @@ const xmlDoc = (s: string) => new DOMParser().parseFromString(s, 'application/xm
 const tags = (el: Element | Document, t: string) => Array.from(el.getElementsByTagName(t));
 const isRed = (v?: string | null) => /^(FF0000|C00000|EE0000)$/i.test(v ?? '');
 
-const SUPER: Record<string, string> = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', '+': '⁺', '-': '⁻', '−': '⁻', n: 'ⁿ', T: 'ᵀ' };
-const SUB: Record<string, string> = { '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄', '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉', '+': '₊', '-': '₋', '−': '₋' };
-const group = (s: string) => (/^([\p{L}\p{N}.²³√]+|\([^()]*\)|\|[^|]*\|)$/u.test(s) ? s : `(${s})`);
-const script = (s: string, map: Record<string, string>, mark: string) => {
-  if (!s) return '';
-  const chars = Array.from(s);
-  return chars.every((c) => map[c]) ? chars.map((c) => map[c]).join('') : `${mark}${group(s)}`;
-};
-const kids = (el: Element, name: string) => Array.from(el.children).filter((c) => c.nodeName === name);
-const prop = (el: Element, name: string) => tags(el, `m:${name}`).find((x) => x.parentElement?.parentElement === el)?.getAttribute('m:val');
-
-function docxText(el: Element): string {
-  const part = (name: string) => kids(el, `m:${name}`).map(docxText).join('');
-  switch (el.nodeName) {
-    case 'w:t':
-    case 'm:t':
-      return el.textContent ?? '';
-    case 'm:oMath':
-      return ` ${Array.from(el.children).map(docxText).join('')} `;
-    case 'm:f':
-      return `${group(part('num'))}/${group(part('den'))}`;
-    case 'm:sSup':
-    case 'm:sSub':
-    case 'm:sSubSup':
-      return group(part('e')) + script(part('sub'), SUB, '_') + script(part('sup'), SUPER, '^');
-    case 'm:rad': {
-      const deg = part('deg');
-      return `${deg ? script(deg, SUPER, '^') : ''}√${group(part('e'))}`;
-    }
-    case 'm:nary':
-      return `${prop(el, 'chr') ?? '∫'}${script(part('sub'), SUB, '_')}${script(part('sup'), SUPER, '^')} ${part('e')}`;
-    case 'm:m':
-      return `[${kids(el, 'm:mr').map((row) => `[${kids(row, 'm:e').map(docxText).join(', ')}]`).join(', ')}]`;
-    case 'm:d': {
-      const open = prop(el, 'begChr') ?? '(', close = prop(el, 'endChr') ?? ')';
-      const inner = kids(el, 'm:e');
-      const body = inner.map(docxText).join(prop(el, 'sepChr') ?? '|');
-      const matrix = inner.length === 1 && inner[0].children.length === 1 && inner[0].children[0].nodeName === 'm:m';
-      return matrix && (open === '(' || open === '[') ? body : `${open}${body}${close}`;
-    }
-    default:
-      return Array.from(el.children).map(docxText).join('');
-  }
-}
-
 async function docxLines(buf: Uint8Array): Promise<Line[]> {
   const zip = readZip(buf);
   const body = await zip.text('word/document.xml');
@@ -116,11 +56,11 @@ async function docxLines(buf: Uint8Array): Promise<Line[]> {
     return val(abs && tags(abs, 'w:lvl').find((l) => l.getAttribute('w:ilvl') === lvl), 'numFmt');
   };
   return tags(xmlDoc(body), 'w:p').map((p) => {
-    let text = docxText(p).replace(/\s+/g, ' ').replace(/ (?=[,.?!])/g, '').trim();
-    const red = [...tags(p, 'w:r'), ...tags(p, 'm:r')].some((r) => isRed(val(r, 'color')) && tags(r, r.nodeName === 'm:r' ? 'm:t' : 'w:t').some((t) => t.textContent?.trim()));
+    const runs = tags(p, 'w:r').map((r) => ({ t: tags(r, 'w:t').map((t) => t.textContent).join(''), red: isRed(val(r, 'color')) }));
+    let text = runs.map((r) => r.t).join('').trim();
     const f = text && !Q.test(text) && !O.test(text) ? format(p) : undefined;
     if (f === 'decimal') text = `1. ${text}`; else if (f && /letter/i.test(f)) text = `A) ${text}`;
-    return { text, red };
+    return { text, red: runs.some((r) => r.red && r.t.trim()) };
   });
 }
 
