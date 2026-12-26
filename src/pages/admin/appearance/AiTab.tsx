@@ -1,3 +1,4 @@
+import { AiProviders } from './AiProviders';
 import { Plus, Trash2 } from 'lucide-react';
 import { Button, SelectField, TextArea, TextField } from '@/components/ui';
 import { AI_TONE_OPTIONS, DEFAULT_AI_GREETING, DEFAULT_AI_NAME, DEFAULT_AI_SAMPLES, type AiConfig, type AiTone } from '@/lib/siteConfig';
@@ -37,6 +38,7 @@ export function AiTab({ draft, update }: TabProps) {
           </div>
         </div>
       </Panel>
+      <AiProviders />
     </div>
   );
 }

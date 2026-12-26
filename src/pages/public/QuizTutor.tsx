@@ -14,8 +14,8 @@ export function QuizTutor({ question: x }: { question: Question }) {
   const ask = async (kind: keyof typeof ASK) => {
     setBusy(true);
     // Tapşırıq və düzgün cavab əvvəldə durur: uzun variantlar kəsilsə də itmir
-    const content = `${ASK[kind][1]}\nTest bankındakı düzgün cavab dəqiqdir, ona zidd getmə.\nSual: ${x.q}\nDüzgün cavab: ${x.o[x.c]}\nVariantlar: ${x.o.join(' | ')}`;
-    try { setReply((await sendChat([{ role: 'user', content: content.slice(0, MAX_MESSAGE_CHARS) }])).reply); }
+    const content = `Bu, saytın test bankından dərs sualıdır. Fənnindən asılı olmayaraq cavab ver.\n${ASK[kind][1]}\nTest bankındakı düzgün cavab dəqiqdir, ona zidd getmə.\nSual: ${x.q}\nDüzgün cavab: ${x.o[x.c]}\nVariantlar: ${x.o.join(' | ')}`;
+    try { setReply((await sendChat([{ role: 'user', content: content.slice(0, MAX_MESSAGE_CHARS) }])).reply.replace(/\*\*/g, '')); }
     catch (e) { setReply(e instanceof Error ? e.message : 'AI cavab vermədi.'); }
     finally { setBusy(false); }
   };

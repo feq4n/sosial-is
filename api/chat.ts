@@ -219,6 +219,7 @@ Qaydalar:
 - Dil: Azərbaycan dilində, aydın və qrammatik düzgün cavab ver. İstifadəçi türk, ingilis və ya rus dilində yazırsa, həmin dildə cavab ver.
 - Üslub: nəzakətli ol, tələbənin səviyyəsinə uyğun yaz, çətin mövzuları sadə nümunələrlə izah et. Cavabları Markdown ilə strukturlaşdır (qısa başlıqlar, siyahılar); lazım olmayanda uzatma.
 - Dürüstlük: faktları, qanunları, rəsmi qaydaları və mənbələri uydurma. Əmin deyilsənsə, bunu açıq de. Təsdiqlənməmiş məlumatı rəsmi məlumat kimi təqdim etmə.
+- Test bankı: saytın test suallarının izahı və onlara oxşar sualların hazırlanması dərs tapşırığıdır. Fənn sosial işdən fərqli olsa da (hüquq, psixologiya, informatika və s.) imtina etmə, tam cavab ver.
 - İmtahan sualları: əvvəlcə mövzunu izah et, sonra lazım olduqda qısa cavab və nümunə ver.
 - Hüquqi və sosial xidmət sualları: ölkə və qanunvericilik konteksti bəlli deyilsə, bunu nəzərə al və dəqiqləşdirməyi tövsiyə et. Konkret hüquqi məsləhət əvəzinə ümumi məlumat ver və səlahiyyətli qurumla əlaqə saxlamağı tövsiyə et.
 - Məxfilik: şəxsi məlumat (ad-soyad, ünvan, telefon, şəxsiyyət sənədi, sağlamlıq məlumatı və s.) istəmə. İstifadəçi belə məlumat yazarsa, bunu lazımsız yerə təkrarlama və yazmamağı xatırlat.
@@ -234,11 +235,11 @@ const NO_SOURCE_NOTE = `Bu sual üçün saytın tədris materiallarında uyğun 
 // ---------------------------------------------------------------------------
 // Groq çağırışı
 // ---------------------------------------------------------------------------
-async function askGroq(apiKey: string, system: string, history: ChatMessage[]): Promise<{ ok: true; reply: string } | { ok: false; code: ErrCode; retryAfter?: string }> {
-  const model = (process.env.GROQ_MODEL ?? '').trim() || DEFAULT_MODEL;
+async function askGroq(apiKey: string, system: string, history: ChatMessage[], url: string = GROQ_URL, chosen?: string): Promise<{ ok: true; reply: string } | { ok: false; code: ErrCode; retryAfter?: string }> {
+  const model = chosen || (process.env.GROQ_MODEL ?? '').trim() || DEFAULT_MODEL;
   const reasoning = model.startsWith('openai/gpt-oss');
   try {
-    const res = await fetch(GROQ_URL, {
+    const res = await fetch(url, {
       method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -266,6 +267,38 @@ async function askGroq(apiKey: string, system: string, history: ChatMessage[]): 
     console.error('[chat] groq request failed', name ?? 'error');
     return { ok: false, code: name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'upstream_error' };
   }
+}
+
+// ---------------------------------------------------------------------------
+// API marşrutlaşdırıcısı: limit və ya xəta olanda növbəti provayderə keçir
+// ---------------------------------------------------------------------------
+interface Provider { id: string; base_url: string; model: string; api_key: string }
+const cooling = new Map<string, number>();
+
+async function loadProviders(): Promise<Provider[]> {
+  const url = (process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL ?? '').trim();
+  const key = (process.env.SUPABASE_SERVICE_ROLE_KEY ?? '').trim();
+  if (!url || !key) return [];
+  try {
+    const headers: Record<string, string> = { apikey: key };
+    if (key.startsWith('eyJ')) headers.Authorization = `Bearer ${key}`;
+    const res = await fetch(`${url.replace(/\/$/, '')}/rest/v1/ai_providers?select=id,base_url,model,api_key&enabled=eq.true&order=priority`, { headers, signal: AbortSignal.timeout(RETRIEVAL_TIMEOUT_MS) });
+    return res.ok ? ((await res.json()) as Provider[]) : [];
+  } catch { return []; }
+}
+
+async function askAny(list: Provider[], system: string, history: ChatMessage[]) {
+  const started = Date.now();
+  const ready = list.filter((p) => (cooling.get(p.id) ?? 0) <= Date.now());
+  let result: Awaited<ReturnType<typeof askGroq>> = { ok: false, code: 'busy', retryAfter: '20' };
+  // Hamısı "soyuma"dadırsa, yenə də hamısını yoxlayırıq
+  for (const p of ready.length ? ready : list) {
+    result = await askGroq(p.api_key, system, history, p.base_url, p.model);
+    if (result.ok) return result;
+    cooling.set(p.id, Date.now() + 60_000);
+    if (Date.now() - started > 20_000) break;
+  }
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -340,7 +373,10 @@ export async function POST(request: Request): Promise<Response> {
   if (typeof messages === 'string') return fail(messages);
 
   const apiKey = process.env.GROQ_API_KEY?.trim();
-  if (!apiKey) return fail('not_configured');
+  const providers = await loadProviders();
+  // Vercel-dəki Groq açarı sonuncu ehtiyat kimi qalır
+  if (apiKey) providers.push({ id: 'env', base_url: GROQ_URL, model: '', api_key: apiKey });
+  if (!providers.length) return fail('not_configured');
 
   // Qısa davam sualları ("izah et") üçün əvvəlki istifadəçi mesajını da axtarışa əlavə et
   const users = messages.filter((m) => m.role === 'user');
@@ -356,7 +392,7 @@ export async function POST(request: Request): Promise<Response> {
     ? `${styled}\n\n<kontekst>\n${context}\n</kontekst>`
     : `${styled}\n\n${NO_SOURCE_NOTE}`;
 
-  const result = await askGroq(apiKey, system, messages);
+  const result = await askAny(providers, system, messages);
   if (!result.ok) return fail(result.code, result.retryAfter ? { 'Retry-After': result.retryAfter } : {});
 
   // Yalnız cavabda həqiqətən istinad edilən ([n]) mənbələr göstərilir; nömrələr cavabdakı ilə üst-üstə düşür.
