@@ -272,7 +272,14 @@ async function askGroq(apiKey: string, system: string, history: ChatMessage[], u
 // ---------------------------------------------------------------------------
 // API marşrutlaşdırıcısı: limit və ya xəta olanda növbəti provayderə keçir
 // ---------------------------------------------------------------------------
-interface Provider { id: string; base_url: string; model: string; api_key: string }
+interface Provider { id: string; base_url: string; model: string; api_key: string; task?: string }
+/** Sorğunun növü mətndən tanınır. */
+const taskOf = (text: string) => (/oxşar|sual(lar)? (yarat|hazırla|tərtib)|test (yarat|hazırla)/i.test(text) ? 'generate' : /izah|niyə|nə üçün|başa sal/i.test(text) ? 'explain' : 'chat');
+/** Əvvəl bu işə ayrılmış modellər, sonra ümumi, sonda qalanlar (ehtiyat). */
+const forTask = (list: Provider[], task: string) => {
+  const rank = (p: Provider) => (p.task === task ? 0 : !p.task || p.task === 'all' ? 1 : 2);
+  return [...list].sort((a, b) => rank(a) - rank(b));
+};
 const cooling = new Map<string, number>();
 
 async function loadProviders(): Promise<Provider[]> {
@@ -282,7 +289,7 @@ async function loadProviders(): Promise<Provider[]> {
   try {
     const headers: Record<string, string> = { apikey: key };
     if (key.startsWith('eyJ')) headers.Authorization = `Bearer ${key}`;
-    const res = await fetch(`${url.replace(/\/$/, '')}/rest/v1/ai_providers?select=id,base_url,model,api_key&enabled=eq.true&order=priority`, { headers, signal: AbortSignal.timeout(RETRIEVAL_TIMEOUT_MS) });
+    const res = await fetch(`${url.replace(/\/$/, '')}/rest/v1/ai_providers?select=*&enabled=eq.true&order=priority`, { headers, signal: AbortSignal.timeout(RETRIEVAL_TIMEOUT_MS) });
     return res.ok ? ((await res.json()) as Provider[]) : [];
   } catch { return []; }
 }
@@ -392,7 +399,7 @@ export async function POST(request: Request): Promise<Response> {
     ? `${styled}\n\n<kontekst>\n${context}\n</kontekst>`
     : `${styled}\n\n${NO_SOURCE_NOTE}`;
 
-  const result = await askAny(providers, system, messages);
+  const result = await askAny(forTask(providers, taskOf(last)), system, messages);
   if (!result.ok) return fail(result.code, result.retryAfter ? { 'Retry-After': result.retryAfter } : {});
 
   // Yalnız cavabda həqiqətən istinad edilən ([n]) mənbələr göstərilir; nömrələr cavabdakı ilə üst-üstə düşür.
