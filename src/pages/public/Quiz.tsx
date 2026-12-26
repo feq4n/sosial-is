@@ -1,48 +1,83 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { useSeo } from '@/hooks/useSeo';
 import { Button, Card, EmptyState, ErrorState, ListSkeleton, PageHeader, cx } from '@/components/ui';
 import { useAsync } from '@/hooks/useAsync';
+import { useSeo } from '@/hooks/useSeo';
 import { mix, shuffle, type Question } from '@/lib/quiz';
+import { loadStats, record, saveStats, smartPick, type Stats } from '@/lib/quizStats';
 import { guestQuizzes } from '@/services/guest';
 import type { Bank } from '@/services/quiz';
 
-const MODES = { learn: 'Öyrən', exam: 'Sınaq (50 sual)', cards: 'Kartlar', truth: 'Doğru / Yanlış', match: 'Uyğunlaşdır', wrong: 'Səhvlərim' } as const;
+const MODES = {
+  smart: ['Ağıllı məşq', 'Zəif olduğunuz 20 sual'],
+  learn: ['Öyrən', 'Səhvlər təkrar gəlir'],
+  exam: ['Sınaq', '50 sual, 40 dəqiqə'],
+  speed: ['Sürət', '60 saniyədə neçə düz?'],
+  lives: ['3 can', 'Üç səhvə qədər davam'],
+  cards: ['Kartlar', 'Cavabı yadınıza salın'],
+  truth: ['Doğru / Yanlış', 'Cavab düzgündür?'],
+  match: ['Uyğunlaşdır', 'Sualı cavabla birləşdir'],
+  wrong: ['Səhvlərim', 'Yalnız səhv etdikləriniz'],
+  star: ['Seçilmişlər', 'Ulduzladığınız suallar'],
+  read: ['Oxu və axtar', 'Bütün cavablarla'],
+} as const;
 type Mode = keyof typeof MODES;
+interface Props { mode: Mode; list: Question[]; stats: Stats; update: (fn: (s: Stats) => Stats) => void }
 
-const key = (id: string) => `quiz-wrong:${id}`;
-function readWrong(id: string): string[] {
-  try { return JSON.parse(localStorage.getItem(key(id)) ?? '[]'); } catch { return []; }
-}
-function mark(id: string, q: string, ok: boolean) {
-  const rest = readWrong(id).filter((x) => x !== q);
-  try { localStorage.setItem(key(id), JSON.stringify(ok ? rest : [...rest, q])); } catch { /* yaddaş bağlıdır */ }
-}
-
-function Session({ bank, mode, list }: { bank: Bank; mode: Mode; list: Question[] }) {
-  const [queue, setQueue] = useState(() => shuffle(list).slice(0, mode === 'exam' ? 50 : list.length).map(mix));
+function Session({ mode, list, stats, update }: Props) {
+  const [queue, setQueue] = useState(() => (mode === 'smart' ? smartPick(list, stats) : shuffle(list).slice(0, mode === 'exam' ? 50 : list.length)).map(mix));
   const [i, setI] = useState(0);
   const [pick, setPick] = useState<number>();
   const [score, setScore] = useState(0);
-  const x = queue[i];
-  // Doğru/Yanlış: təklif olunan cavab yarı ehtimalla düzgündür
+  const [combo, setCombo] = useState(0);
+  const [mistakes, setMistakes] = useState<Question[]>([]);
   const [coin, setCoin] = useState(() => Math.random());
-  if (!x) return <Card className="p-6 text-center font-bold">Bitdi.{mode !== 'cards' && ` Düzgün cavab: ${score} / ${i}`}</Card>;
+  const [left, setLeft] = useState(mode === 'speed' ? 60 : mode === 'exam' ? 2400 : -1);
+  const x = queue[i];
+  const over = !x || left === 0 || (mode === 'lives' && mistakes.length >= 3);
+  useEffect(() => {
+    if (left <= 0 || over) return;
+    const t = setTimeout(() => setLeft(left - 1), 1000);
+    return () => clearTimeout(t);
+  }, [left, over]);
+  useEffect(() => {
+    if (over && (mode === 'speed' || mode === 'lives')) update((s) => ({ ...s, [mode]: Math.max(s[mode], score) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [over]);
+
+  if (over) return (
+    <Card className="grid gap-3 p-5">
+      <p className="text-center text-2xl font-bold">{mode === 'cards' ? 'Bitdi' : `${score} düzgün cavab`}</p>
+      {mode === 'exam' && <p className="text-center">Nəticə: {Math.round((score / queue.length) * 100)}%</p>}
+      {mistakes.map((m, n) => <div key={n} className="rounded-xl border border-line p-3 text-sm"><p>{m.q}</p><p className="font-bold text-brand">{m.o[m.c]}</p></div>)}
+    </Card>
+  );
+
   const offered = coin < 0.5 ? x.c : (x.c + 1 + Math.floor((coin - 0.5) * 2 * (x.o.length - 1))) % x.o.length;
   const options = mode === 'truth' ? ['Doğru', 'Yanlış'] : mode === 'cards' ? [] : x.o;
   const correct = mode === 'truth' ? (offered === x.c ? 0 : 1) : x.c;
   const next = () => { setI(i + 1); setPick(undefined); setCoin(Math.random()); };
   const answer = (n: number) => {
     const ok = n === correct;
-    mark(bank.id, x.q, ok);
+    update((s) => record(s, x.q, ok));
+    setCombo(ok ? combo + 1 : 0);
     if (ok) setScore(score + 1);
-    // Öyrən rejimində səhv sual sonda yenidən gəlir
-    else if (mode === 'learn') setQueue([...queue, mix(x)]);
-    if (mode === 'exam') next(); else setPick(n);
+    else {
+      setMistakes([...mistakes, x]);
+      if (mode === 'learn' || mode === 'smart') setQueue([...queue, mix(x)]);
+    }
+    if (mode === 'exam' || mode === 'speed') next(); else setPick(n);
   };
+  const starred = stats.star.includes(x.q);
   return (
     <Card className="grid gap-3 p-4 sm:p-6">
-      <p className="text-sm text-muted">{i + 1} / {queue.length}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
+        <span>{i + 1} / {queue.length}</span>
+        {left > 0 && <span className="font-bold">{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</span>}
+        {mode === 'lives' && <span>Can: {3 - mistakes.length}</span>}
+        {combo > 2 && mode !== 'exam' && <span className="font-bold text-brand">Ardıcıl {combo} düz!</span>}
+        <button type="button" aria-pressed={starred} className="min-h-11 px-2 font-bold" onClick={() => update((s) => ({ ...s, star: starred ? s.star.filter((q) => q !== x.q) : [...s.star, x.q] }))}>{starred ? '★ Seçilib' : '☆ Seç'}</button>
+      </div>
       <h2 className="text-lg font-bold">{x.q}</h2>
       {mode === 'truth' && <p>Cavab: <b>{x.o[offered]}</b></p>}
       {mode === 'cards' && pick !== undefined && <p className="font-bold text-brand">{x.o[x.c]}</p>}
@@ -53,6 +88,19 @@ function Session({ bank, mode, list }: { bank: Bank; mode: Mode; list: Question[
       {mode === 'cards' && pick === undefined && <Button onClick={() => setPick(0)}>Cavabı göstər</Button>}
       {pick !== undefined && <Button onClick={next}>Növbəti</Button>}
     </Card>
+  );
+}
+
+function Reader({ list }: { list: Question[] }) {
+  const [term, setTerm] = useState('');
+  const t = term.trim().toLocaleLowerCase('az');
+  const found = list.filter((x) => `${x.q} ${x.o[x.c]}`.toLocaleLowerCase('az').includes(t));
+  return (
+    <div className="grid gap-2">
+      <input aria-label="Sual axtar" placeholder="Sual və ya cavab axtar" className="rounded-xl border border-line bg-surface p-3" value={term} onChange={(e) => setTerm(e.target.value)} />
+      {found.slice(0, 50).map((x, i) => <Card key={i} className="p-3"><p>{x.q}</p><p className="font-bold text-brand">{x.o[x.c]}</p></Card>)}
+      {found.length > 50 && <p className="text-sm text-muted">İlk 50 nəticə göstərilir. Qalanları üçün axtarışdan istifadə edin.</p>}
+    </div>
   );
 }
 
@@ -90,34 +138,62 @@ function Match({ list }: { list: Question[] }) {
 export function Practice({ load }: { load: () => Promise<Bank[]> }) {
   const banks = useAsync(load);
   const [id, setId] = useState('');
-  const [from, setFrom] = useState(-1);
-  const [run, setRun] = useState<{ mode: Mode; list: Question[]; n: number }>();
   if (banks.loading) return <ListSkeleton rows={3} />;
   if (banks.error) return <ErrorState message="Testlər açılmadı. Linki və bağlantını yoxlayın." onRetry={banks.reload} />;
   const bank = banks.data?.find((b) => b.id === id) ?? banks.data?.[0];
   if (!bank) return <EmptyState title="Hələ test yüklənməyib" />;
-  const part = from < 0 ? bank.questions : bank.questions.slice(from, from + 50);
-  const start = (mode: Mode) => {
-    const wrong = new Set(readWrong(bank.id));
-    setRun({ mode, list: mode === 'wrong' ? bank.questions.filter((q) => wrong.has(q.q)) : part, n: (run?.n ?? 0) + 1 });
-  };
-  const select = 'min-h-11 w-full rounded-xl border border-line bg-surface p-2';
   return (
     <>
       <PageHeader title="İmtahana hazırlıq" />
-      <div className="mb-4 grid gap-2 sm:grid-cols-2">
-        <select aria-label="Fənn" className={select} value={bank.id} onChange={(e) => { setId(e.target.value); setFrom(-1); setRun(undefined); }}>
-          {banks.data!.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}
-        </select>
-        <select aria-label="Sual aralığı" className={select} value={from} onChange={(e) => { setFrom(Number(e.target.value)); setRun(undefined); }}>
-          <option value={-1}>Bütün suallar ({bank.questions.length})</option>
-          {Array.from({ length: Math.ceil(bank.questions.length / 50) }, (_, k) => <option key={k} value={k * 50}>{k * 50 + 1}–{Math.min(k * 50 + 50, bank.questions.length)}</option>)}
-        </select>
+      <select aria-label="Fənn" className="mb-3 min-h-11 w-full rounded-xl border border-line bg-surface p-2" value={bank.id} onChange={(e) => setId(e.target.value)}>
+        {banks.data!.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}
+      </select>
+      <Subject key={bank.id} bank={bank} />
+    </>
+  );
+}
+
+function Subject({ bank }: { bank: Bank }) {
+  const [stats, setStats] = useState(() => loadStats(bank.id));
+  const [from, setFrom] = useState(-1);
+  const [run, setRun] = useState<{ mode: Mode; list: Question[]; n: number }>();
+  useEffect(() => saveStats(bank.id, stats), [bank.id, stats]);
+  const all = bank.questions;
+  const part = from < 0 ? all : all.slice(from, from + 50);
+  const learned = all.filter((q) => (stats.box[q.q] ?? 0) >= 2).length;
+  const percent = Math.round((learned / all.length) * 100);
+  const today = stats.day === new Date().toLocaleDateString('en-CA') ? stats.today : 0;
+  const pool = (mode: Mode) => (mode === 'wrong' ? all.filter((q) => stats.box[q.q] === 0) : mode === 'star' ? all.filter((q) => stats.star.includes(q.q)) : part);
+  const start = (mode: Mode) => setRun({ mode, list: pool(mode), n: (run?.n ?? 0) + 1 });
+
+  if (run) return (
+    <div className="grid gap-3">
+      <Button variant="secondary" onClick={() => setRun(undefined)}>Rejimlərə qayıt ({MODES[run.mode][0]})</Button>
+      {run.mode === 'match' ? <Match key={run.n} list={run.list} />
+        : run.mode === 'read' ? <Reader list={run.list} />
+        : <Session key={run.n} mode={run.mode === 'star' || run.mode === 'wrong' ? 'learn' : run.mode} list={run.list} stats={stats} update={setStats} />}
+    </div>
+  );
+  return (
+    <>
+      <Card className="mb-3 grid gap-2 p-4">
+        <p className="font-bold">{learned} / {all.length} sual öyrənilib ({percent}%)</p>
+        <div role="progressbar" aria-label="Öyrənilən suallar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="h-3 overflow-hidden rounded-full border border-line"><div className="h-full bg-brand" style={{ width: `${percent}%` }} /></div>
+        <p className="text-sm text-muted">Bu gün: {today} / 30 cavab{today >= 30 ? ', hədəf tamamlandı!' : ''}. Ardıcıl gün: {today ? stats.streak : 0}. Sürət rekordu: {stats.speed}. 3 can rekordu: {stats.lives}.</p>
+      </Card>
+      <select aria-label="Sual aralığı" className="mb-3 min-h-11 w-full rounded-xl border border-line bg-surface p-2" value={from} onChange={(e) => setFrom(Number(e.target.value))}>
+        <option value={-1}>Bütün suallar ({all.length})</option>
+        {Array.from({ length: Math.ceil(all.length / 50) }, (_, k) => <option key={k} value={k * 50}>{k * 50 + 1}–{Math.min(k * 50 + 50, all.length)}</option>)}
+      </select>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {(Object.keys(MODES) as Mode[]).map((m) => (
+          <button key={m} type="button" disabled={!pool(m).length} onClick={() => start(m)}
+            className={cx('rounded-2xl border p-3 text-left disabled:opacity-50', m === 'smart' ? 'col-span-2 border-brand bg-brand-soft sm:col-span-3' : 'border-line bg-surface')}>
+            <span className="block font-bold">{MODES[m][0]}</span>
+            <span className="block text-sm text-muted">{MODES[m][1]}</span>
+          </button>
+        ))}
       </div>
-      <div className="mb-4 flex flex-wrap gap-2">
-        {(Object.keys(MODES) as Mode[]).map((m) => <Button key={m} variant={run?.mode === m ? 'primary' : 'secondary'} onClick={() => start(m)}>{MODES[m]}</Button>)}
-      </div>
-      {run && (run.mode === 'match' ? <Match key={run.n} list={run.list} /> : <Session key={run.n} bank={bank} mode={run.mode} list={run.list} />)}
     </>
   );
 }
