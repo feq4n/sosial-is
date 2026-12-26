@@ -216,3 +216,7 @@ h1, h2, h3, .font-display { font-family: var(--user-font-display, var(--font-dis
 @media (pointer: coarse) {
   input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea { font-size: 16px; }
 }
+
+@keyframes confetti {
+  to { transform: translateY(420px) rotate(540deg); opacity: 0; }
+}
