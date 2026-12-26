@@ -6,7 +6,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  * Token yalnız bir dəfə işləyir: hər cəhddən sonra `reset()` çağırın.
  */
 export const TURNSTILE_SITE_KEY = ((import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined) ?? '').trim();
-export const captchaEnabled = TURNSTILE_SITE_KEY !== '';
+// MÜVƏQQƏTİ: CAPTCHA-nı geri qaytarmaq üçün `false` edin (api/guest-message.ts-də də).
+const CAPTCHA_TEMPORARILY_DISABLED: boolean = true;
+export const captchaEnabled = !CAPTCHA_TEMPORARILY_DISABLED && TURNSTILE_SITE_KEY !== '';
 export const CAPTCHA_REQUIRED_MESSAGE = 'Təhlükəsizlik yoxlamasını (CAPTCHA) tamamlayın.';
 
 interface TurnstileApi {
