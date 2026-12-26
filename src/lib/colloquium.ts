@@ -9,8 +9,11 @@
  *   - boş                                               → status «pending» (tarix hələ təyin olunmayıb)
  * Sistem heç nə uydurmur: tarix/saat olmayanda boş qalır, problem isə yoxlama siyahısında göstərilir.
  */
-import type { Workbook, Sheet, CellValue } from './xlsx';
+import type { Workbook, Sheet } from './xlsx';
+import { clean, canonicalGroup, groupKey, nameKey, personKey, cleanStudentName, serialToIso, parseDateText, parseTimeRange, shiftFromSheetName, minutes } from './schedule';
 import { normalize } from '@/utils/format';
+
+export { clean, canonicalGroup, groupKey, nameKey, personKey, cleanStudentName, serialToIso, parseDateText, parseTimeRange, shiftFromSheetName, dayLabel, weekdayLabel, todayIso, daysBetween, countdownLabel } from './schedule';
 
 export type ColloquiumStatus = 'scheduled' | 'teacher' | 'pending';
 
@@ -59,75 +62,6 @@ const HEADER_SCAN_ROWS = 15;
 // ---------------------------------------------------------------------------
 // Köməkçilər
 // ---------------------------------------------------------------------------
-/** Artıq boşluqları (qeyri-sınan boşluq daxil) təkləşdirib kənarları kəsir. */
-export const clean = (v: CellValue): string => (v === null || v === undefined ? '' : String(v)).replace(/[\s\u00a0]+/g, ' ').trim();
-
-/** Qrup kodu: «Sİ25-03SB» → «Sİ25/03SB» (saytın qrup yazılışı). */
-export const canonicalGroup = (v: string) => clean(v).replace(/\s+/g, '').replace(/-/g, '/');
-
-/** Bazadakı `_ck_group_key` ilə eyni məntiq: hərf və - / fərqinə həssas olmayan qrup açarı. */
-export const groupKey = (v: string) => normalize(canonicalGroup(v)).replace(/\s+/g, '');
-/** Bazadakı `_ck_fold` ilə eyni məntiq: ad müqayisəsi/axtarışı üçün açar. */
-export const nameKey = (v: string) => normalize(clean(v));
-
-/** «Soyad Ad» açarı (ata adı olmadan): eyni ad-soyadlı tələbələri tapmaq üçün (bazadakı `_ck_person_key` ilə eyni). */
-export const personKey = (v: string) => nameKey(v).split(' ').slice(0, 2).join(' ');
-
-const escapeRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-/**
- * Faylda bəzən ata adının arxasına qrup kodu qarışır: «İbrahimli Rüfət Rabil/FTM23/02SB», «Hənifəyeva Salatın RəfailRəng25/02SB».
- * Bu hissə silinir ki, tələbə öz adı ilə tapılsın və eyni tələbə iki yazılışla təkrarlanmasın.
- */
-export function cleanStudentName(raw: string, grp: string): string {
-  let n = clean(raw);
-  const prefix = /^[^\d]+/.exec(clean(grp).replace(/\s+/g, ''))?.[0];
-  if (prefix) n = n.replace(new RegExp(`\\s*/?\\s*${escapeRe(prefix)}\\d{2}\\s*[/-]\\s*\\d{2}\\p{L}*$`, 'iu'), '');
-  n = n.replace(/\s*\/\s*\p{L}+\d{2}\s*[/-]\s*\d{2}\p{L}*$/u, '');
-  return clean(n);
-}
-
-const pad = (n: number) => String(n).padStart(2, '0');
-
-/** Excel tarix seriya nömrəsi → YYYY-MM-DD (1900 sistemi; 1899-12-30 bazası). */
-export function serialToIso(n: number): string | null {
-  if (!Number.isFinite(n) || n < 20000 || n > 80000) return null;
-  const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(n) * 86400000);
-  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
-}
-
-function validIso(y: number, m: number, d: number): string | null {
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
-  return `${y}-${pad(m)}-${pad(d)}`;
-}
-
-/** «20.11.2026», «20/11/2026», «2026-11-20» → YYYY-MM-DD. Tanınmayan mətn üçün null. */
-export function parseDateText(s: string): string | null {
-  let m = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/.exec(s);
-  if (m) return validIso(Number(m[3]), Number(m[2]), Number(m[1]));
-  m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
-  return m ? validIso(Number(m[1]), Number(m[2]), Number(m[3])) : null;
-}
-
-/** «09:25-09:40» (və 9.25 – 9.40) → { start: '09:25', end: '09:40' }. */
-export function parseTimeRange(s: string): { start: string; end: string } | null {
-  const m = /^(\d{1,2})[:.](\d{2})\s*[-–—]\s*(\d{1,2})[:.](\d{2})$/.exec(s);
-  if (!m) return null;
-  const [h1, m1, h2, m2] = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
-  if (h1 > 23 || h2 > 23 || m1 > 59 || m2 > 59) return null;
-  return { start: `${pad(h1)}:${pad(m1)}`, end: `${pad(h2)}:${pad(m2)}` };
-}
-
-const minutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
-
-/** «Sabunçu II növbə» → 2, «Sabunçu I növbə» → 1, tapılmasa null. */
-export function shiftFromSheetName(name: string): 1 | 2 | null {
-  if (/(^|[^A-Za-zƏəİıŞşÇçĞğÖöÜü])II([^A-Za-zƏəİıŞşÇçĞğÖöÜü]|$)/.test(name)) return 2;
-  if (/(^|[^A-Za-zƏəİıŞşÇçĞğÖöÜü])I([^A-Za-zƏəİıŞşÇçĞğÖöÜü]|$)/.test(name)) return 1;
-  return null;
-}
-
 type Col = 'name' | 'subject' | 'group' | 'date' | 'time' | 'note';
 const HEADER_WORDS: [Col, string][] = [['name', 'telebe'], ['subject', 'fenn'], ['group', 'qrup'], ['date', 'tarix'], ['time', 'saat'], ['note', 'qeyd']];
 
@@ -341,35 +275,3 @@ export function importColloquium(wb: Workbook, opts: ImportOptions = {}): Colloq
   };
 }
 
-// ---------------------------------------------------------------------------
-// Göstəriş köməkçiləri (tələbə və admin səhifələri)
-// ---------------------------------------------------------------------------
-const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avqust', 'sentyabr', 'oktyabr', 'noyabr', 'dekabr'];
-const WEEKDAYS = ['bazar', 'bazar ertəsi', 'çərşənbə axşamı', 'çərşənbə', 'cümə axşamı', 'cümə', 'şənbə'];
-
-/** «2026-11-20» → «20 noyabr 2026» */
-export function dayLabel(iso: string): string {
-  const [y, m, d] = iso.split('-').map(Number);
-  return `${d} ${MONTHS[m - 1]} ${y}`;
-}
-/** «2026-11-20» → «cümə» (UTC-də hesablanır: saat qurşağı tarixi sürüşdürmür) */
-export function weekdayLabel(iso: string): string {
-  const [y, m, d] = iso.split('-').map(Number);
-  return WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
-}
-/** Yerli (cihaz) tarixi YYYY-MM-DD kimi */
-export const todayIso = (now = new Date()) => `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-
-/** İki YYYY-MM-DD arasında gün fərqi (b - a), UTC-də hesablanır. */
-export function daysBetween(a: string, b: string): number {
-  const t = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d); };
-  return Math.round((t(b) - t(a)) / 86400000);
-}
-/** «Bu gün» / «Sabah» / «3 gün qalıb» / null (keçib). */
-export function countdownLabel(iso: string, today: string): string | null {
-  const n = daysBetween(today, iso);
-  if (n < 0) return null;
-  if (n === 0) return 'Bu gün';
-  if (n === 1) return 'Sabah';
-  return `${n} gün qalıb`;
-}

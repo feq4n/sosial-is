@@ -5,6 +5,9 @@
  */
 import type { CellValue } from './xlsx';
 import { dayLabel, parseDateText, type ColloquiumStatus } from './colloquium';
+import { fileSlug, isoToDotted } from './schedule';
+
+export { isoToDotted } from './schedule';
 
 export const STATUS_LABEL: Record<ColloquiumStatus, string> = {
   scheduled: 'Tarixli',
@@ -93,9 +96,6 @@ export interface ExportEntry {
   message?: string;
 }
 
-/** «2026-11-20» → «20.11.2026» (idxalın tanıdığı yazılış). */
-export const isoToDotted = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
-
 /** Sətirlər → idxal formatında cədvəl. Müəllim keçirir: mətn tarix xanasına, tarix yoxdur: boş. */
 export function entriesToSheetRows(entries: ExportEntry[]): CellValue[][] {
   return [
@@ -122,9 +122,7 @@ export const TEMPLATE_ROWS: CellValue[][] = [
 
 /** Fayl adı: kollokvium-<başlıq>.xlsx (Azərbaycan hərfləri və boşluqlar təmizlənir). */
 export function exportFileName(title: string): string {
-  const slug = title.toLocaleLowerCase('az')
-    .replace(/ə/g, 'e').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ç/g, 'c').replace(/ğ/g, 'g').replace(/ö/g, 'o').replace(/ü/g, 'u')
-    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+  const slug = fileSlug(title);
   return `kollokvium-${slug || 'cedvel'}.xlsx`;
 }
 

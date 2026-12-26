@@ -104,6 +104,18 @@ export const GUIDE_STEPS: GuideStep[] = [
     adminOnly: true,
   },
   {
+    id: 'exams',
+    title: 'İmtahan cədvəli',
+    summary: 'İmtahan cədvəlini Excel faylı ilə idarə edin.',
+    points: [
+      'Faylı yükləyin, xəbərdarlıqları oxuyun və yalnız bundan sonra dərc edin.',
+      'Tələbə yalnız rəsmi siyahı ilə təsdiqlənmiş və ya adminin bağladığı hesabla öz imtahanlarını görür.',
+      'Eyni ad-soyadlı tələbələrin hesabını “Tələbələr” bölməsində e-poçtla bağlayın.',
+    ],
+    to: '/admin/exams',
+    adminOnly: true,
+  },
+  {
     id: 'forms',
     title: 'Formlar',
     summary: 'Sorğu və qeydiyyat formları qurun, cavabları yükləyin.',

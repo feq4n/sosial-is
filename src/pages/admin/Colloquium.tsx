@@ -1,7 +1,8 @@
-import { useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Info, Link2Off, Pencil, RotateCcw, Search, Trash2, Upload, Users, XCircle } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Download, Link2Off, Pencil, Search, Trash2, Users } from 'lucide-react';
 import { Badge, Button, Card, CheckField, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageHeader, SelectField, TextField } from '@/components/ui';
 import { ColloquiumEntryEditor } from '@/components/admin/ColloquiumEntryEditor';
+import { downloadBytes, IssueList, LEVELS, SessionHistory, XlsxDrop } from '@/components/admin/scheduleImport';
 import { ResponsiveTable, type Column } from '@/components/admin/ResponsiveTable';
 import { useToast } from '@/components/Toast';
 import { useAsync } from '@/hooks/useAsync';
@@ -9,31 +10,16 @@ import { useSeo } from '@/hooks/useSeo';
 import { timetable } from '@/data/timetable';
 import { isConfigured } from '@/lib/supabase';
 import { readXlsx, writeXlsx, XlsxError } from '@/lib/xlsx';
-import { dayLabel, importColloquium, type ColloquiumImportResult, type ColloquiumStatus, type GroupSummary, type Issue, type IssueLevel } from '@/lib/colloquium';
+import { dayLabel, importColloquium, type ColloquiumImportResult, type ColloquiumStatus, type GroupSummary } from '@/lib/colloquium';
 import { entriesToSheetRows, exportFileName, slotSummary, STATUS_LABEL, TEMPLATE_ROWS } from '@/lib/colloquiumAdmin';
 import {
   activateColloquiumSession, deleteColloquiumEntry, deleteColloquiumSession, ENTRY_LIMIT, fetchAllColloquiumEntries, listColloquiumRoster, listColloquiumSessions,
   publishColloquium, ROSTER_LIMIT, searchColloquiumEntries, unlinkColloquiumStudent, type AdminEntry, type ColloquiumSession, type RosterStudent,
 } from '@/services/colloquium';
-import { saveBlob } from '@/utils/download';
 import { friendlyError } from '@/utils/errors';
 import { formatDateTime } from '@/utils/format';
 
-const LEVELS: { level: IssueLevel; label: string; tone: 'danger' | 'accent' | 'neutral'; icon: typeof XCircle }[] = [
-  { level: 'error', label: 'Xəta', tone: 'danger', icon: XCircle },
-  { level: 'warning', label: 'Xəbərdarlıq', tone: 'accent', icon: AlertTriangle },
-  { level: 'note', label: 'Qeyd', tone: 'neutral', icon: Info },
-];
-const SHOW_LIMIT = 50;
 const STATUS_TEXT = { scheduled: '', teacher: 'Müəllim keçirir', pending: 'Tarix yoxdur' } as const;
-const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-
-function downloadBytes(name: string, bytes: Uint8Array) {
-  void saveBlob(name, new Blob([bytes as BlobPart], { type: XLSX_MIME }));
-}
-
-const isXlsx = (f: File) => /\.xlsx$/i.test(f.name);
-
 const timeCell = (r: { startTime?: string; endTime?: string }) => (r.startTime && r.endTime ? `${r.startTime}–${r.endTime}` : '—');
 
 const groupCols: Column<GroupSummary>[] = [
@@ -42,29 +28,6 @@ const groupCols: Column<GroupSummary>[] = [
   { key: 'subjects', header: 'Fənn', cell: (g) => g.subjects },
   { key: 'dates', header: 'Tarixlər', cell: (g) => (g.dates.length ? g.dates.map((d) => `${d.slice(8, 10)}.${d.slice(5, 7)}`).join(', ') : '—') },
 ];
-
-function IssueList({ issues, level }: { issues: Issue[]; level: IssueLevel }) {
-  const [all, setAll] = useState(false);
-  const meta = LEVELS.find((l) => l.level === level)!;
-  const items = issues.filter((i) => i.level === level);
-  if (!items.length) return null;
-  const shown = all ? items : items.slice(0, SHOW_LIMIT);
-  const Icon = meta.icon;
-  const body = (
-    <ul className="mt-2 grid gap-2">
-      {shown.map((i, idx) => (
-        <li key={idx} className="flex items-start gap-2.5 rounded-xl bg-surface-2 px-3.5 py-2.5 text-sm">
-          <Icon className={`mt-0.5 size-4 shrink-0 ${level === 'error' ? 'text-danger' : level === 'warning' ? 'text-accent' : 'text-muted'}`} aria-hidden />
-          <div className="min-w-0"><p className="break-words">{i.message}</p>{i.where && <p className="mt-0.5 break-words text-xs text-muted">{i.where}</p>}</div>
-        </li>
-      ))}
-      {items.length > shown.length && <li><Button size="sm" variant="secondary" onClick={() => setAll(true)}>Hamısını göstər (+{items.length - shown.length})</Button></li>}
-    </ul>
-  );
-  return level === 'note'
-    ? <details className="mt-4"><summary className="cursor-pointer text-sm font-bold">Qeydlər ({items.length})</summary>{body}</details>
-    : <section className="mt-4"><h3 className="flex items-center gap-2 text-sm font-bold"><Badge tone={meta.tone}>{meta.label}</Badge>{items.length}</h3>{body}</section>;
-}
 
 /** Aktiv sessiyada axtarış: tələbə adı, qrup, tarix, status. Hər sətir redaktə və silinə bilər. */
 function EntrySearch({ session, rev, onChanged }: { session: ColloquiumSession; rev: number; onChanged: () => void }) {
@@ -268,7 +231,6 @@ function ActiveSummary({ active, loading }: { active?: ColloquiumSession; loadin
 export function AdminColloquium() {
   useSeo('Kollokvium (admin)', undefined, { noindex: true });
   const toast = useToast();
-  const fileRef = useRef<HTMLInputElement>(null);
   const sessions = useAsync(() => (isConfigured ? listColloquiumSessions() : Promise.resolve([] as ColloquiumSession[])), []);
 
   const [title, setTitle] = useState('I kollokvium');
@@ -282,7 +244,6 @@ export function AdminColloquium() {
   const [publishing, setPublishing] = useState(false);
   const [restoreId, setRestoreId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [dragging, setDragging] = useState(false);
   /** Sətir redaktəsi/silmə/əlaqə sıfırlama sonrası siyahıların və xülasənin yenilənməsi üçün */
   const [rev, setRev] = useState(0);
   const changed = () => { setRev((n) => n + 1); sessions.refresh(); };
@@ -316,7 +277,6 @@ export function AdminColloquium() {
     try {
       await publishColloquium(title, (file?.name ?? '').slice(0, 200), note, result.rows);
       setConfirm(false); setResult(null); setFile(null); setNote(''); setAck(false);
-      if (fileRef.current) fileRef.current.value = '';
       sessions.refresh();
       toast.success('Kollokvium cədvəli dərc edildi. Tələbələr öz vaxtlarını görür.');
     } catch (e) { toast.error(friendlyError(e)); setConfirm(false); } finally { setPublishing(false); }
@@ -349,27 +309,7 @@ export function AdminColloquium() {
             <TextField label="Ad" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} hint="Məs.: I kollokvium (payız 2026)" />
             <TextField label="Tələbələrə qeyd (könüllü)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} hint="Cədvəlin yuxarısında göstərilir." />
           </div>
-          <div
-            onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={(e) => {
-              e.preventDefault(); setDragging(false);
-              const f = e.dataTransfer.files?.[0];
-              if (!f) return;
-              if (!isXlsx(f)) { setFatal('Yalnız Excel (.xlsx) faylı yükləyin.'); return; }
-              onFile(f);
-            }}
-            className={`mt-4 rounded-2xl border-2 border-dashed px-4 py-5 text-center transition ${dragging ? 'border-brand bg-brand-soft' : 'border-line bg-surface-2/50'}`}>
-            <input ref={fileRef} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" id="ck-file" onChange={(e) => onFile(e.target.files?.[0] ?? null)} />
-            <FileSpreadsheet className="mx-auto size-8 text-brand" aria-hidden />
-            {file
-              ? <p className="mt-2 break-all text-sm font-semibold">{file.name}</p>
-              : <p className="mt-2 text-sm text-muted"><span className="hidden sm:inline">Faylı bura sürüşdürün və ya </span>Excel (.xlsx) faylı seçin</p>}
-            <div className="mt-3 flex flex-col items-stretch justify-center gap-2 sm:flex-row sm:items-center">
-              <Button onClick={() => fileRef.current?.click()} loading={checking}><Upload className="size-4" aria-hidden />{file ? 'Başqa fayl seç' : 'Excel faylı seç'}</Button>
-              <Button variant="secondary" onClick={() => void downloadTemplate()}><Download className="size-4" aria-hidden />Boş şablonu yüklə</Button>
-            </div>
-          </div>
+          <XlsxDrop id="ck-file" file={file} checking={checking} onFile={onFile} onReject={setFatal} onTemplate={() => void downloadTemplate()} />
           <p className="mt-2 text-xs text-muted">Fayl yalnız brauzerdə oxunur; “Dərc et” düyməsinə basanadək heç nə saxlanmır.</p>
 
           {fatal && <div role="alert" className="mt-4 rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm font-semibold text-danger">{fatal}</div>}
@@ -413,22 +353,7 @@ export function AdminColloquium() {
 
         <Card className="p-4 sm:p-5">
           <h2 className="text-lg font-bold">Əvvəlki sessiyalar</h2>
-          {sessions.loading ? <ListSkeleton rows={2} /> : sessions.error ? <ErrorState message={sessions.error} onRetry={sessions.reload} /> : !sessions.data?.length ? (
-            <EmptyState title="Hələ sessiya yoxdur" />
-          ) : (
-            <ul className="mt-3 grid gap-2">
-              {sessions.data.map((s) => (
-                <li key={s.id} className="flex flex-wrap items-center gap-3 rounded-xl bg-surface-2 px-3.5 py-3 text-sm">
-                  <div className="min-w-0 flex-1 basis-[14rem]">
-                    <p className="font-semibold">{s.title} {s.isActive && <Badge tone="success" className="ml-1"><CheckCircle2 className="size-3" aria-hidden />Aktiv</Badge>}</p>
-                    <p className="text-xs text-muted">{formatDateTime(s.createdAt)} · {s.entryCount} sətir · {s.studentCount} tələbə · {s.groupCount} qrup{s.sourceName ? ` · ${s.sourceName}` : ''}{s.note ? ` · ${s.note}` : ''}</p>
-                  </div>
-                  {!s.isActive && <Button size="sm" variant="secondary" onClick={() => setRestoreId(s.id)}><RotateCcw className="size-4" aria-hidden />Bərpa et</Button>}
-                  {!s.isActive && <Button size="sm" variant="secondary" onClick={() => setDeleteId(s.id)} aria-label={`${s.title} sessiyasını sil`}><Trash2 className="size-4" aria-hidden /></Button>}
-                </li>
-              ))}
-            </ul>
-          )}
+          <SessionHistory sessions={sessions} onRestore={setRestoreId} onDelete={setDeleteId} />
         </Card>
       </div>
 

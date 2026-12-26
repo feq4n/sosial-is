@@ -60,3 +60,5 @@ export function toRow(data: Record<string, unknown>, dateFields: string[] = []):
   }
   return out;
 }
+
+export const likeEscape = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);

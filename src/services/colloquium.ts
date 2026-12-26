@@ -1,7 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import type { ColloquiumRow, ColloquiumStatus } from '@/lib/colloquium';
 import { nameKey } from '@/lib/colloquium';
-import { fromRow, need, unwrap } from './db';
+import { fromRow, likeEscape, need, unwrap } from './db';
 
 /**
  * Kollokvium sistemi (supabase/migrations/20261123000001_colloquium.sql).
@@ -153,8 +153,6 @@ export interface AdminEntry {
 export interface EntryFilter { sessionId: string; query?: string; group?: string; date?: string; status?: ColloquiumStatus | '' }
 export const ENTRY_LIMIT = 200;
 
-/** `%` və `_` ilike-da xüsusi simvoldur: axtarışda hərfi mənada işlənir. */
-const likeEscape = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 /** Admin axtarışı: ad/soyad (hərf həssaslığı olmadan), qrup, tarix. Ən çox ENTRY_LIMIT sətir. */
 export async function searchColloquiumEntries(f: EntryFilter): Promise<{ rows: AdminEntry[]; truncated: boolean }> {
