@@ -1,4 +1,10 @@
-export interface Question { q: string; o: string[]; c: number; n?: number }
+export interface Question { q: string; o: string[]; c: number; n?: number; level?: Level }
+export type Level = 1 | 2 | 3;
+export const LEVELS = { 1: 'Asan', 2: 'Orta', 3: 'Çətin' } as const;
+/** Real imtahan: səviyyə üzrə sual sayı. */
+export const REAL: [Level, number][] = [[1, 10], [2, 10], [3, 5]];
+export const realReady = (list: Question[]) => REAL.every(([l, n]) => list.filter((x) => x.level === l).length >= n);
+export const realPick = (list: Question[]) => shuffle(REAL.flatMap(([l, n]) => shuffle(list.filter((x) => x.level === l)).slice(0, n)))
 
 export function shuffle<T>(a: readonly T[]): T[] {
   const r = [...a];
@@ -9,6 +15,6 @@ export function shuffle<T>(a: readonly T[]): T[] {
 /** Variantların yerini dəyişir, düzgün cavabın indeksini yeniləyir. */
 export function mix(x: Question): Question {
   const order = shuffle(x.o.map((_, i) => i));
-  return { q: x.q, o: order.map((i) => x.o[i]), c: order.indexOf(x.c) };
+  return { ...x, o: order.map((i) => x.o[i]), c: order.indexOf(x.c) };
 }
 

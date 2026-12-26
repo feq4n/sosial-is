@@ -1,6 +1,6 @@
 import { readZip } from '@/lib/zip';
 import { readXlsx } from '@/lib/xlsx';
-import type { Question } from '@/lib/quiz';
+import type { Level, Question } from '@/lib/quiz';
 
 /** c = -1: düzgün cavab tapılmayıb, admin əl ilə seçir. */
 export interface Line { text: string; red?: boolean }
@@ -13,11 +13,14 @@ const ANSWER = /^(?:düzgün\s+)?cavab\s*[:-]\s*([A-H])\b/i;
 export function parseLines(lines: Line[], wrapped = false): Question[] {
   const out: Question[] = [];
   let cur: Question | undefined;
+  let level: Level | undefined;
   for (const { text, red } of lines) {
+    const head = /^(asan|orta|çətin)\s+suallar/.exec(text.trim().toLocaleLowerCase('az'));
+    if (head) { level = head[1] === 'asan' ? 1 : head[1] === 'orta' ? 2 : 3; cur = undefined; continue; }
     // "A) x   B) y" bir sətirdə olarsa ayrılır
     for (const part of text.trim().split(/\s+(?=[*+]?[B-H]\)\s)/)) {
       const q = Q.exec(part), o = O.exec(part), a = ANSWER.exec(part);
-      if (q) out.push((cur = { n: Number(q[1]), q: q[2], o: [], c: -1 }));
+      if (q) out.push((cur = { n: Number(q[1]), q: q[2], o: [], c: -1, level }));
       else if (!cur || !part) continue;
       else if (o) {
         const star = !!o[1] || /\s*\*$/.test(o[2]);

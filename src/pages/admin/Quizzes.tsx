@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Button, Card, ConfirmDialog, ErrorState, ListSkeleton, PageHeader } from '@/components/ui';
 import { useToast } from '@/components/Toast';
 import { useAsync } from '@/hooks/useAsync';
-import type { Question } from '@/lib/quiz';
+import { LEVELS, realReady, type Question } from '@/lib/quiz';
 import { ACCEPT, importQuiz, parseLines } from '@/lib/quizImport';
 import { addBank, deleteBank, listBanks, updateBank, type Bank } from '@/services/quiz';
 import { friendlyError } from '@/utils/errors';
@@ -40,6 +40,8 @@ export default function AdminQuizzes() {
   const [open, setOpen] = useState<number>();
   const [paste, setPaste] = useState('');
   const [find, setFind] = useState('');
+  const [easy, setEasy] = useState('');
+  const [medium, setMedium] = useState('');
   const [busy, setBusy] = useState(false);
   const [doomed, setDoomed] = useState<Bank>();
   const run = async (fn: () => Promise<void>) => {
@@ -58,7 +60,7 @@ export default function AdminQuizzes() {
   const term = find.trim().toLowerCase();
   const shown = draft.map((x, i) => ({ x, i })).filter(({ x, i }) => open === i || (term ? String(x.n) === term || x.q.toLowerCase().includes(term) : bad(x))).slice(0, 20);
   const save = (i: number, v: Question) => {
-    setDraft(i < draft.length ? draft.map((x, k) => (k === i ? { ...v, n: x.n } : x)) : [...draft, { ...v, n: gaps[0] ?? last + 1 }]);
+    setDraft(i < draft.length ? draft.map((x, k) => (k === i ? { ...v, n: x.n, level: x.level } : x)) : [...draft, { ...v, n: gaps[0] ?? last + 1, level: draft[draft.length - 1]?.level }]);
     setOpen(undefined);
   };
 
@@ -91,6 +93,16 @@ export default function AdminQuizzes() {
               <p className="text-lg font-bold">{draft.length} sual</p>
               <p className="text-sm">{problems ? `${problems} sualı düzəltmək lazımdır (aşağıda).` : 'Oxunan sualların hamısı qaydasındadır.'}</p>
               {gaps.length > 0 && <p className="text-sm">Çatışmayan nömrələr: {gaps.slice(0, 30).join(', ')}</p>}
+            </div>
+            <div className="grid gap-2 rounded-xl border border-line p-3">
+              <p className="font-bold">Səviyyələr: {([1, 2, 3] as const).map((l) => `${LEVELS[l]} ${draft.filter((x) => x.level === l).length}`).join(', ')}</p>
+              {!realReady(draft) && <p className="text-sm">Real imtahan rejimi üçün ən azı 10 asan, 10 orta və 5 çətin sual lazımdır. Aşağıda nömrə ilə bölün.</p>}
+              <input className={field} inputMode="numeric" aria-label="Asan sualların son nömrəsi" placeholder="Asan sualların son nömrəsi (məs. 105)" value={easy} onChange={(e) => setEasy(e.target.value)} />
+              <input className={field} inputMode="numeric" aria-label="Orta sualların son nömrəsi" placeholder="Orta sualların son nömrəsi (məs. 175)" value={medium} onChange={(e) => setMedium(e.target.value)} />
+              <Button variant="secondary" disabled={!(Number(easy) > 0 && Number(medium) > Number(easy))} onClick={() => setDraft(draft.map((x, i) => {
+                const n = x.n ?? i + 1;
+                return { ...x, level: n <= Number(easy) ? 1 : n <= Number(medium) ? 2 : 3 };
+              }))}>Səviyyələri tətbiq et</Button>
             </div>
             <Button variant="secondary" onClick={() => setOpen(draft.length)}>Sual əlavə et (№ {gaps[0] ?? last + 1})</Button>
             {open === draft.length && <Editor start="" onSave={(v) => save(draft.length, v)} onCancel={() => setOpen(undefined)} />}
