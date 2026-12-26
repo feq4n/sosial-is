@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
+import { BookOpen, Brain, CircleX, GraduationCap, Heart, Layers, Link2, ListChecks, Repeat, Star, Timer, ToggleLeft, type LucideIcon } from 'lucide-react';
 import { Button, Card, EmptyState, ErrorState, ListSkeleton, PageHeader, cx } from '@/components/ui';
 import { useAsync } from '@/hooks/useAsync';
 import { useSeo } from '@/hooks/useSeo';
@@ -23,6 +24,26 @@ const MODES = {
   read: ['Oxu və axtar', 'Bütün cavablarla'],
 } as const;
 type Mode = keyof typeof MODES;
+const ICONS: Record<Mode, [LucideIcon, string]> = {
+  real: [GraduationCap, 'bg-brand text-surface'],
+  smart: [Brain, 'bg-brand text-surface'],
+  learn: [Repeat, 'bg-sky-500/15 text-sky-600'],
+  exam: [ListChecks, 'bg-violet-500/15 text-violet-600'],
+  speed: [Timer, 'bg-amber-500/15 text-amber-600'],
+  lives: [Heart, 'bg-rose-500/15 text-rose-600'],
+  cards: [Layers, 'bg-teal-500/15 text-teal-600'],
+  truth: [ToggleLeft, 'bg-indigo-500/15 text-indigo-600'],
+  match: [Link2, 'bg-fuchsia-500/15 text-fuchsia-600'],
+  wrong: [CircleX, 'bg-red-500/15 text-red-600'],
+  star: [Star, 'bg-yellow-500/15 text-yellow-600'],
+  read: [BookOpen, 'bg-emerald-500/15 text-emerald-600'],
+};
+const letter = (n: number, on: boolean) => (
+  <span aria-hidden className={cx('grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold', on ? 'bg-brand text-surface' : 'border border-line text-muted')}>{'ABCDE'[n]}</span>
+);
+const bar = (value: number, total: number) => (
+  <div aria-hidden className="h-1.5 overflow-hidden rounded-full bg-line"><div className="h-full rounded-full bg-brand transition-[width]" style={{ width: `${(value / total) * 100}%` }} /></div>
+);
 interface Props { mode: Mode; list: Question[]; stats: Stats; update: (fn: (s: Stats) => Stats) => void }
 
 function Session({ mode, list, stats, update }: Props) {
@@ -81,12 +102,15 @@ function Session({ mode, list, stats, update }: Props) {
         {combo > 2 && <span className="font-bold text-brand">Ardıcıl {combo} düz!</span>}
         <button type="button" aria-pressed={starred} className="min-h-11 px-2 font-bold" onClick={() => update((s) => ({ ...s, star: starred ? s.star.filter((q) => q !== x.q) : [...s.star, x.q] }))}>{starred ? '★ Seçilib' : '☆ Seç'}</button>
       </div>
-      <h2 className="text-lg font-bold">{x.q}</h2>
+      {bar(i + 1, queue.length)}
+      <h2 className="text-lg font-bold leading-snug">{x.q}</h2>
       {mode === 'truth' && <p>Cavab: <b>{x.o[offered]}</b></p>}
       {mode === 'cards' && pick !== undefined && <p className="font-bold text-brand">{x.o[x.c]}</p>}
       {options.map((o, n) => (
         <button key={n} type="button" disabled={pick !== undefined} onClick={() => answer(n)}
-          className={cx('min-h-11 rounded-xl border p-3 text-left', pick !== undefined && n === correct ? 'border-brand bg-brand-soft font-bold' : pick === n ? 'border-danger bg-danger-soft' : 'border-line')}>{o}</button>
+          className={cx('flex min-h-14 items-center gap-3 rounded-2xl border-2 p-3 text-left transition-colors', pick !== undefined && n === correct ? 'border-brand bg-brand-soft font-bold' : pick === n ? 'border-danger bg-danger-soft' : 'border-line enabled:hover:border-brand')}>
+          {mode !== 'truth' && letter(n, pick !== undefined && n === correct)}{o}
+        </button>
       ))}
       {mode === 'cards' && pick === undefined && <Button onClick={() => setPick(0)}>Cavabı göstər</Button>}
       {pick !== undefined && <Button onClick={next}>Növbəti</Button>}
@@ -119,6 +143,9 @@ function Exam({ mode, list, update }: Omit<Props, 'stats'>) {
   const empty = queue.filter((_, n) => picks[n] === undefined).length;
   if (done) return (
     <Card className="grid gap-3 p-5">
+      <div aria-hidden className="mx-auto grid size-32 place-items-center rounded-full" style={{ background: `conic-gradient(var(--color-brand) ${(right() / queue.length) * 360}deg, var(--color-line) 0)` }}>
+        <GraduationCap className="size-12 rounded-full bg-surface p-2 text-brand" />
+      </div>
       <p className="text-center text-2xl font-bold">{right()} / {queue.length} ({Math.round((right() / queue.length) * 100)}%)</p>
       {mode === 'real' && REAL.map(([l, n]) => <p key={l} className="text-center">{LEVELS[l]}: {right(l)} / {n}</p>)}
       {queue.map((q, n) => picks[n] === q.c ? null : (
@@ -137,12 +164,13 @@ function Exam({ mode, list, update }: Omit<Props, 'stats'>) {
         <span>{i + 1} / {queue.length}</span>
         <span className="font-bold">{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</span>
       </div>
-      <h2 className="text-lg font-bold">{x.q}</h2>
+      {bar(picks.filter((p) => p !== undefined).length, queue.length)}
+      <h2 className="text-lg font-bold leading-snug">{x.q}</h2>
       {x.o.map((o, n) => (
         <button key={`${i}-${n}`} type="button" aria-pressed={picks[i] === n}
           onClick={() => { const next = [...picks]; next[i] = n; setPicks(next); }}
-          className={cx('flex min-h-11 items-center gap-3 rounded-xl border-2 p-3 text-left', picks[i] === n ? 'border-brand bg-brand-soft font-bold' : 'border-line')}>
-          <span aria-hidden>{picks[i] === n ? '●' : '○'}</span>{o}
+          className={cx('flex min-h-14 items-center gap-3 rounded-2xl border-2 p-3 text-left transition-colors', picks[i] === n ? 'border-brand bg-brand-soft font-bold' : 'border-line hover:border-brand')}>
+          {letter(n, picks[i] === n)}{o}
         </button>
       ))}
       <div className="grid grid-cols-2 gap-2">
@@ -251,7 +279,7 @@ function Subject({ bank }: { bank: Bank }) {
   );
   return (
     <>
-      <Card className="mb-3 grid gap-2 p-4">
+      <Card className="mb-3 grid gap-2 bg-brand-soft p-5">
         <p className="font-bold">{learned} / {all.length} sual öyrənilib ({percent}%)</p>
         <div role="progressbar" aria-label="Öyrənilən suallar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="h-3 overflow-hidden rounded-full border border-line"><div className="h-full bg-brand" style={{ width: `${percent}%` }} /></div>
         <p className="text-sm text-muted">Bu gün: {today} / 30 cavab{today >= 30 ? ', hədəf tamamlandı!' : ''}. Ardıcıl gün: {today ? stats.streak : 0}. Sürət rekordu: {stats.speed}. 3 can rekordu: {stats.lives}.</p>
@@ -260,14 +288,21 @@ function Subject({ bank }: { bank: Bank }) {
         <option value={-1}>Bütün suallar ({all.length})</option>
         {Array.from({ length: Math.ceil(all.length / 50) }, (_, k) => <option key={k} value={k * 50}>{k * 50 + 1}–{Math.min(k * 50 + 50, all.length)}</option>)}
       </select>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {(Object.keys(MODES) as Mode[]).map((m) => (
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {(Object.keys(MODES) as Mode[]).map((m) => {
+          const [Icon, tone] = ICONS[m];
+          const wide = m === 'smart' || m === 'real';
+          return (
           <button key={m} type="button" disabled={!pool(m).length} onClick={() => start(m)}
-            className={cx('rounded-2xl border p-3 text-left disabled:opacity-50', m === 'smart' || m === 'real' ? 'col-span-2 border-brand bg-brand-soft sm:col-span-3' : 'border-line bg-surface')}>
-            <span className="block font-bold">{MODES[m][0]}</span>
-            <span className="block text-sm text-muted">{MODES[m][1]}</span>
+            className={cx('flex gap-3 rounded-2xl border p-4 text-left transition-colors enabled:hover:border-brand disabled:opacity-50', wide ? 'col-span-2 items-center border-brand bg-brand-soft sm:col-span-3' : 'flex-col border-line bg-surface')}>
+            <span aria-hidden className={cx('grid size-11 shrink-0 place-items-center rounded-xl', tone)}><Icon className="size-6" /></span>
+            <span>
+              <span className="block font-bold">{MODES[m][0]}</span>
+              <span className="block text-sm text-muted">{MODES[m][1]}</span>
+            </span>
           </button>
-        ))}
+          );
+        })}
       </div>
     </>
   );
