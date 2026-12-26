@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from 'react';
+import { htmlTablesToMarkdown } from '@/lib/aiText';
 
 /**
  * AI cavabları üçün kiçik və TƏHLÜKƏSİZ Markdown renderer-i.
@@ -47,7 +48,7 @@ const TABLE_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 const cells = (l: string) => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
 
 export function Markdown({ text, className }: { text: string; className?: string }) {
-  const src = text.replace(/\r\n?/g, '\n').split('\n');
+  const src = htmlTablesToMarkdown(text.replace(/\r\n?/g, '\n')).split('\n');
   const blocks: ReactNode[] = [];
   let i = 0;
   let k = 0;
@@ -119,7 +120,7 @@ export function Markdown({ text, className }: { text: string; className?: string
     }
 
     const para: string[] = [];
-    while (i < src.length && src[i].trim() && !FENCE.test(src[i]) && !HEADING.test(src[i]) && !UL.test(src[i]) && !OL.test(src[i]) && !QUOTE.test(src[i])) para.push(src[i++]);
+    while (i < src.length && src[i].trim() && !FENCE.test(src[i]) && !HEADING.test(src[i]) && !UL.test(src[i]) && !OL.test(src[i]) && !QUOTE.test(src[i]) && !(para.length && src[i].includes('|') && TABLE_SEP.test(src[i + 1] ?? ''))) para.push(src[i++]);
     blocks.push(<p key={k++} className="my-2 first:mt-0 last:mb-0">{lines(para.join('\n'))}</p>);
   }
 

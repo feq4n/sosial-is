@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Markdown } from '@/components/chat/Markdown';
 import { Button } from '@/components/ui';
+import { unfenceTables } from '@/lib/aiText';
 import { MAX_MESSAGE_CHARS, sendChat } from '@/lib/chat';
 import type { Question } from '@/lib/quiz';
 
@@ -16,7 +17,12 @@ export function QuizTutor({ question: x }: { question: Question }) {
     setBusy(true);
     // Tapşırıq və düzgün cavab əvvəldə durur: uzun variantlar kəsilsə də itmir
     const content = `Bu, saytın test bankından dərs sualıdır. Fənnindən asılı olmayaraq cavab ver. Telefon ekranı üçün qısa yaz: cədvəl və HTML teqi işlətmə.\n${ASK[kind][1]}\nTest bankındakı düzgün cavab dəqiqdir, ona zidd getmə.\nSual: ${x.q}\nDüzgün cavab: ${x.o[x.c]}\nVariantlar: ${x.o.join(' | ')}`;
-    try { setReply((await sendChat([{ role: 'user', content: content.slice(0, MAX_MESSAGE_CHARS) }])).reply.replace(/<br\s*\/?>/gi, ' · ')); }
+    try {
+      const { reply: raw } = await sendChat([{ role: 'user', content: content.slice(0, MAX_MESSAGE_CHARS) }]);
+      // Sualın özü HTML haqqındadırsa, kod nümunəsinə toxunmuruq
+      const isHtml = /html|teq|<[a-z]/i.test([x.q, ...x.o].join(' '));
+      setReply(isHtml ? raw : unfenceTables(raw).replace(/<br\s*\/?>/gi, ' · '));
+    }
     catch (e) { setReply(e instanceof Error ? e.message : 'AI cavab vermədi.'); }
     finally { setBusy(false); }
   };
