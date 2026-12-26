@@ -9,7 +9,7 @@ import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, ListSkeleto
 import { countdownLabel, dayLabel, todayIso, weekdayLabel } from '@/lib/schedule';
 import { confirmExamStudent, getMyExams, linkMyExamStudent, resetExamStudent, searchExamStudents, type ExamItem, type MyExams } from '@/services/exams';
 
-function ExamCard({ item, today }: { item: ExamItem; today: string }) {
+export function ExamCard({ item, today }: { item: ExamItem; today: string }) {
   const past = !!item.date && item.date < today;
   const left = item.date ? countdownLabel(item.date, today) : null;
   return (

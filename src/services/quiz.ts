@@ -1,17 +1,12 @@
 import { supabase } from '@/lib/supabase';
 import type { Question } from '@/lib/quiz';
-import { expectRows, isUuid, need, unwrap } from './db';
+import { expectRows, need, unwrap } from './db';
 
-export interface Bank { id: string; title: string; questions: Question[]; share_token?: string }
+export interface Bank { id: string; title: string; questions: Question[] }
 
 export async function listBanks(): Promise<Bank[]> {
   need();
-  return unwrap<Bank[]>(await supabase.from('quiz_banks').select('id, title, questions, share_token').order('created_at', { ascending: false }));
-}
-export async function getQuiz(token: string): Promise<Bank | null> {
-  need();
-  if (!isUuid(token)) return null;
-  return unwrap<Bank | null>(await supabase.rpc('get_quiz', { p_token: token }));
+  return unwrap<Bank[]>(await supabase.from('quiz_banks').select('id, title, questions').order('created_at', { ascending: false }));
 }
 export async function addBank(title: string, questions: Question[]) {
   need();

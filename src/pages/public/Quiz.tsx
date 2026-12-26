@@ -4,7 +4,8 @@ import { useSeo } from '@/hooks/useSeo';
 import { Button, Card, EmptyState, ErrorState, ListSkeleton, PageHeader, cx } from '@/components/ui';
 import { useAsync } from '@/hooks/useAsync';
 import { mix, shuffle, type Question } from '@/lib/quiz';
-import { getQuiz, type Bank } from '@/services/quiz';
+import { guestQuizzes } from '@/services/guest';
+import type { Bank } from '@/services/quiz';
 
 const MODES = { learn: 'Öyrən', exam: 'Sınaq (50 sual)', cards: 'Kartlar', truth: 'Doğru / Yanlış', match: 'Uyğunlaşdır', wrong: 'Səhvlərim' } as const;
 type Mode = keyof typeof MODES;
@@ -86,33 +87,43 @@ function Match({ list }: { list: Question[] }) {
   );
 }
 
-export default function Quiz() {
-  const { token = '' } = useParams();
-  useSeo('İmtahana hazırlıq', undefined, { noindex: true });
-  const quiz = useAsync(() => getQuiz(token), [token]);
+export function Practice({ load }: { load: () => Promise<Bank[]> }) {
+  const banks = useAsync(load);
+  const [id, setId] = useState('');
   const [from, setFrom] = useState(-1);
   const [run, setRun] = useState<{ mode: Mode; list: Question[]; n: number }>();
-  const bank = quiz.data;
-  const part = !bank ? [] : from < 0 ? bank.questions : bank.questions.slice(from, from + 50);
+  if (banks.loading) return <ListSkeleton rows={3} />;
+  if (banks.error) return <ErrorState message="Testlər açılmadı. Linki və bağlantını yoxlayın." onRetry={banks.reload} />;
+  const bank = banks.data?.find((b) => b.id === id) ?? banks.data?.[0];
+  if (!bank) return <EmptyState title="Hələ test yüklənməyib" />;
+  const part = from < 0 ? bank.questions : bank.questions.slice(from, from + 50);
   const start = (mode: Mode) => {
-    const wrong = new Set(readWrong(bank!.id));
-    setRun({ mode, list: mode === 'wrong' ? bank!.questions.filter((q) => wrong.has(q.q)) : part, n: (run?.n ?? 0) + 1 });
+    const wrong = new Set(readWrong(bank.id));
+    setRun({ mode, list: mode === 'wrong' ? bank.questions.filter((q) => wrong.has(q.q)) : part, n: (run?.n ?? 0) + 1 });
   };
+  const select = 'min-h-11 w-full rounded-xl border border-line bg-surface p-2';
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-8">
-      {quiz.loading ? <ListSkeleton rows={3} /> : quiz.error ? <ErrorState message={quiz.error} onRetry={quiz.reload} /> : !bank ? <EmptyState title="Test tapılmadı" text="Link səhvdir və ya test silinib." /> : (
-        <>
-          <PageHeader title={bank.title} />
-          <select aria-label="Sual aralığı" className="mb-4 min-h-11 w-full rounded-xl border border-line bg-surface p-2" value={from} onChange={(e) => { setFrom(Number(e.target.value)); setRun(undefined); }}>
-            <option value={-1}>Bütün suallar ({bank.questions.length})</option>
-            {Array.from({ length: Math.ceil(bank.questions.length / 50) }, (_, k) => <option key={k} value={k * 50}>{k * 50 + 1}–{Math.min(k * 50 + 50, bank.questions.length)}</option>)}
-          </select>
-          <div className="mb-4 flex flex-wrap gap-2">
-            {(Object.keys(MODES) as Mode[]).map((m) => <Button key={m} variant={run?.mode === m ? 'primary' : 'secondary'} onClick={() => start(m)}>{MODES[m]}</Button>)}
-          </div>
-          {run && (run.mode === 'match' ? <Match key={run.n} list={run.list} /> : <Session key={run.n} bank={bank} mode={run.mode} list={run.list} />)}
-        </>
-      )}
-    </div>
+    <>
+      <PageHeader title="İmtahana hazırlıq" />
+      <div className="mb-4 grid gap-2 sm:grid-cols-2">
+        <select aria-label="Fənn" className={select} value={bank.id} onChange={(e) => { setId(e.target.value); setFrom(-1); setRun(undefined); }}>
+          {banks.data!.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}
+        </select>
+        <select aria-label="Sual aralığı" className={select} value={from} onChange={(e) => { setFrom(Number(e.target.value)); setRun(undefined); }}>
+          <option value={-1}>Bütün suallar ({bank.questions.length})</option>
+          {Array.from({ length: Math.ceil(bank.questions.length / 50) }, (_, k) => <option key={k} value={k * 50}>{k * 50 + 1}–{Math.min(k * 50 + 50, bank.questions.length)}</option>)}
+        </select>
+      </div>
+      <div className="mb-4 flex flex-wrap gap-2">
+        {(Object.keys(MODES) as Mode[]).map((m) => <Button key={m} variant={run?.mode === m ? 'primary' : 'secondary'} onClick={() => start(m)}>{MODES[m]}</Button>)}
+      </div>
+      {run && (run.mode === 'match' ? <Match key={run.n} list={run.list} /> : <Session key={run.n} bank={bank} mode={run.mode} list={run.list} />)}
+    </>
   );
+}
+
+export default function GuestQuiz() {
+  const { token = '' } = useParams();
+  useSeo('İmtahana hazırlıq', undefined, { noindex: true });
+  return <div className="mx-auto w-full max-w-3xl px-4 py-8"><Practice key={token} load={() => guestQuizzes(token)} /></div>;
 }

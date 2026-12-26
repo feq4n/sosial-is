@@ -1,3 +1,4 @@
+import { GuestLink } from '@/components/admin/GuestLink';
 import { useState } from 'react';
 import { Button, Card, ConfirmDialog, ErrorState, ListSkeleton, PageHeader } from '@/components/ui';
 import { useToast } from '@/components/Toast';
@@ -64,6 +65,7 @@ export default function AdminQuizzes() {
   return (
     <>
       <PageHeader title="İmtahan testləri" text="Fayl seçin, yoxlayın, dərc edin." />
+      <GuestLink section="tests" />
       <Card className="grid gap-4 p-4">
         <label className="grid gap-1 font-bold">Fənnin adı
           <input className={`${field} font-normal`} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
@@ -111,11 +113,6 @@ export default function AdminQuizzes() {
           <Card key={b.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
             <span className="break-words font-bold">{b.title} ({b.questions.length})</span>
             <span className="flex gap-2">
-              <Button variant="secondary" onClick={() => void run(async () => {
-                const link = `${window.location.origin}/t/${b.share_token}`;
-                try { await navigator.clipboard.writeText(link); toast.success('Link kopyalandı'); }
-                catch { window.prompt('Linki kopyalayın', link); }
-              })}>Linki kopyala</Button>
               <Button variant="secondary" onClick={() => {
                 reset(); setEditId(b.id); setTitle(b.title); setDraft(b.questions.map((q, i) => ({ ...q, n: q.n ?? i + 1 }))); window.scrollTo(0, 0);
               }}>Redaktə et</Button>

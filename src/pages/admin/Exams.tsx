@@ -1,3 +1,4 @@
+import { GuestLink } from '@/components/admin/GuestLink';
 import { useState } from 'react';
 import { Download, Pencil, Search, Trash2 } from 'lucide-react';
 import { Badge, Button, Card, CheckField, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, Modal, PageHeader, SelectField, TextField } from '@/components/ui';
@@ -208,6 +209,7 @@ export function AdminExams() {
   return (
     <>
       <PageHeader title="İmtahan cədvəli" text="Excel faylını yükləyin, yoxlayın və dərc edin. Kollokviumdan ayrıdır." />
+      <GuestLink section="exams" />
       {!isConfigured && <p role="note" className="mb-4 rounded-xl border border-accent/40 bg-accent-soft px-4 py-3 text-sm">Supabase qoşulmayıb: fayl yoxlana bilər, amma dərc etmək mümkün deyil.</p>}
       <div className="grid gap-6">
         {active && (
