@@ -1,4 +1,7 @@
-export interface Question { q: string; o: string[]; c: number; n?: number; level?: Level }
+export interface Question { id?: string; q: string; o: string[]; c: number; n?: number; level?: Level }
+/** Statistika açarı: sabit ID; miqrasiyadan əvvəl mətn. */
+export const qkey = (x: Question) => x.id ?? x.q;
+export const letterOf = (n: number) => String.fromCharCode(65 + n);
 export type Level = 1 | 2 | 3;
 export const LEVELS = { 1: 'Asan', 2: 'Orta', 3: 'Çətin' } as const;
 /** Real imtahan: səviyyə üzrə sual sayı. */

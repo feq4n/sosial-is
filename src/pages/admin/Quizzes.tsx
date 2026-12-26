@@ -4,6 +4,7 @@ import { Button, Card, ConfirmDialog, ErrorState, ListSkeleton, PageHeader } fro
 import { useToast } from '@/components/Toast';
 import { useAsync } from '@/hooks/useAsync';
 import { LEVELS, realReady, type Question } from '@/lib/quiz';
+import { bankStats, type BankStats } from '@/services/quizProgress';
 import { ACCEPT, importQuiz, parseLines } from '@/lib/quizImport';
 import { addBank, deleteBank, listBanks, updateBank, type Bank } from '@/services/quiz';
 import { friendlyError } from '@/utils/errors';
@@ -43,6 +44,10 @@ export default function AdminQuizzes() {
   const [easy, setEasy] = useState('');
   const [medium, setMedium] = useState('');
   const [busy, setBusy] = useState(false);
+  const [filter, setFilter] = useState('bad');
+  const [picked, setPicked] = useState<Set<Question>>(new Set());
+  const [more, setMore] = useState(20);
+  const [stats, setStats] = useState<{ bank: Bank; data: BankStats }>();
   const [doomed, setDoomed] = useState<Bank>();
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -52,15 +57,23 @@ export default function AdminQuizzes() {
     if (!found.length) return toast.error('Sual tapılmadı. Format: "1. Sual", "A) variant".');
     setDraft(found); setOpen(undefined);
   };
-  const reset = () => { setTitle(''); setDraft([]); setEditId(undefined); setOpen(undefined); setPaste(''); setFind(''); };
+  const reset = () => { setTitle(''); setDraft([]); setEditId(undefined); setOpen(undefined); setPaste(''); setFind(''); setFilter('bad'); setPicked(new Set()); setMore(20); };
   const nums = new Set(draft.map((x) => x.n));
   const last = Math.max(0, ...draft.map((x) => x.n ?? 0));
   const gaps = Array.from({ length: Math.min(last, 2000) }, (_, i) => i + 1).filter((n) => !nums.has(n));
   const problems = draft.filter(bad).length;
   const term = find.trim().toLowerCase();
-  const shown = draft.map((x, i) => ({ x, i })).filter(({ x, i }) => open === i || (term ? String(x.n) === term || x.q.toLowerCase().includes(term) : bad(x))).slice(0, 20);
+  const norm = (x: Question) => x.q.toLocaleLowerCase('az').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const seen = new Map<string, number>();
+  for (const x of draft) seen.set(norm(x), (seen.get(norm(x)) ?? 0) + 1);
+  const dupes = draft.filter((x) => seen.get(norm(x))! > 1).length;
+  const fits = (x: Question) => (filter === 'bad' ? (term ? true : bad(x)) : filter === 'dupe' ? seen.get(norm(x))! > 1 : filter === 'all' ? true : (x.level ?? 0) === Number(filter));
+  const matches = draft.map((x, i) => ({ x, i })).filter(({ x, i }) => open === i || (fits(x) && (!term || String(x.n) === term || x.q.toLowerCase().includes(term))));
+  const shown = matches.slice(0, more);
+  const chosen = draft.filter((x) => picked.has(x));
+  const bulk = (next: Question[]) => { setDraft(next); setPicked(new Set()); setOpen(undefined); };
   const save = (i: number, v: Question) => {
-    setDraft(i < draft.length ? draft.map((x, k) => (k === i ? { ...v, n: x.n, level: x.level } : x)) : [...draft, { ...v, n: gaps[0] ?? last + 1, level: draft[draft.length - 1]?.level }]);
+    setDraft(i < draft.length ? draft.map((x, k) => (k === i ? { ...v, id: x.id, n: x.n, level: x.level } : x)) : [...draft, { ...v, n: gaps[0] ?? last + 1, level: draft[draft.length - 1]?.level }]);
     setOpen(undefined);
   };
 
@@ -107,9 +120,34 @@ export default function AdminQuizzes() {
             <Button variant="secondary" onClick={() => setOpen(draft.length)}>Sual əlavə et (№ {gaps[0] ?? last + 1})</Button>
             {open === draft.length && <Editor start="" onSave={(v) => save(draft.length, v)} onCancel={() => setOpen(undefined)} />}
             <input className={field} aria-label="Sual axtar" placeholder="Nömrə və ya söz ilə sual axtar" value={find} onChange={(e) => setFind(e.target.value)} />
+            <select className={field} aria-label="Sual filtri" value={filter} onChange={(e) => { setFilter(e.target.value); setMore(20); setPicked(new Set()); }}>
+              <option value="bad">Problemli suallar ({problems})</option>
+              <option value="all">Bütün suallar ({draft.length})</option>
+              <option value="dupe">Təkrarlanan suallar ({dupes})</option>
+              {([1, 2, 3] as const).map((l) => <option key={l} value={l}>{LEVELS[l]}</option>)}
+              <option value="0">Səviyyəsiz</option>
+            </select>
+            {matches.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="secondary" onClick={() => setPicked(new Set(matches.map((m) => m.x)))}>Hamısını seç ({matches.length})</Button>
+                {chosen.length > 0 && (
+                  <>
+                    {([1, 2, 3] as const).map((l) => <Button key={l} variant="secondary" onClick={() => bulk(draft.map((x) => (picked.has(x) ? { ...x, level: l } : x)))}>{LEVELS[l]} et</Button>)}
+                    <Button variant="danger" onClick={() => { if (window.confirm(`${chosen.length} sual silinsin?`)) bulk(draft.filter((x) => !picked.has(x))); }}>Seçilənləri sil ({chosen.length})</Button>
+                  </>
+                )}
+              </div>
+            )}
             {shown.map(({ x, i }) => (open === i
               ? <Editor key={i} start={toText(x)} onSave={(v) => save(i, v)} onCancel={() => setOpen(undefined)} onRemove={() => { setDraft(draft.filter((_, k) => k !== i)); setOpen(undefined); }} />
-              : <button key={i} type="button" onClick={() => setOpen(i)} className={`rounded-xl border p-3 text-left ${bad(x) ? 'border-danger bg-danger-soft' : 'border-line'}`}>{x.n}. {x.q}</button>))}
+              : (
+                <div key={i} className="flex items-center gap-2">
+                  <input type="checkbox" className="size-5 shrink-0" aria-label={`${x.n}-ci sualı seç`} checked={picked.has(x)}
+                    onChange={() => { const next = new Set(picked); if (!next.delete(x)) next.add(x); setPicked(next); }} />
+                  <button type="button" onClick={() => setOpen(i)} className={`flex-1 rounded-xl border p-3 text-left ${bad(x) ? 'border-danger bg-danger-soft' : 'border-line'}`}>{x.n}. {x.q}</button>
+                </div>
+              )))}
+            {matches.length > more && <Button variant="secondary" onClick={() => setMore(more + 50)}>Daha çox göstər</Button>}
           </>
         )}
         <div className={`flex flex-wrap gap-2 rounded-xl bg-surface py-2 ${open === undefined ? 'sticky bottom-20 lg:bottom-2' : ''}`}>
@@ -124,12 +162,20 @@ export default function AdminQuizzes() {
         {banks.loading ? <ListSkeleton rows={2} /> : banks.error ? <ErrorState message={banks.error} onRetry={banks.reload} /> : banks.data?.map((b) => (
           <Card key={b.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
             <span className="break-words font-bold">{b.title} ({b.questions.length})</span>
-            <span className="flex gap-2">
+            <span className="flex flex-wrap gap-2">
+              <Button variant="secondary" onClick={() => void run(async () => setStats({ bank: b, data: await bankStats(b.id) }))}>Statistika</Button>
               <Button variant="secondary" onClick={() => {
                 reset(); setEditId(b.id); setTitle(b.title); setDraft(b.questions.map((q, i) => ({ ...q, n: q.n ?? i + 1 }))); window.scrollTo(0, 0);
               }}>Redaktə et</Button>
               <Button variant="danger" onClick={() => setDoomed(b)}>Sil</Button>
             </span>
+            {stats?.bank.id === b.id && (
+              <div role="status" className="w-full text-sm">
+                <p>{stats.data.students} tələbə · {stats.data.answers} cavab · {stats.data.answers ? Math.round((100 * stats.data.correct) / stats.data.answers) : 0}% düzgün</p>
+                {stats.data.hardest.length > 0 && <p className="font-bold">Ən çox səhv edilən suallar:</p>}
+                {stats.data.hardest.map((h) => <p key={h.id}>{b.questions.find((q) => q.id === h.id)?.q ?? 'Silinmiş sual'} ({h.wrong})</p>)}
+              </div>
+            )}
           </Card>
         ))}
       </div>
