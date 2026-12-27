@@ -1,6 +1,4 @@
 /* Sosial İş — Web Push service worker. Push göstərir və test səhifəsinin offline işləməsini təmin edir. */
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
 self.addEventListener('push', (event) => {
   let d = {};
@@ -34,7 +32,17 @@ self.addEventListener('notificationclick', (event) => {
 });
 
 /* Offline rejim: yalnız öz saytımızın səhifəsi və statik faylları. API cavabları keşlənmir. */
-const CACHE = 'sosial-is-offline-v1';
+const CACHE = 'sosial-is-offline-v2';
+// Yeni versiya dərhal işə düşür, köhnə keşi silir və ilişib qalan səhifələri yeniləyir
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    const old = (await caches.keys()).filter((k) => k !== CACHE);
+    await Promise.all(old.map((k) => caches.delete(k)));
+    await self.clients.claim();
+    if (old.length) for (const c of await self.clients.matchAll({ type: 'window' })) c.navigate(c.url).catch(() => {});
+  })());
+});
 self.addEventListener('message', (event) => {
   if (!event.data || event.data.type !== 'offline') return;
   const files = ['/', ...event.data.files.filter((f) => new URL(f).origin === self.location.origin)];
@@ -46,13 +54,15 @@ self.addEventListener('message', (event) => {
     event.ports?.[0]?.postMessage(complete);
   }));
 });
+// Səhifə həmişə internetdən; keş yalnız internet olmayanda (köhnə səhifə silinmiş faylları istəməsin)
 async function page(req) {
-  const saved = await caches.match('/');
-  const fresh = fetch(req);
-  if (!saved) return fresh;
-  let timer;
-  const slow = new Promise((done) => { timer = setTimeout(() => done(saved), 4000); });
-  return Promise.race([fresh, slow]).catch(() => saved).finally(() => clearTimeout(timer));
+  try {
+    return await fetch(req);
+  } catch (err) {
+    const saved = await caches.match('/');
+    if (saved) return saved;
+    throw err;
+  }
 }
 self.addEventListener('fetch', (event) => {
   const req = event.request;
