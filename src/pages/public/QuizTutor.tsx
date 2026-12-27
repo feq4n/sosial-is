@@ -18,7 +18,7 @@ export function QuizTutor({ question: x }: { question: Question }) {
     // Tapşırıq və düzgün cavab əvvəldə durur: uzun variantlar kəsilsə də itmir
     const content = `Bu, saytın test bankından dərs sualıdır. Fənnindən asılı olmayaraq cavab ver. Telefon ekranı üçün qısa yaz: cədvəl və HTML teqi işlətmə.\n${ASK[kind][1]}\nTest bankındakı düzgün cavab dəqiqdir, ona zidd getmə.\nSual: ${x.q}\nDüzgün cavab: ${x.o[x.c]}\nVariantlar: ${[...x.o].sort().join(' | ')}`;
     const cacheKey = `ai:${content}`;
-    const saved = kind === 'explain' ? readCache<string>(cacheKey) : undefined;
+    const saved = kind === 'explain' && !navigator.onLine ? readCache<string>(cacheKey) : undefined;
     if (saved) { setReply(saved); setBusy(false); return; }
     try {
       const answer = (await sendChat([{ role: 'user', content: content.slice(0, MAX_MESSAGE_CHARS) }])).reply.replace(/<br\s*\/?>/gi, ' · ');

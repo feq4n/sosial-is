@@ -376,6 +376,7 @@ export async function POST(request: Request): Promise<Response> {
   const identity = token ? await authenticate(token) : null;
 
   let wait: number;
+  const refund = () => { if (identity && (identity.staff || isPublic)) authenticatedHits.get(`u:${identity.id}`)?.pop(); else anonymousHits.get(`ip:${clientIp(request)}`)?.pop(); };
   if (identity && (identity.staff || isPublic)) {
     wait = checkRate(authenticatedHits, `u:${identity.id}`, RATE_AUTHENTICATED);
   } else {
@@ -408,7 +409,12 @@ export async function POST(request: Request): Promise<Response> {
   if (cacheKey) {
     const hit = await cacheRequest(`ai_cache?select=response&key=eq.${cacheKey}`);
     const rows = hit ? ((await hit.json()) as { response: unknown }[]) : [];
-    if (rows[0]) return json(200, rows[0].response as Record<string, unknown>);
+    if (rows[0]) {
+      // Yaddaşdan gələn cavab limitə sayılmır
+      preAuthHits.get(`ip:${clientIp(request)}`)?.pop();
+      refund();
+      return json(200, rows[0].response as Record<string, unknown>);
+    }
   }
 
   const found = await retrieve(query);
@@ -428,7 +434,7 @@ export async function POST(request: Request): Promise<Response> {
   const used = sources.filter((s) => cited.has(s.n));
 
   const response = { reply: result.reply, sources: used, grounded: used.length > 0 };
-  if (cacheKey) await cacheRequest('ai_cache', { key: cacheKey, response });
+  if (cacheKey) await cacheRequest('ai_cache', { key: cacheKey, response, question: (/\nSual: (.*)/.exec(last)?.[1] ?? '').slice(0, 300) });
   return json(200, response);
 }
 

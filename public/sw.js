@@ -38,7 +38,11 @@ const CACHE = 'sosial-is-offline-v1';
 self.addEventListener('message', (event) => {
   if (!event.data || event.data.type !== 'offline') return;
   const files = ['/', ...event.data.files.filter((f) => new URL(f).origin === self.location.origin)];
-  event.waitUntil(caches.open(CACHE).then((c) => Promise.all(files.map((f) => c.add(f).catch(() => {})))));
+  event.waitUntil(caches.open(CACHE).then(async (c) => {
+    const ok = await Promise.all(files.map((f) => c.add(f).then(() => true, () => false)));
+    // Hamısı yüklənibsə, köhnə versiyanın fayllarını silirik
+    if (ok.every(Boolean)) for (const req of await c.keys()) if (req.url.includes('/assets/') && !files.includes(req.url)) await c.delete(req);
+  }));
 });
 self.addEventListener('fetch', (event) => {
   const req = event.request;

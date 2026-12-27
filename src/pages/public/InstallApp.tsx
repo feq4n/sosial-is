@@ -1,21 +1,28 @@
 import { useEffect, useState } from 'react';
 import { Button, Card } from '@/components/ui';
-import { saveForOffline } from '@/lib/offline';
+import { dropCache, readCache, saveForOffline, writeCache } from '@/lib/offline';
 
 type InstallEvent = Event & { prompt: () => Promise<unknown> };
 
 export function InstallApp({ token }: { token: string }) {
   const [event, setEvent] = useState<InstallEvent>();
-  const [installed, setInstalled] = useState(() => window.matchMedia?.('(display-mode: standalone)').matches ?? false);
+  const flag = `installed:${token}`;
+  const [installed, setInstalled] = useState(() => (window.matchMedia?.('(display-mode: standalone)').matches ?? false) || readCache<boolean>(flag) === true);
+  const hide = () => { writeCache(flag, true); setInstalled(true); };
   useEffect(() => {
     const link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
     const old = link?.getAttribute('href');
-    const offer = (e: Event) => { e.preventDefault(); setEvent(e as InstallEvent); };
-    const done = () => setInstalled(true);
+    // Brauzer quraşdırma təklif edirsə, tətbiq silinib və ya hələ yoxdur
+    const offer = (e: Event) => { e.preventDefault(); setEvent(e as InstallEvent); dropCache(`installed:${token}`); setInstalled(false); };
+    const done = () => { writeCache(`installed:${token}`, true); setInstalled(true); };
+    if (window.matchMedia?.('(display-mode: standalone)').matches) done();
     window.addEventListener('beforeinstallprompt', offer);
     window.addEventListener('appinstalled', done);
     link?.setAttribute('href', `/api/manifest?t=${encodeURIComponent(token)}`);
     void saveForOffline().catch(() => {});
+    // Android Chrome: brauzerdən açanda da quraşdırılıb-quraşdırılmadığını bildirir
+    const related = (navigator as Navigator & { getInstalledRelatedApps?: () => Promise<unknown[]> }).getInstalledRelatedApps;
+    void related?.call(navigator).then((apps) => { if (apps.length) done(); }, () => {});
     return () => {
       window.removeEventListener('beforeinstallprompt', offer);
       window.removeEventListener('appinstalled', done);
@@ -32,6 +39,7 @@ export function InstallApp({ token }: { token: string }) {
       ) : (
         <p className="text-sm text-muted">{ios ? 'Safari-də “Paylaş” düyməsinə, sonra “Ana ekrana əlavə et” seçin.' : 'Chrome-da ⋮ menyusunu açıb “Tətbiqi quraşdır” və ya “Əsas ekrana əlavə et” seçin.'}</p>
       )}
+      <button type="button" className="justify-self-start text-sm text-muted underline" onClick={hide}>Artıq quraşdırmışam</button>
     </Card>
   );
 }

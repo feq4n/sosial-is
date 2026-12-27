@@ -93,15 +93,16 @@ const bar = (value: number, total: number) => (
 );
 interface Props { mode: Mode; list: Question[]; stats: Stats; update: (fn: (s: Stats) => Stats) => void; onRetry: (list: Question[]) => void }
 
-function Session({ mode, list, stats, update, onRetry }: Props) {
+interface SavedSession { mode: Mode; queue: Question[]; i: number; score: number; mistakes: Question[] }
+function Session({ mode, list, stats, update, onRetry, store, saved }: Props & { store: string; saved?: SavedSession }) {
   const [since] = useState(() => Date.now());
   const [before] = useState(() => stats.results?.[mode]);
-  const [queue, setQueue] = useState(() => (mode === 'smart' ? smartPick(list, stats) : shuffle(list)).map(mix));
-  const [i, setI] = useState(0);
+  const [queue, setQueue] = useState(() => saved?.queue ?? (mode === 'smart' ? smartPick(list, stats) : shuffle(list)).map(mix));
+  const [i, setI] = useState(saved?.i ?? 0);
   const [pick, setPick] = useState<number>();
-  const [score, setScore] = useState(0);
+  const [score, setScore] = useState(saved?.score ?? 0);
   const [combo, setCombo] = useState(0);
-  const [mistakes, setMistakes] = useState<Question[]>([]);
+  const [mistakes, setMistakes] = useState<Question[]>(saved?.mistakes ?? []);
   const [coin, setCoin] = useState(() => Math.random());
   const limit = mode === 'speed' ? 60 : -1;
   // Bitmə vaxtı saxlanır: arxa fonda qalan səhifədə də taymer düz işləyir
@@ -109,6 +110,12 @@ function Session({ mode, list, stats, update, onRetry }: Props) {
   const [left, setLeft] = useState(limit);
   const x = queue[i];
   const over = !x || left === 0 || (mode === 'lives' && mistakes.length >= 3);
+  // Vaxtlı rejimdən başqa gedişat saxlanılır
+  useEffect(() => {
+    if (mode === 'speed') return;
+    if (over) dropCache(store);
+    else writeCache(store, { mode, queue, i: pick !== undefined && mode !== 'cards' ? i + 1 : i, score, mistakes });
+  }, [store, mode, over, queue, i, pick, score, mistakes]);
   useEffect(() => {
     if (left <= 0 || over) return;
     const t = setTimeout(() => setLeft(Math.max(0, Math.ceil((end - Date.now()) / 1000))), 1000);
@@ -398,7 +405,7 @@ function Subject({ bank, userId }: { bank: Bank; userId?: string }) {
   const [me, setMe] = useState<Me>();
   const [online, setOnline] = useState(0);
   const [from, setFrom] = useState(-1);
-  const [run, setRun] = useState<{ mode: Mode; list: Question[]; n: number; saved?: SavedExam }>();
+  const [run, setRun] = useState<{ mode: Mode; list: Question[]; n: number; saved?: SavedExam; session?: SavedSession }>();
   const [big, setBig] = useState(() => readCache<boolean>('bigtext') ?? false);
   const store = `exam:${key}`;
   useEffect(() => saveStats(key, stats), [key, stats]);
@@ -427,7 +434,11 @@ function Subject({ bank, userId }: { bank: Bank; userId?: string }) {
   const percent = Math.round((learned / all.length) * 100);
   const today = stats.day === new Date().toLocaleDateString('en-CA') ? stats.today : 0;
   const pool = (mode: Mode) => (mode === 'wrong' ? all.filter((q) => stats.box[qkey(q)] === 0) : mode === 'star' ? all.filter((q) => stats.star.includes(qkey(q))) : mode === 'real' ? (realReady(all) ? all : []) : part);
-  const start = (mode: Mode) => setRun({ mode, list: pool(mode), n: (run?.n ?? 0) + 1 });
+  const start = (mode: Mode) => {
+    const slot = mode === 'real' || mode === 'exam' ? store : mode === 'speed' || mode === 'match' || mode === 'read' ? '' : `session:${key}`;
+    if (slot && readCache(slot) && !window.confirm('Yarımçıq qalan gedişat silinəcək. Yenisinə başlayaq?')) return;
+    setRun({ mode, list: pool(mode), n: (run?.n ?? 0) + 1 });
+  };
 
   const retry = (list: Question[]) => setRun({ mode: 'learn', list, n: (run?.n ?? 0) + 1 });
 
@@ -438,7 +449,7 @@ function Subject({ bank, userId }: { bank: Bank; userId?: string }) {
       {run.mode === 'match' ? <Match key={run.n} list={run.list} update={setStats} />
         : run.mode === 'read' ? <Reader list={run.list} />
         : run.mode === 'real' || run.mode === 'exam' ? <Exam key={run.n} mode={run.mode} list={run.list} stats={stats} update={setStats} onRetry={retry} store={store} saved={run.saved} />
-        : <Session key={run.n} mode={run.mode === 'star' || run.mode === 'wrong' ? 'learn' : run.mode} list={run.list} stats={stats} update={setStats} onRetry={retry} />}
+        : <Session key={run.n} mode={run.mode === 'star' || run.mode === 'wrong' ? 'learn' : run.mode} list={run.list} stats={stats} update={setStats} onRetry={retry} store={`session:${key}`} saved={run.session} />}
     </div>
     </div>
   );
@@ -483,6 +494,9 @@ function Subject({ bank, userId }: { bank: Bank; userId?: string }) {
       )}
       <Button variant="secondary" className="mb-3 w-full" aria-pressed={big} onClick={() => { setBig(!big); writeCache('bigtext', !big); }}>{big ? 'Normal yazı' : 'Böyük yazı'}</Button>
       {userId && <ExamCountdown userId={userId} title={bank.title} rest={all.filter((q) => !stats.box[qkey(q)]).length} />}
+      {readCache<SavedSession>(`session:${key}`) && (
+        <Button variant="secondary" className="mb-3 w-full" onClick={() => { const session = readCache<SavedSession>(`session:${key}`)!; setRun({ mode: session.mode, list: session.queue, n: 1, session }); }}>Yarımçıq məşqə davam et</Button>
+      )}
       {userId && <QuizLeaderboard />}
       <Card className="mb-3 grid gap-2 p-4">
         <h2 className="font-black">Gündəlik tapşırıqlar</h2>

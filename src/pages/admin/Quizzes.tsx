@@ -1,3 +1,4 @@
+import { AiCacheList } from '@/pages/admin/AiCacheList';
 import { QuizTrash } from '@/pages/admin/QuizTrash';
 import { printQuiz } from '@/lib/quizPrint';
 import { QuizReports } from '@/pages/admin/QuizReports';
@@ -86,6 +87,7 @@ export default function AdminQuizzes() {
       <GuestLink section="tests" />
       <QuizReports />
       <QuizTrash />
+      <AiCacheList />
       <Card className="grid gap-4 p-4">
         <label className="grid gap-1 font-bold">Fənnin adı
           <input className={`${field} font-normal`} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
