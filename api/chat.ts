@@ -296,14 +296,38 @@ async function loadProviders(): Promise<Provider[]> {
   } catch { return []; }
 }
 
+const PREFERRED = [/gpt-oss-120b/, /llama-3\.3-70b/, /gpt-4\.1-mini|gpt-4o-mini/, /gemini.*flash/, /llama.*70b/, /deepseek-chat|mistral-(large|small)/, /mini|flash|instant/];
+const NOT_CHAT = /whisper|tts|speech|audio|embed|guard|moderation|image|dall-e|rerank|realtime|transcri|orpheus|safeguard/i;
+const picked = new Map<string, { at: number; model: string }>();
+
+async function autoModel(p: Provider): Promise<string> {
+  const id = `${p.id}:${p.base_url}`;
+  const saved = picked.get(id);
+  if (saved && Date.now() - saved.at < 3_600_000) return saved.model;
+  try {
+    const res = await fetch(p.base_url.replace(/\/chat\/completions\/?(\?.*)?$/, '/models'), { headers: { Authorization: `Bearer ${p.api_key}` }, signal: AbortSignal.timeout(RETRIEVAL_TIMEOUT_MS) });
+    if (!res.ok) return '';
+    const data = (await res.json()) as { data?: { id?: unknown }[] };
+    const list = (data.data ?? []).map((m) => m.id).filter((m): m is string => typeof m === 'string' && !NOT_CHAT.test(m)).sort().reverse();
+    const model = PREFERRED.map((re) => list.find((m) => re.test(m))).find(Boolean) ?? list[0] ?? '';
+    if (model) picked.set(id, { at: Date.now(), model });
+    return model;
+  } catch {
+    return '';
+  }
+}
+
 async function askAny(list: Provider[], system: string, history: ChatMessage[]) {
   const started = Date.now();
   const ready = list.filter((p) => (cooling.get(p.id) ?? 0) <= Date.now());
   let result: Awaited<ReturnType<typeof askGroq>> = { ok: false, code: 'busy', retryAfter: '20' };
   // Hamısı "soyuma"dadırsa, yenə də hamısını yoxlayırıq
   for (const p of ready.length ? ready : list) {
-    result = await askGroq(p.api_key, system, history, p.base_url, p.model);
+    const manual = p.id === 'env' || (p.model && p.model !== 'auto');
+    const model = manual ? p.model : await autoModel(p) || (p.base_url === GROQ_URL ? DEFAULT_MODEL : '');
+    result = manual || model ? await askGroq(p.api_key, system, history, p.base_url, model) : { ok: false, code: 'upstream_error' };
     if (result.ok) return result;
+    picked.delete(`${p.id}:${p.base_url}`);
     cooling.set(p.id, Date.now() + 60_000);
     if (Date.now() - started > 20_000) break;
   }
