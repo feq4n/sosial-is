@@ -67,7 +67,7 @@ describe('Sosial İş AI çat pəncərəsi', () => {
     await u.click(screen.getByRole('button', { name: 'Sosial iş nədir?' }));
 
     expect(await screen.findByRole('status')).toHaveTextContent('Sosial İş AI yazır');
-    expect(sentBodies()[0]).toEqual({ messages: [{ role: 'user', content: 'Sosial iş nədir?' }] });
+    expect(sentBodies()[0]).toEqual({ messages: [{ role: 'user', content: 'Sosial iş nədir?' }], stream: true });
     expect(screen.queryByRole('list', { name: 'Nümunə suallar' })).toBeNull();
 
     p.resolve(ok('**Sosial iş** peşədir [1].\n\n- birinci\n- ikinci', [SRC]));

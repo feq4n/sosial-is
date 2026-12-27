@@ -4,6 +4,8 @@ import { StudentPicker } from '@/components/StudentPicker';
 import { Button, EmptyState, ErrorState, ListSkeleton, PageHeader } from '@/components/ui';
 import { useAsync } from '@/hooks/useAsync';
 import { useSeo } from '@/hooks/useSeo';
+import { OfflineStatus } from '@/components/OfflineStatus';
+import { isNetworkError, withCache } from '@/lib/offline';
 import { todayIso } from '@/lib/schedule';
 import { ExamCard } from '@/pages/dashboard/Exams';
 import { guestExams, guestGroups, guestSearch } from '@/services/guest';
@@ -26,13 +28,14 @@ export default function GuestExams() {
   useSeo('İmtahan vaxtları', undefined, { noindex: true });
   const [me, setMe] = useState(readMe);
   const names = useRef(new Map<number, Me>());
-  const groups = useAsync(() => guestGroups(token), [token]);
-  const items = useAsync(() => (me ? guestExams(token, me.group, me.name) : Promise.resolve([])), [token, me]);
+  const groups = useAsync(() => withCache(`guest-groups:${token}`, () => guestGroups(token), isNetworkError), [token]);
+  const items = useAsync(() => (me ? withCache(`guest-exams:${token}:${me.group}:${me.name}`, () => guestExams(token, me.group, me.name), isNetworkError) : Promise.resolve([])), [token, me]);
   const save = (next: Me | null) => { writeMe(next); setMe(next); };
   const failed = groups.error ?? items.error;
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-8">
       <PageHeader title="İmtahan vaxtları" text={me ? `${me.name}, ${me.group}` : undefined} />
+      <OfflineStatus />
       {groups.loading ? <ListSkeleton rows={3} /> : failed ? <ErrorState message="Link işləmir və ya bağlantı yoxdur. Sizə göndərilən linki yoxlayın." onRetry={() => { groups.reload(); items.reload(); }} />
         : !groups.data?.length ? <EmptyState title="İmtahan cədvəli hələ dərc olunmayıb" />
         : !me ? (

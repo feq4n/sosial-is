@@ -36,6 +36,7 @@ const MAX_EXCERPT_CHARS = 900;
 interface RateLimits { perMinute: number; perHour: number }
 const RATE_AUTHENTICATED: RateLimits = { perMinute: 8, perHour: 60 };
 const RATE_ANONYMOUS: RateLimits = { perMinute: 3, perHour: 15 };
+const RATE_QUIZ_GUEST: RateLimits = { perMinute: 40, perHour: 600 };
 
 type Role = 'user' | 'assistant';
 interface ChatMessage { role: Role; content: string }
@@ -43,6 +44,7 @@ interface Hit { material_id: string; title: string; subject: string | null; page
 interface Source { n: number; id: string; title: string; subject: string | null; pages: number[] }
 
 const ERRORS = {
+  forbidden: [403, 'Bu əməliyyata icazəniz yoxdur.'],
   method_not_allowed: [405, 'Bu əməliyyat dəstəklənmir.'],
   forbidden_origin: [403, 'Sorğu bu ünvandan qəbul edilmir.'],
   unsupported_media: [415, 'Sorğu JSON formatında olmalıdır.'],
@@ -73,8 +75,9 @@ function fail(code: ErrCode, extra: Record<string, string> = {}) {
 const authenticatedHits = new Map<string, number[]>();
 const anonymousHits = new Map<string, number[]>();
 const preAuthHits = new Map<string, number[]>();
+const quizGuestHits = new Map<string, number[]>();
 // Token yoxlaması (Supabase çağırışı) bahalıdır: etibarsız tokenlə kütləvi sorğu göndərməyin qarşısını IP üzrə geniş limit alır.
-const PRE_AUTH: RateLimits = { perMinute: 60, perHour: 600 };
+const PRE_AUTH: RateLimits = { perMinute: 120, perHour: 1500 };
 
 function clientIp(req: Request): string {
   const h = req.headers;
@@ -217,7 +220,7 @@ const SYSTEM_PROMPT = `Sən "Sosial İş AI" adlı tədris köməkçisisən. Az�
 
 Qaydalar:
 - Dil: Azərbaycan dilində, aydın və qrammatik düzgün cavab ver. İstifadəçi türk, ingilis və ya rus dilində yazırsa, həmin dildə cavab ver.
-- Üslub: nəzakətli ol, tələbənin səviyyəsinə uyğun yaz, çətin mövzuları sadə nümunələrlə izah et. Cavabları Markdown ilə strukturlaşdır (qısa başlıqlar, siyahılar); HTML teqləri yazma (istifadəçi HTML kodu istəmirsə), lazım olmayanda uzatma.
+- Üslub: nəzakətli ol, tələbənin səviyyəsinə uyğun yaz, çətin mövzuları sadə nümunələrlə izah et. Cavabları Markdown ilə strukturlaşdır (qısa başlıqlar, siyahılar); lazım olmayanda uzatma. HTML teqləri (<table>, <br> və s.) yazma; cədvəl lazımdırsa, Markdown cədvəli istifadə et. HTML dərsinin kod nümunələrini kod blokunda ver. LaTeX yazma; düsturları sadə mətnlə ver (məsələn: 80 Mbps ÷ 8 = 10 MB/s).
 - Dürüstlük: faktları, qanunları, rəsmi qaydaları və mənbələri uydurma. Əmin deyilsənsə, bunu açıq de. Təsdiqlənməmiş məlumatı rəsmi məlumat kimi təqdim etmə.
 - Test bankı: saytın test suallarının izahı və onlara oxşar sualların hazırlanması dərs tapşırığıdır. Fənn sosial işdən fərqli olsa da (hüquq, psixologiya, informatika və s.) imtina etmə, tam cavab ver.
 - İmtahan sualları: əvvəlcə mövzunu izah et, sonra lazım olduqda qısa cavab və nümunə ver.
@@ -235,7 +238,10 @@ const NO_SOURCE_NOTE = `Bu sual üçün saytın tədris materiallarında uyğun 
 // ---------------------------------------------------------------------------
 // Groq çağırışı
 // ---------------------------------------------------------------------------
-async function askGroq(apiKey: string, system: string, history: ChatMessage[], url: string = GROQ_URL, chosen?: string): Promise<{ ok: true; reply: string } | { ok: false; code: ErrCode; retryAfter?: string }> {
+type Answer = { status: number; requests?: number; tokens?: number; wait?: number } & ({ ok: true; reply: string; stream?: ReadableStream<Uint8Array> } | { ok: false; code: ErrCode; retryAfter?: string });
+const count = (h: Headers, name: string) => { const v = h.get(name); return v !== null && /^\d{1,9}$/.test(v) ? Number(v) : undefined; };
+
+async function askGroq(apiKey: string, system: string, history: ChatMessage[], url: string = GROQ_URL, chosen?: string, stream = false): Promise<Answer> {
   const model = chosen || (process.env.GROQ_MODEL ?? '').trim() || DEFAULT_MODEL;
   const reasoning = model.startsWith('openai/gpt-oss');
   try {
@@ -247,27 +253,28 @@ async function askGroq(apiKey: string, system: string, history: ChatMessage[], u
         messages: [{ role: 'system', content: system }, ...history],
         temperature: 0.3,
         max_tokens: reasoning ? MAX_OUTPUT_TOKENS_REASONING : MAX_OUTPUT_TOKENS,
-        stream: false,
+        stream,
         // Az düşünmə = daha sürətli və ucuz cavab; düşünmə mətni cavaba qarışmır
         ...(reasoning ? { reasoning_effort: 'low', include_reasoning: false } : {}),
       }),
       signal: AbortSignal.timeout(GROQ_TIMEOUT_MS),
     });
+    const meta = { status: res.status, requests: count(res.headers, 'x-ratelimit-remaining-requests'), tokens: count(res.headers, 'x-ratelimit-remaining-tokens') };
     if (!res.ok) {
-      console.error('[chat] groq status', res.status); // yalnız status kodu; açar, mesaj və cavab gövdəsi loglanmır
-      if (res.status === 429 || res.status === 503) return { ok: false, code: 'busy', retryAfter: '20' };
-      return { ok: false, code: 'upstream_error' };
+      console.error('[chat] groq status', res.status);
+      if (res.status === 429 || res.status === 503) return { ...meta, ok: false, code: 'busy', retryAfter: '20', wait: Math.ceil(Number(res.headers.get('retry-after'))) || 60 };
+      return { ...meta, ok: false, code: 'upstream_error' };
     }
-    const data = (await res.json()) as { choices?: { message?: { content?: unknown }; finish_reason?: unknown }[] };
+    // Provayder axını dəstəkləmirsə adi JSON qaytarır
+    if (stream && res.body && (res.headers.get('content-type') ?? '').includes('text/event-stream')) return { ...meta, ok: true, reply: '', stream: res.body };
+    const data = (await res.json()) as { choices?: { message?: { content?: unknown } }[] };
     const reply = data?.choices?.[0]?.message?.content;
-    if (typeof reply !== 'string' || !reply.trim()) return { ok: false, code: 'upstream_error' };
-    // Token limiti dolubsa, istifadəçi yarımçıq cavabı tam saymasın
-    const cut = data.choices?.[0]?.finish_reason === 'length';
-    return { ok: true, reply: cut ? `${reply.trim()}…\n\n*(Cavab uzun olduğu üçün yarımçıq kəsildi.)*` : reply.trim() };
+    if (typeof reply !== 'string' || !reply.trim()) return { ...meta, ok: false, code: 'upstream_error' };
+    return { ...meta, ok: true, reply: reply.trim() };
   } catch (e) {
     const name = (e as { name?: string })?.name;
     console.error('[chat] groq request failed', name ?? 'error');
-    return { ok: false, code: name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'upstream_error' };
+    return { status: 0, ok: false, code: name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'upstream_error' };
   }
 }
 
@@ -284,31 +291,93 @@ const forTask = (list: Provider[], task: string) => {
 };
 const cooling = new Map<string, number>();
 
-async function loadProviders(): Promise<Provider[]> {
+async function loadProviders(only?: string): Promise<Provider[]> {
   const url = (process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL ?? '').trim();
   const key = (process.env.SUPABASE_SERVICE_ROLE_KEY ?? '').trim();
   if (!url || !key) return [];
   try {
     const headers: Record<string, string> = { apikey: key };
     if (key.startsWith('eyJ')) headers.Authorization = `Bearer ${key}`;
-    const res = await fetch(`${url.replace(/\/$/, '')}/rest/v1/ai_providers?select=*&enabled=eq.true&order=priority`, { headers, signal: AbortSignal.timeout(RETRIEVAL_TIMEOUT_MS) });
+    const res = await fetch(`${url.replace(/\/$/, '')}/rest/v1/ai_providers?select=*&${only ? `id=eq.${only}` : 'enabled=eq.true'}&order=priority`, { headers, signal: AbortSignal.timeout(RETRIEVAL_TIMEOUT_MS) });
     return res.ok ? ((await res.json()) as Provider[]) : [];
   } catch { return []; }
 }
 
-async function askAny(list: Provider[], system: string, history: ChatMessage[]) {
+const PREFERRED = [/gpt-oss-120b/, /llama-3\.3-70b/, /gpt-4\.1-mini|gpt-4o-mini/, /gemini.*flash/, /llama.*70b/, /deepseek-chat|mistral-(large|small)/, /mini|flash|instant/];
+const NOT_CHAT = /whisper|tts|speech|audio|embed|guard|moderation|image|dall-e|rerank|realtime|transcri|orpheus|safeguard/i;
+const picked = new Map<string, { at: number; model: string }>();
+
+const listStatus = new Map<string, number>();
+
+async function autoModel(p: Provider): Promise<string> {
+  const id = `${p.id}:${p.base_url}`;
+  const saved = picked.get(id);
+  if (saved && Date.now() - saved.at < 3_600_000) return saved.model;
+  try {
+    const res = await fetch(p.base_url.replace(/\/chat\/completions\/?(\?.*)?$/, '/models'), { headers: { Authorization: `Bearer ${p.api_key}` }, signal: AbortSignal.timeout(RETRIEVAL_TIMEOUT_MS) });
+    if (!res.ok) { listStatus.set(id, res.status); return ''; }
+    listStatus.delete(id);
+    const data = (await res.json()) as { data?: { id?: unknown }[] };
+    const list = (data.data ?? []).map((m) => m.id).filter((m): m is string => typeof m === 'string' && !NOT_CHAT.test(m)).sort().reverse();
+    const model = PREFERRED.map((re) => list.find((m) => re.test(m))).find(Boolean) ?? list[0] ?? '';
+    if (model) picked.set(id, { at: Date.now(), model });
+    return model;
+  } catch {
+    return '';
+  }
+}
+
+async function attempt(p: Provider, system: string, history: ChatMessage[], candidate = false, stream = false): Promise<Answer> {
+  const id = `${p.id}:${p.base_url}`;
+  const manual = p.id === 'env' || (p.model && p.model !== 'auto');
+  const model = manual ? p.model : await autoModel(p) || (p.base_url === GROQ_URL ? DEFAULT_MODEL : '');
+  const result: Answer = manual || model ? await askGroq(p.api_key, system, history, p.base_url, model, stream) : { status: listStatus.get(id) ?? 0, ok: false, code: 'upstream_error' };
+  const denied = result.status === 401 || result.status === 403;
+  const cool = result.ok ? 0 : denied ? 600 : Math.min(3600, result.wait ?? 60);
+  if (cool) picked.delete(id);
+  if (candidate && !result.ok) return result;
+  if (cool) cooling.set(p.id, Date.now() + cool * 1000); else cooling.delete(p.id);
+  await cacheRequest('rpc/ai_provider_mark', {
+    p_id: p.id, p_ok: result.ok, p_status: result.status, p_model: model || (p.id === 'env' ? (process.env.GROQ_MODEL ?? '').trim() || DEFAULT_MODEL : ''),
+    p_cool: cool, p_requests: result.requests ?? null, p_tokens: result.tokens ?? null,
+  });
+  return result;
+}
+
+async function sharedCooling(): Promise<Map<string, number> | null> {
+  const res = await cacheRequest('ai_provider_stats?select=id,cooling_until');
+  if (!res) return null;
+  const rows: unknown = await res.json().catch(() => null);
+  if (!Array.isArray(rows)) return null;
+  return new Map((rows as { id: string; cooling_until: string | null }[]).map((r) => [r.id, Date.parse(r.cooling_until ?? '') || 0]));
+}
+
+async function askAny(list: Provider[], system: string, history: ChatMessage[], stream = false) {
   const started = Date.now();
-  const ready = list.filter((p) => (cooling.get(p.id) ?? 0) <= Date.now());
-  let result: Awaited<ReturnType<typeof askGroq>> = { ok: false, code: 'busy', retryAfter: '20' };
-  // Hamısı "soyuma"dadırsa, yenə də hamısını yoxlayırıq
+  const until = (await sharedCooling()) ?? cooling;
+  const ready = list.filter((p) => (until.get(p.id) ?? 0) <= Date.now());
+  let result: Answer = { status: 0, ok: false, code: 'busy', retryAfter: '20' };
   for (const p of ready.length ? ready : list) {
-    result = await askGroq(p.api_key, system, history, p.base_url, p.model);
+    result = await attempt(p, system, history, false, stream);
     if (result.ok) return result;
-    cooling.set(p.id, Date.now() + 60_000);
     if (Date.now() - started > 20_000) break;
   }
   return result;
 }
+
+// İzah yaddaşı: açar mesajın tam mətnindəndir, sual və ya cavab dəyişəndə yeni izah yaranır
+async function cacheRequest(path: string, body?: unknown): Promise<Response | null> {
+  const url = (process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL ?? '').trim();
+  const key = (process.env.SUPABASE_SERVICE_ROLE_KEY ?? '').trim();
+  if (!url || !key) return null;
+  const headers: Record<string, string> = { apikey: key, 'content-type': 'application/json', Prefer: 'resolution=ignore-duplicates' };
+  if (key.startsWith('eyJ')) headers.Authorization = `Bearer ${key}`;
+  try {
+    const res = await fetch(`${url.replace(/\/$/, '')}/rest/v1/${path}`, { method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(RETRIEVAL_TIMEOUT_MS) });
+    return res.ok ? res : null;
+  } catch { return null; }
+}
+const hash = async (text: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), (b) => b.toString(16).padStart(2, '0')).join('');
 
 // ---------------------------------------------------------------------------
 // Giriş nəzarəti: hələlik yalnız admin və super admin (CHAT_PUBLIC=true olduqda hamı)
@@ -320,7 +389,7 @@ function bearerToken(req: Request): string | null {
   return m ? m[1] : null;
 }
 
-interface Identity { id: string; staff: boolean }
+interface Identity { id: string; staff: boolean; owner?: boolean }
 
 /**
  * Token Supabase Auth ilə yoxlanılır (/auth/v1/user), rol isə istifadəçinin öz tokeni ilə profiles cədvəlindən oxunur
@@ -341,10 +410,99 @@ async function authenticate(token: string): Promise<Identity | null> {
     if (!p.ok) return { id, staff: false };
     const rows: unknown = await p.json();
     const row = Array.isArray(rows) ? (rows[0] as { role?: unknown; is_super_admin?: unknown } | undefined) : undefined;
-    return { id, staff: !!row && (row.role === 'admin' || row.is_super_admin === true) };
+    return { id, staff: !!row && (row.role === 'admin' || row.is_super_admin === true), owner: row?.is_super_admin === true };
   } catch {
     return null;
   }
+}
+
+const QUIZ_ASK: Record<string, string> = {
+  explain: 'Sadə dildə qısa izah et: 1) düzgün cavab niyə doğrudur; 2) qalan variantların hər biri niyə səhvdir (hər birini ayrıca sətirdə yaz).',
+  similar: 'Bu mövzuda 3 oxşar test sualı yarat. Hər sualı ayrıca başlıqla ver, variantları hərflərlə (A, B, C, D) ayrı sətirlərdə siyahı kimi yaz, altında düzgün cavabı göstər.',
+};
+interface QuizAsk { kind: string; id: string; guest: string }
+interface BankQuestion { id?: string; q: string; o: string[]; c: number }
+
+function parseQuiz(raw: unknown): QuizAsk | null {
+  const q = raw as { kind?: unknown; id?: unknown; guest?: unknown } | null;
+  if (!q || typeof q.kind !== 'string' || !Object.hasOwn(QUIZ_ASK, q.kind)) return null;
+  if (typeof q.id !== 'string' || !q.id || q.id.length > 1000) return null;
+  const guest = typeof q.guest === 'string' && UUID_RE.test(q.guest) ? q.guest : '';
+  return { kind: q.kind, id: q.id, guest };
+}
+
+async function quizPrompt(ask: QuizAsk, userToken: string | null): Promise<string | null> {
+  const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
+  const key = process.env.SUPABASE_ANON_KEY ?? process.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? process.env.VITE_SUPABASE_ANON_KEY;
+  if (!url || !key || (!ask.guest && !userToken)) return null;
+  const base = url.replace(/\/$/, '');
+  const headers: Record<string, string> = { apikey: key, 'Content-Type': 'application/json' };
+  if (userToken) headers.Authorization = `Bearer ${userToken}`;
+  else if (key.startsWith('eyJ')) headers.Authorization = `Bearer ${key}`;
+  try {
+    const res = ask.guest
+      ? await fetch(`${base}/rest/v1/rpc/guest_quizzes`, { method: 'POST', headers, body: JSON.stringify({ p_token: ask.guest }), signal: AbortSignal.timeout(RETRIEVAL_TIMEOUT_MS) })
+      : await fetch(`${base}/rest/v1/quiz_banks?select=questions`, { headers, signal: AbortSignal.timeout(RETRIEVAL_TIMEOUT_MS) });
+    if (!res.ok) return null;
+    const banks = (await res.json()) as { questions?: BankQuestion[] }[];
+    const x = banks.flatMap((b) => b.questions ?? []).find((q) => (q.id ?? q.q) === ask.id);
+    if (!x) return null;
+    return `Bu, saytın test bankından dərs sualıdır. Fənnindən asılı olmayaraq cavab ver. Telefon ekranı üçün qısa yaz: cədvəl, HTML teqi və LaTeX işlətmə.\n${QUIZ_ASK[ask.kind]}\nTest bankındakı düzgün cavab dəqiqdir, ona zidd getmə.\nSual: ${x.q}\nDüzgün cavab: ${x.o[x.c]}\nVariantlar: ${[...x.o].sort().join(' | ')}`.slice(0, MAX_MESSAGE_CHARS);
+  } catch {
+    return null;
+  }
+}
+
+const TASK_NAMES = ['all', 'chat', 'explain', 'generate'];
+const refuse = (message: string) => json(422, { error: { code: 'unverified', message } });
+const reason = (status: number) =>
+  status === 401 || status === 403 ? 'API açarı rədd edildi.'
+    : status === 404 ? 'API ünvanı və ya model tapılmadı.'
+      : status === 429 ? 'Bu açarın limiti hazırda doludur. Bir az sonra yenidən cəhd edin.'
+        : status === 0 ? 'API ünvanına qoşulmaq mümkün olmadı.' : `API düzgün cavab vermədi (kod ${status}).`;
+
+async function writeProvider(path: string, method: 'POST' | 'PATCH', row: Record<string, unknown>): Promise<boolean> {
+  const url = (process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL ?? '').trim();
+  const key = (process.env.SUPABASE_SERVICE_ROLE_KEY ?? '').trim();
+  if (!url || !key) return false;
+  const headers: Record<string, string> = { apikey: key, 'content-type': 'application/json' };
+  if (key.startsWith('eyJ')) headers.Authorization = `Bearer ${key}`;
+  try {
+    const res = await fetch(`${url.replace(/\/$/, '')}/rest/v1/${path}`, { method, headers, body: JSON.stringify(row), signal: AbortSignal.timeout(RETRIEVAL_TIMEOUT_MS) });
+    return res.ok;
+  } catch { return false; }
+}
+
+const verify = (p: Provider) => attempt(p, 'Qısa cavab ver.', [{ role: 'user', content: 'Salam' }], true);
+const done = () => json(200, { reply: 'ok', sources: [], grounded: false });
+
+async function saveProvider(raw: unknown): Promise<Response> {
+  const x = (raw ?? {}) as Record<string, unknown>;
+  const id = typeof x.id === 'string' && UUID_RE.test(x.id) ? x.id : '';
+  const name = typeof x.name === 'string' ? x.name.trim().slice(0, 60) : '';
+  const url = typeof x.url === 'string' ? x.url.trim() : '';
+  const key = typeof x.key === 'string' ? x.key.trim() : '';
+  const priority = Number(x.priority);
+  if (!name || !url.startsWith('https://') || !Number.isInteger(priority) || Math.abs(priority) > 1000) return fail('invalid_request');
+  if (typeof x.task !== 'string' || !TASK_NAMES.includes(x.task)) return fail('invalid_request');
+  const old = id ? (await loadProviders(id))[0] : undefined;
+  if (id && !old) return refuse('API tapılmadı.');
+  if (!key && (!old || old.base_url !== url)) return refuse('Yeni ünvan üçün API açarını yazın.');
+  const api_key = key || old!.api_key;
+  if (api_key.length < 8 || api_key.length > 500) return refuse('API açarı düzgün deyil.');
+  const row = { id: id || crypto.randomUUID(), name, base_url: url, model: 'auto', api_key, priority, enabled: x.enabled !== false, task: x.task };
+  const checked = await verify(row);
+  if (!checked.ok) return refuse(`Saxlanılmadı. ${reason(checked.status)}`);
+  const stored = id ? await writeProvider(`ai_providers?id=eq.${id}`, 'PATCH', row) : await writeProvider('ai_providers', 'POST', row);
+  return stored ? done() : refuse('API yoxlandı, amma bazaya yazılmadı. Son migrasiyanı yoxlayın.');
+}
+
+async function activateProvider(raw: unknown): Promise<Response> {
+  const p = typeof raw === 'string' && UUID_RE.test(raw) ? (await loadProviders(raw))[0] : undefined;
+  if (!p) return refuse('API tapılmadı.');
+  const checked = await verify(p);
+  if (!checked.ok) return refuse(`Aktiv edilmədi. ${reason(checked.status)}`);
+  return (await writeProvider(`ai_providers?id=eq.${p.id}`, 'PATCH', { enabled: true })) ? done() : refuse('API yoxlandı, amma bazaya yazılmadı. Son migrasiyanı yoxlayın.');
 }
 
 // ---------------------------------------------------------------------------
@@ -363,24 +521,53 @@ export async function POST(request: Request): Promise<Response> {
   const token = bearerToken(request);
   const identity = token ? await authenticate(token) : null;
 
-  let wait: number;
-  if (identity && (identity.staff || isPublic)) {
-    wait = checkRate(authenticatedHits, `u:${identity.id}`, RATE_AUTHENTICATED);
-  } else {
-    wait = checkRate(anonymousHits, `ip:${clientIp(request)}`, RATE_ANONYMOUS);
-    if (!wait && !isPublic) return fail('coming_soon');
-  }
-  if (wait) return fail('rate_limited', { 'Retry-After': String(wait) });
-
   let text: string;
   try { text = await request.text(); } catch { return fail('invalid_request'); }
   if (text.length > MAX_BODY_BYTES) return fail('payload_too_large');
   let body: unknown;
-  try { body = JSON.parse(text); } catch { return fail('invalid_request'); }
+  let broken = false;
+  try { body = JSON.parse(text); } catch { broken = true; }
+  const rawQuiz = (body as { quiz?: unknown } | null | undefined)?.quiz;
+  const quiz = rawQuiz === undefined ? null : parseQuiz(rawQuiz);
+  if (rawQuiz !== undefined && !quiz) return fail('invalid_request');
 
-  const messages = parseMessages(body);
+  const member = !!identity && (identity.staff || isPublic || !!quiz);
+  const store = member ? authenticatedHits : quiz ? quizGuestHits : anonymousHits;
+  const rateKey = member ? `u:${identity.id}` : `ip:${clientIp(request)}`;
+  const limits = member ? RATE_AUTHENTICATED : quiz ? RATE_QUIZ_GUEST : RATE_ANONYMOUS;
+  const refund = () => { store.get(rateKey)?.pop(); };
+  const wait = checkRate(store, rateKey, limits);
+  if (!wait && !member && !isPublic && !quiz?.guest) return fail('coming_soon');
+  if (wait) return fail('rate_limited', { 'Retry-After': String(wait) });
+  if (broken) return fail('invalid_request');
+
+  const admin = body as { save?: unknown; activate?: unknown } | null;
+  if (admin?.save !== undefined || admin?.activate !== undefined) {
+    if (!identity?.owner) return fail('forbidden');
+    return admin.save !== undefined ? saveProvider(admin.save) : activateProvider(admin.activate);
+  }
+
+  const probe = (body as { probe?: unknown } | null)?.probe;
+  if (probe !== undefined) {
+    if (!identity?.owner) return fail('forbidden');
+    const key = process.env.GROQ_API_KEY?.trim();
+    const list = probe === 'env'
+      ? (key ? [{ id: 'env', base_url: GROQ_URL, model: '', api_key: key }] : [])
+      : typeof probe === 'string' && UUID_RE.test(probe) ? await loadProviders(probe) : [];
+    if (!list[0]) return fail('not_configured');
+    const checked = await attempt(list[0], 'Qısa cavab ver.', [{ role: 'user', content: 'Salam' }]);
+    return checked.ok ? json(200, { reply: 'ok', sources: [], grounded: false }) : fail(checked.code);
+  }
+
+  let messages: ChatMessage[] | ErrCode;
+  if (quiz) {
+    const prompt = await quizPrompt(quiz, quiz.guest ? null : token);
+    if (!prompt) return fail('invalid_request');
+    messages = [{ role: 'user', content: prompt }];
+  } else messages = parseMessages(body);
   if (typeof messages === 'string') return fail(messages);
 
+  const wantsStream = (body as { stream?: unknown }).stream === true;
   const apiKey = process.env.GROQ_API_KEY?.trim();
   const providers = await loadProviders();
   // Vercel-dəki Groq açarı sonuncu ehtiyat kimi qalır
@@ -392,23 +579,83 @@ export async function POST(request: Request): Promise<Response> {
   const last = users[users.length - 1].content;
   const query = last.length < 25 && users.length > 1 ? `${users[users.length - 2].content} ${last}` : last;
 
-  const found = await retrieve(query);
+  const cacheKey = messages.length === 1 && last.startsWith('Bu, saytın test bankından dərs sualıdır.') && taskOf(last) === 'explain' ? await hash(last) : '';
+  if (cacheKey) {
+    const hit = await cacheRequest(`ai_cache?select=response&key=eq.${cacheKey}`);
+    const rows = hit ? ((await hit.json()) as { response: unknown }[]) : [];
+    if (rows[0]) {
+      // Yaddaşdan gələn cavab limitə sayılmır
+      preAuthHits.get(`ip:${clientIp(request)}`)?.pop();
+      refund();
+      return json(200, rows[0].response as Record<string, unknown>);
+    }
+  }
+
+  // Test sualında düzgün cavab artıq bankdadır: material axtarışı lazım deyil
+  const [found, ai] = await Promise.all([quiz ? Promise.resolve([]) : retrieve(query), loadAiSettings()]);
   const { sources, context } = groupSources(found);
-  const ai = await loadAiSettings();
   const prompt = ai.name ? SYSTEM_PROMPT.replaceAll('"Sosial İş AI"', `"${ai.name}"`) : SYSTEM_PROMPT;
   const styled = TONE_NOTES[ai.tone] ? `${prompt}\n\n${TONE_NOTES[ai.tone]}` : prompt;
   const system = context
     ? `${styled}\n\n<kontekst>\n${context}\n</kontekst>`
-    : `${styled}\n\n${NO_SOURCE_NOTE}`;
+    : quiz ? styled : `${styled}\n\n${NO_SOURCE_NOTE}`;
 
-  const result = await askAny(forTask(providers, taskOf(last)), system, messages);
+  const result = await askAny(forTask(providers, taskOf(last)), system, messages, wantsStream);
   if (!result.ok) return fail(result.code, result.retryAfter ? { 'Retry-After': result.retryAfter } : {});
 
-  // Yalnız cavabda həqiqətən istinad edilən ([n]) mənbələr göstərilir; nömrələr cavabdakı ilə üst-üstə düşür.
-  const cited = new Set([...result.reply.matchAll(/\[(\d{1,2})\]/g)].map((m) => Number(m[1])));
-  const used = sources.filter((s) => cited.has(s.n));
+  const finish = async (reply: string, complete = true) => {
+    // Yalnız cavabda həqiqətən istinad edilən ([n]) mənbələr göstərilir; nömrələr cavabdakı ilə üst-üstə düşür.
+    const cited = new Set([...reply.matchAll(/\[(\d{1,2})\]/g)].map((m) => Number(m[1])));
+    const used = sources.filter((s) => cited.has(s.n));
+    const response = { reply, sources: used, grounded: used.length > 0 };
+    if (cacheKey && complete) await cacheRequest('ai_cache', { key: cacheKey, response, question: (/\nSual: (.*)/.exec(last)?.[1] ?? '').slice(0, 300) });
+    return response;
+  };
+  return result.stream ? relay(result.stream, finish) : json(200, await finish(result.reply));
+}
 
-  return json(200, { reply: result.reply, sources: used, grounded: used.length > 0 });
+/** Provayderin SSE axınını sətir-sətir JSON (NDJSON) kimi ötürür: {d} parçaları, sonda {done} və ya {error}. */
+function relay(upstream: ReadableStream<Uint8Array>, finish: (reply: string, complete: boolean) => Promise<unknown>): Response {
+  const reader = upstream.getReader();
+  const enc = new TextEncoder();
+  let cancelled = false;
+  const body = new ReadableStream<Uint8Array>({
+    async start(out) {
+      const send = (x: unknown) => { if (!cancelled) out.enqueue(enc.encode(`${JSON.stringify(x)}\n`)); };
+      const dec = new TextDecoder();
+      let buffer = '';
+      let reply = '';
+      let complete = false;
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          buffer += done ? `${dec.decode()}\n` : dec.decode(value, { stream: true });
+          const rows = buffer.split('\n');
+          buffer = rows.pop() ?? '';
+          for (const row of rows) {
+            const data = row.startsWith('data:') ? row.slice(5).trim() : '';
+            if (data === '[DONE]') { complete = true; continue; }
+            if (!data) continue;
+            try {
+              const choice = (JSON.parse(data) as { choices?: { delta?: { content?: unknown }; finish_reason?: unknown }[] }).choices?.[0];
+              if (choice?.finish_reason) complete = true;
+              const part = choice?.delta?.content;
+              if (typeof part === 'string' && part) { reply += part; send({ d: part }); }
+            } catch { /* yarımçıq və ya xidməti sətir */ }
+          }
+          if (done) break;
+        }
+      } catch {
+        console.error('[chat] stream interrupted');
+      }
+      if (cancelled) return;
+      // Yarımçıq cavab yaddaşa yazılmır və tam cavab kimi göstərilmir
+      send(complete && reply.trim() ? { done: await finish(reply.trim(), complete) } : { error: { code: 'upstream_error', message: ERRORS.upstream_error[1] } });
+      out.close();
+    },
+    cancel() { cancelled = true; void reader.cancel().catch(() => {}); },
+  });
+  return new Response(body, { status: 200, headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store, no-transform', 'X-Content-Type-Options': 'nosniff' } });
 }
 
 export function GET(): Response {

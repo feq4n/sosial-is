@@ -12,7 +12,7 @@ export const badges = (m: Me): [string, boolean][] => [
 ];
 export interface ServerRow { question_id: string; box: number; due_at: string }
 export interface Daily { day: string; fixed: number; exams: number; secs: number; last: number }
-export interface Stats { daily?: Daily; results?: Record<string, number>; due?: Record<string, number>; pending?: AnswerEvent[]; box: Record<string, number>; star: string[]; day: string; today: number; streak: number; speed: number; lives: number }
+export interface Stats { last?: [number, number, number]; daily?: Daily; results?: Record<string, number>; due?: Record<string, number>; pending?: AnswerEvent[]; box: Record<string, number>; star: string[]; day: string; today: number; streak: number; speed: number; lives: number }
 const empty: Stats = { box: {}, star: [], day: '', today: 0, streak: 0, speed: 0, lives: 0 };
 const dayKey = (shift = 0) => new Date(Date.now() - shift * 864e5).toLocaleDateString('en-CA');
 
@@ -59,7 +59,7 @@ export function record(s: Stats, q: string, ok: boolean, pick?: string): Stats {
     ...s, day: today,
     daily: { ...d, secs, last: now, fixed: d.fixed + (ok && s.box[q] === 0 ? 1 : 0) },
     due: { ...s.due, [q]: nextDue(box) },
-    pending: [...(s.pending ?? []), { id: crypto.randomUUID(), q, ok, at: Date.now(), pick }].slice(-500),
+    pending: [...(s.pending ?? []), { id: crypto.randomUUID(), q, ok, at: Date.now(), pick }].slice(-2000),
     today: fresh ? 1 : s.today + 1,
     streak: !fresh ? s.streak : s.day === dayKey(1) ? s.streak + 1 : 1,
     box: { ...s.box, [q]: box },

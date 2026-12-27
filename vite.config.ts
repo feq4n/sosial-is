@@ -23,8 +23,30 @@ function requireSupabaseEnv(command: string, mode: string) {
   };
 }
 
+function offlineFiles() {
+  const wanted = /src\/pages\/(public\/(Quiz|GuestExams)|dashboard\/(Quizzes|Exams))\.tsx$/;
+  return {
+    name: 'offline-files',
+    apply: 'build' as const,
+    generateBundle(this: { emitFile: (file: { type: 'asset'; fileName: string; source: string }) => void }, _: unknown, bundle: Record<string, unknown>) {
+      type Chunk = { type: string; fileName: string; isEntry: boolean; moduleIds: string[]; imports: string[]; viteMetadata?: { importedCss: Set<string> } };
+      const chunks = bundle as Record<string, Chunk>;
+      const files = new Set<string>();
+      const add = (name: string) => {
+        const chunk = chunks[name];
+        if (!chunk || files.has(`/${name}`)) return;
+        files.add(`/${name}`);
+        chunk.viteMetadata?.importedCss.forEach((css) => files.add(`/${css}`));
+        chunk.imports?.forEach(add);
+      };
+      for (const c of Object.values(chunks)) if (c.type === 'chunk' && (c.isEntry || c.moduleIds.some((id) => wanted.test(id)))) add(c.fileName);
+      this.emitFile({ type: 'asset', fileName: 'offline-files.json', source: JSON.stringify([...files]) });
+    },
+  };
+}
+
 export default defineConfig(({ command, mode }) => ({
-  plugins: [react(), tailwindcss(), requireSupabaseEnv(command, mode)],
+  plugins: [react(), tailwindcss(), requireSupabaseEnv(command, mode), offlineFiles()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   build: {
     chunkSizeWarningLimit: 750,

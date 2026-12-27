@@ -378,3 +378,21 @@ describe('POST /api/chat: hələlik yalnız admin və super admin', () => {
     expect((await ask({ ip })).status).toBe(200);
   });
 });
+
+describe('axın (stream)', () => {
+  it('provayderin SSE cavabını hissə-hissə ötürür və yarımçıq axında xəta verir', async () => {
+    const sse = (rows: string[]) => new Response(rows.map((r) => `data: ${r}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } });
+    const part = JSON.stringify({ choices: [{ delta: { content: 'Salam' } }] });
+    for (const [rows, last] of [[[part, part, '[DONE]'], 'done'], [[part], 'error']] as const) {
+      vi.stubEnv('GROQ_API_KEY', 'test-key-123456');
+      vi.stubEnv('CHAT_PUBLIC', 'true');
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).includes('groq') ? sse([...rows]) : new Response('[]'))));
+      const res = await POST(new Request('https://x.test/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ stream: true, messages: [{ role: 'user', content: 'Salam' }] }) }));
+      const out = (await res.text()).trim().split('\n').map((l) => JSON.parse(l));
+      expect(out[0]).toEqual({ d: 'Salam' });
+      expect(out.at(-1)).toHaveProperty(last);
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+});
