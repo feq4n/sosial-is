@@ -14,11 +14,13 @@ export function QuizTutor({ question: x }: { question: Question }) {
   const [busy, setBusy] = useState(false);
   const ask = async (kind: keyof typeof ASK) => {
     setBusy(true);
+    setReply('');
     const cacheKey = `ai:${qkey(x)}:${x.o[x.c]}`;
     const saved = kind === 'explain' && !navigator.onLine ? readCache<string>(cacheKey) : undefined;
     if (saved) { setReply(saved); setBusy(false); return; }
     try {
-      const answer = (await sendQuizHelp({ kind, id: qkey(x), guest: token })).reply.replace(/<br\s*\/?>/gi, ' · ');
+      const clean = (t: string) => t.replace(/<br\s*\/?>/gi, ' · ');
+      const answer = clean((await sendQuizHelp({ kind, id: qkey(x), guest: token }, (t) => setReply(clean(t)))).reply);
       if (kind === 'explain') writeCache(cacheKey, answer);
       setReply(answer);
     }
@@ -31,8 +33,8 @@ export function QuizTutor({ question: x }: { question: Question }) {
         {(['explain', 'similar'] as const).map((k) => <Button key={k} variant="secondary" disabled={busy} onClick={() => void ask(k)}>{ASK[k]}</Button>)}
       </div>
       <div aria-live="polite">
-        {busy && <p className="text-sm text-muted">AI yazır…</p>}
-        {!busy && reply && (
+        {busy && !reply && <p className="text-sm text-muted">AI yazır…</p>}
+        {reply && (
           <div className="min-w-0 break-words rounded-xl border border-line p-3 text-sm">
             <Markdown text={reply} />
             <p className="mt-2 text-muted">AI səhv edə bilər.</p>

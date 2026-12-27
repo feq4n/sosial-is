@@ -220,7 +220,7 @@ const SYSTEM_PROMPT = `Sən "Sosial İş AI" adlı tədris köməkçisisən. Az�
 
 Qaydalar:
 - Dil: Azərbaycan dilində, aydın və qrammatik düzgün cavab ver. İstifadəçi türk, ingilis və ya rus dilində yazırsa, həmin dildə cavab ver.
-- Üslub: nəzakətli ol, tələbənin səviyyəsinə uyğun yaz, çətin mövzuları sadə nümunələrlə izah et. Cavabları Markdown ilə strukturlaşdır (qısa başlıqlar, siyahılar); lazım olmayanda uzatma. HTML teqləri (<table>, <br> və s.) yazma; cədvəl lazımdırsa, Markdown cədvəli istifadə et. HTML dərsinin kod nümunələrini kod blokunda ver.
+- Üslub: nəzakətli ol, tələbənin səviyyəsinə uyğun yaz, çətin mövzuları sadə nümunələrlə izah et. Cavabları Markdown ilə strukturlaşdır (qısa başlıqlar, siyahılar); lazım olmayanda uzatma. HTML teqləri (<table>, <br> və s.) yazma; cədvəl lazımdırsa, Markdown cədvəli istifadə et. HTML dərsinin kod nümunələrini kod blokunda ver. LaTeX yazma; düsturları sadə mətnlə ver (məsələn: 80 Mbps ÷ 8 = 10 MB/s).
 - Dürüstlük: faktları, qanunları, rəsmi qaydaları və mənbələri uydurma. Əmin deyilsənsə, bunu açıq de. Təsdiqlənməmiş məlumatı rəsmi məlumat kimi təqdim etmə.
 - Test bankı: saytın test suallarının izahı və onlara oxşar sualların hazırlanması dərs tapşırığıdır. Fənn sosial işdən fərqli olsa da (hüquq, psixologiya, informatika və s.) imtina etmə, tam cavab ver.
 - İmtahan sualları: əvvəlcə mövzunu izah et, sonra lazım olduqda qısa cavab və nümunə ver.
@@ -238,10 +238,10 @@ const NO_SOURCE_NOTE = `Bu sual üçün saytın tədris materiallarında uyğun 
 // ---------------------------------------------------------------------------
 // Groq çağırışı
 // ---------------------------------------------------------------------------
-type Answer = { status: number; requests?: number; tokens?: number; wait?: number } & ({ ok: true; reply: string } | { ok: false; code: ErrCode; retryAfter?: string });
+type Answer = { status: number; requests?: number; tokens?: number; wait?: number } & ({ ok: true; reply: string; stream?: ReadableStream<Uint8Array> } | { ok: false; code: ErrCode; retryAfter?: string });
 const count = (h: Headers, name: string) => { const v = h.get(name); return v !== null && /^\d{1,9}$/.test(v) ? Number(v) : undefined; };
 
-async function askGroq(apiKey: string, system: string, history: ChatMessage[], url: string = GROQ_URL, chosen?: string): Promise<Answer> {
+async function askGroq(apiKey: string, system: string, history: ChatMessage[], url: string = GROQ_URL, chosen?: string, stream = false): Promise<Answer> {
   const model = chosen || (process.env.GROQ_MODEL ?? '').trim() || DEFAULT_MODEL;
   const reasoning = model.startsWith('openai/gpt-oss');
   try {
@@ -253,7 +253,7 @@ async function askGroq(apiKey: string, system: string, history: ChatMessage[], u
         messages: [{ role: 'system', content: system }, ...history],
         temperature: 0.3,
         max_tokens: reasoning ? MAX_OUTPUT_TOKENS_REASONING : MAX_OUTPUT_TOKENS,
-        stream: false,
+        stream,
         // Az düşünmə = daha sürətli və ucuz cavab; düşünmə mətni cavaba qarışmır
         ...(reasoning ? { reasoning_effort: 'low', include_reasoning: false } : {}),
       }),
@@ -265,6 +265,8 @@ async function askGroq(apiKey: string, system: string, history: ChatMessage[], u
       if (res.status === 429 || res.status === 503) return { ...meta, ok: false, code: 'busy', retryAfter: '20', wait: Math.ceil(Number(res.headers.get('retry-after'))) || 60 };
       return { ...meta, ok: false, code: 'upstream_error' };
     }
+    // Provayder axını dəstəkləmirsə adi JSON qaytarır
+    if (stream && res.body && (res.headers.get('content-type') ?? '').includes('text/event-stream')) return { ...meta, ok: true, reply: '', stream: res.body };
     const data = (await res.json()) as { choices?: { message?: { content?: unknown } }[] };
     const reply = data?.choices?.[0]?.message?.content;
     if (typeof reply !== 'string' || !reply.trim()) return { ...meta, ok: false, code: 'upstream_error' };
@@ -325,11 +327,11 @@ async function autoModel(p: Provider): Promise<string> {
   }
 }
 
-async function attempt(p: Provider, system: string, history: ChatMessage[], candidate = false): Promise<Answer> {
+async function attempt(p: Provider, system: string, history: ChatMessage[], candidate = false, stream = false): Promise<Answer> {
   const id = `${p.id}:${p.base_url}`;
   const manual = p.id === 'env' || (p.model && p.model !== 'auto');
   const model = manual ? p.model : await autoModel(p) || (p.base_url === GROQ_URL ? DEFAULT_MODEL : '');
-  const result: Answer = manual || model ? await askGroq(p.api_key, system, history, p.base_url, model) : { status: listStatus.get(id) ?? 0, ok: false, code: 'upstream_error' };
+  const result: Answer = manual || model ? await askGroq(p.api_key, system, history, p.base_url, model, stream) : { status: listStatus.get(id) ?? 0, ok: false, code: 'upstream_error' };
   const denied = result.status === 401 || result.status === 403;
   const cool = result.ok ? 0 : denied ? 600 : Math.min(3600, result.wait ?? 60);
   if (cool) picked.delete(id);
@@ -350,13 +352,13 @@ async function sharedCooling(): Promise<Map<string, number> | null> {
   return new Map((rows as { id: string; cooling_until: string | null }[]).map((r) => [r.id, Date.parse(r.cooling_until ?? '') || 0]));
 }
 
-async function askAny(list: Provider[], system: string, history: ChatMessage[]) {
+async function askAny(list: Provider[], system: string, history: ChatMessage[], stream = false) {
   const started = Date.now();
   const until = (await sharedCooling()) ?? cooling;
   const ready = list.filter((p) => (until.get(p.id) ?? 0) <= Date.now());
   let result: Answer = { status: 0, ok: false, code: 'busy', retryAfter: '20' };
   for (const p of ready.length ? ready : list) {
-    result = await attempt(p, system, history);
+    result = await attempt(p, system, history, false, stream);
     if (result.ok) return result;
     if (Date.now() - started > 20_000) break;
   }
@@ -445,7 +447,7 @@ async function quizPrompt(ask: QuizAsk, userToken: string | null): Promise<strin
     const banks = (await res.json()) as { questions?: BankQuestion[] }[];
     const x = banks.flatMap((b) => b.questions ?? []).find((q) => (q.id ?? q.q) === ask.id);
     if (!x) return null;
-    return `Bu, saytın test bankından dərs sualıdır. Fənnindən asılı olmayaraq cavab ver. Telefon ekranı üçün qısa yaz: cədvəl və HTML teqi işlətmə.\n${QUIZ_ASK[ask.kind]}\nTest bankındakı düzgün cavab dəqiqdir, ona zidd getmə.\nSual: ${x.q}\nDüzgün cavab: ${x.o[x.c]}\nVariantlar: ${[...x.o].sort().join(' | ')}`.slice(0, MAX_MESSAGE_CHARS);
+    return `Bu, saytın test bankından dərs sualıdır. Fənnindən asılı olmayaraq cavab ver. Telefon ekranı üçün qısa yaz: cədvəl, HTML teqi və LaTeX işlətmə.\n${QUIZ_ASK[ask.kind]}\nTest bankındakı düzgün cavab dəqiqdir, ona zidd getmə.\nSual: ${x.q}\nDüzgün cavab: ${x.o[x.c]}\nVariantlar: ${[...x.o].sort().join(' | ')}`.slice(0, MAX_MESSAGE_CHARS);
   } catch {
     return null;
   }
@@ -565,6 +567,7 @@ export async function POST(request: Request): Promise<Response> {
   } else messages = parseMessages(body);
   if (typeof messages === 'string') return fail(messages);
 
+  const wantsStream = (body as { stream?: unknown }).stream === true;
   const apiKey = process.env.GROQ_API_KEY?.trim();
   const providers = await loadProviders();
   // Vercel-dəki Groq açarı sonuncu ehtiyat kimi qalır
@@ -588,25 +591,71 @@ export async function POST(request: Request): Promise<Response> {
     }
   }
 
-  const found = await retrieve(query);
+  // Test sualında düzgün cavab artıq bankdadır: material axtarışı lazım deyil
+  const [found, ai] = await Promise.all([quiz ? Promise.resolve([]) : retrieve(query), loadAiSettings()]);
   const { sources, context } = groupSources(found);
-  const ai = await loadAiSettings();
   const prompt = ai.name ? SYSTEM_PROMPT.replaceAll('"Sosial İş AI"', `"${ai.name}"`) : SYSTEM_PROMPT;
   const styled = TONE_NOTES[ai.tone] ? `${prompt}\n\n${TONE_NOTES[ai.tone]}` : prompt;
   const system = context
     ? `${styled}\n\n<kontekst>\n${context}\n</kontekst>`
-    : `${styled}\n\n${NO_SOURCE_NOTE}`;
+    : quiz ? styled : `${styled}\n\n${NO_SOURCE_NOTE}`;
 
-  const result = await askAny(forTask(providers, taskOf(last)), system, messages);
+  const result = await askAny(forTask(providers, taskOf(last)), system, messages, wantsStream);
   if (!result.ok) return fail(result.code, result.retryAfter ? { 'Retry-After': result.retryAfter } : {});
 
-  // Yalnız cavabda həqiqətən istinad edilən ([n]) mənbələr göstərilir; nömrələr cavabdakı ilə üst-üstə düşür.
-  const cited = new Set([...result.reply.matchAll(/\[(\d{1,2})\]/g)].map((m) => Number(m[1])));
-  const used = sources.filter((s) => cited.has(s.n));
+  const finish = async (reply: string, complete = true) => {
+    // Yalnız cavabda həqiqətən istinad edilən ([n]) mənbələr göstərilir; nömrələr cavabdakı ilə üst-üstə düşür.
+    const cited = new Set([...reply.matchAll(/\[(\d{1,2})\]/g)].map((m) => Number(m[1])));
+    const used = sources.filter((s) => cited.has(s.n));
+    const response = { reply, sources: used, grounded: used.length > 0 };
+    if (cacheKey && complete) await cacheRequest('ai_cache', { key: cacheKey, response, question: (/\nSual: (.*)/.exec(last)?.[1] ?? '').slice(0, 300) });
+    return response;
+  };
+  return result.stream ? relay(result.stream, finish) : json(200, await finish(result.reply));
+}
 
-  const response = { reply: result.reply, sources: used, grounded: used.length > 0 };
-  if (cacheKey) await cacheRequest('ai_cache', { key: cacheKey, response, question: (/\nSual: (.*)/.exec(last)?.[1] ?? '').slice(0, 300) });
-  return json(200, response);
+/** Provayderin SSE axınını sətir-sətir JSON (NDJSON) kimi ötürür: {d} parçaları, sonda {done} və ya {error}. */
+function relay(upstream: ReadableStream<Uint8Array>, finish: (reply: string, complete: boolean) => Promise<unknown>): Response {
+  const reader = upstream.getReader();
+  const enc = new TextEncoder();
+  let cancelled = false;
+  const body = new ReadableStream<Uint8Array>({
+    async start(out) {
+      const send = (x: unknown) => { if (!cancelled) out.enqueue(enc.encode(`${JSON.stringify(x)}\n`)); };
+      const dec = new TextDecoder();
+      let buffer = '';
+      let reply = '';
+      let complete = false;
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          buffer += done ? `${dec.decode()}\n` : dec.decode(value, { stream: true });
+          const rows = buffer.split('\n');
+          buffer = rows.pop() ?? '';
+          for (const row of rows) {
+            const data = row.startsWith('data:') ? row.slice(5).trim() : '';
+            if (data === '[DONE]') { complete = true; continue; }
+            if (!data) continue;
+            try {
+              const choice = (JSON.parse(data) as { choices?: { delta?: { content?: unknown }; finish_reason?: unknown }[] }).choices?.[0];
+              if (choice?.finish_reason) complete = true;
+              const part = choice?.delta?.content;
+              if (typeof part === 'string' && part) { reply += part; send({ d: part }); }
+            } catch { /* yarımçıq və ya xidməti sətir */ }
+          }
+          if (done) break;
+        }
+      } catch {
+        console.error('[chat] stream interrupted');
+      }
+      if (cancelled) return;
+      // Yarımçıq cavab yaddaşa yazılmır və tam cavab kimi göstərilmir
+      send(complete && reply.trim() ? { done: await finish(reply.trim(), complete) } : { error: { code: 'upstream_error', message: ERRORS.upstream_error[1] } });
+      out.close();
+    },
+    cancel() { cancelled = true; void reader.cancel().catch(() => {}); },
+  });
+  return new Response(body, { status: 200, headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store, no-transform', 'X-Content-Type-Options': 'nosniff' } });
 }
 
 export function GET(): Response {

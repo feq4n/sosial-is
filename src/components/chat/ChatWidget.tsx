@@ -112,6 +112,7 @@ export default function ChatWidget() {
   const [messages, setMessages] = useState<ChatMsg[]>(() => loadHistory());
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const [partial, setPartial] = useState('');
   const [notice, setNotice] = useState(false);
 
   // Hələlik yalnız admin və super admin; digərləri düyməni görür, amma çat açılmır (server də eyni qaydanı tətbiq edir)
@@ -138,7 +139,7 @@ export default function ChatWidget() {
   useEffect(() => {
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages, busy, open]);
+  }, [messages, busy, partial, open]);
 
   useEffect(() => {
     if (open) inputRef.current?.focus();
@@ -165,18 +166,19 @@ export default function ChatWidget() {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
+    setPartial('');
     const ctrl = new AbortController();
     ctrlRef.current = ctrl;
     const last = history[history.length - 1];
     try {
-      const r = await sendChat(history, ctrl.signal);
+      const r = await sendChat(history, ctrl.signal, (t) => { if (ctrlRef.current === ctrl) setPartial(t); });
       setMessages((cur) => [...cur, { id: newId(), role: 'assistant', content: r.reply, ts: Date.now(), sources: r.sources, grounded: r.grounded }]);
     } catch (e) {
       if ((e as { name?: string })?.name === 'AbortError') return;
       const msg = e instanceof ChatError ? e.message : 'Gözlənilməz xəta baş verdi. Yenidən cəhd edin.';
       setMessages((cur) => cur.map((m) => (m.id === last.id ? { ...m, failed: true, error: msg } : m)));
     } finally {
-      if (ctrlRef.current === ctrl) { ctrlRef.current = null; busyRef.current = false; setBusy(false); }
+      if (ctrlRef.current === ctrl) { ctrlRef.current = null; busyRef.current = false; setBusy(false); setPartial(''); }
     }
   }, []);
 
@@ -214,6 +216,7 @@ export default function ChatWidget() {
     ctrlRef.current = null;
     busyRef.current = false;
     setBusy(false);
+    setPartial('');
     setMessages([]);
     clearHistory();
     if (focus) { setInput(''); requestAnimationFrame(() => { grow(); inputRef.current?.focus(); }); }
@@ -335,7 +338,9 @@ export default function ChatWidget() {
                 </mx.div>
               ))}
 
-              {busy && <TypingIndicator />}
+              {busy && (partial
+                ? <div aria-hidden className="w-fit max-w-[92%] rounded-2xl rounded-bl-md bg-surface-2 px-3.5 py-2.5 text-[0.92rem] leading-relaxed text-ink"><Markdown text={partial} /></div>
+                : <TypingIndicator />)}
             </div>
 
             <form
