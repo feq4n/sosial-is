@@ -4,8 +4,9 @@ import { Link } from 'react-router-dom';
 import { BarChart3, Home, Info, Settings, Award } from 'lucide-react';
 import { guestLeaderboard, guestSync, type Guest } from '@/services/guest';
 import './quiz-mobile.css';
+import { useAuth } from '@/context/AuthContext';
 import { QuizHeader, TargetArt, TrophyArt } from '@/pages/public/QuizHeader';
-import { useParams } from 'react-router-dom';
+import { Navigate, useParams } from 'react-router-dom';
 import { BookOpen, Brain, CircleX, Flame, Target, Trophy, Zap, GraduationCap, Heart, Layers, Link2, ListChecks, Repeat, Star, Timer, ToggleLeft, type LucideIcon } from 'lucide-react';
 import { Button, Card, EmptyState, ErrorState, ListSkeleton, PageHeader, cx } from '@/components/ui';
 import { useAsync } from '@/hooks/useAsync';
@@ -544,11 +545,9 @@ function Subject({ bank, userId, guest }: { bank: Bank; userId?: string; guest?:
       <Card className={cx('mb-3 grid gap-2 p-4 md:hidden', only('home', 'stats'))}>
         <h2 className="font-black">Son nəticələr</h2>
         {!results.length && <p className="text-sm text-muted">İlk testi bitirin, qrafik burada görünəcək.</p>}
-        <div className="flex h-32 items-end gap-2">
-          {results.map(([m, v]) => <div key={m} className="flex h-full min-w-0 flex-1 flex-col justify-end text-center text-[10px]"><b>{v}%</b><div className="rounded-t-md bg-brand" style={{ height: `${v * 0.65}%` }} /><span className="truncate">{MODES[m]?.[0]}</span></div>)}
-        </div>
+        {results.map(([m, v]) => <div key={m} className="grid gap-1 text-sm"><p className="flex justify-between gap-2"><span>{MODES[m]?.[0]}</span><b>{v}%</b></p>{bar(v, 100)}</div>)}
       </Card>
-      <Card className={cx('mb-3 grid gap-2 p-4', only('home', 'awards'))}>
+      <Card className={cx('mb-3 grid gap-2 p-4', only('awards'))}>
         <div className="flex items-center justify-between gap-2"><h2 className="font-black">Gündəlik tapşırıqlar</h2><TargetArt /></div>
         {tasksOf(stats).map(([name, value, goal]) => (
           <div key={name} className="grid gap-1 text-sm">
@@ -558,9 +557,9 @@ function Subject({ bank, userId, guest }: { bank: Bank; userId?: string; guest?:
         ))}
       </Card>
       <div className={cx('mb-4 grid gap-2 rounded-3xl bg-brand-dark p-4 text-white md:hidden', only('home'))}>
-        <p className="text-sm">Günün hədəfi: <b className="text-2xl">20 sual</b></p>
+        <p className="text-sm">{today >= 20 ? 'Günün hədəfi tamamlandı ✓' : 'Günün hədəfi'}: <b className="text-2xl">{Math.min(today, 20)} / 20 sual</b></p>
         <div aria-hidden className="h-2 overflow-hidden rounded-full bg-white/25"><div className="h-full rounded-full bg-emerald-300" style={{ width: `${Math.min(100, today * 5)}%` }} /></div>
-        <button type="button" className="min-h-11 justify-self-end rounded-full bg-white px-5 font-bold text-emerald-900" onClick={() => start('smart')}>İndi başla →</button>
+        <button type="button" className="min-h-11 justify-self-end rounded-full bg-white px-5 font-bold text-emerald-900" onClick={() => start('smart')}>{today >= 20 ? 'Davam et' : 'İndi başla'} →</button>
       </div>
       {stats.last && (
         <Card className={cx('mb-3 flex items-center gap-4 p-4 md:hidden', only('home', 'stats'))}>
@@ -605,17 +604,20 @@ export default function GuestQuiz() {
   useSeo('İmtahana hazırlıq', undefined, { noindex: true });
   const [who, setWho] = useState(() => readCache<{ id: string; name: string }>('quiz-guest'));
   const [name, setName] = useState('');
+  const { profile } = useAuth();
+  // Hesabı ilə daxil olan tələbə qonaq sayılmır: XP öz hesabına yazılır
+  if (profile?.role === 'student') return <Navigate to="/dashboard/quizzes" replace />;
   if (!who) return (
     <form className="mx-auto grid w-full max-w-sm gap-3 px-4 py-12" onSubmit={(e) => {
       e.preventDefault();
       const next = { id: crypto.randomUUID(), name: name.trim() };
-      if (next.name.length < 2) return;
+      if (!/\p{L}.*\p{L}/u.test(next.name)) { e.currentTarget.querySelector('input')?.setCustomValidity('Ən azı 2 hərf yazın'); e.currentTarget.reportValidity(); return; }
       writeCache('quiz-guest', next); setWho(next);
       guestSync({ token, ...next }, token, []).catch(() => { /* ilk cavabda yenidən göndərilir */ });
     }}>
       <h1 className="text-2xl font-black">Adınız nədir?</h1>
       <p className="text-muted">Bir dəfə soruşulur. Ad liderlər cədvəlində görünəcək.</p>
-      <input aria-label="Adınız" autoComplete="nickname" required minLength={2} maxLength={40} value={name} onChange={(e) => setName(e.target.value)} className="min-h-12 rounded-xl border border-line bg-surface p-3 text-base" />
+      <input aria-label="Adınız" autoComplete="nickname" required minLength={2} maxLength={40} value={name} onChange={(e) => { e.target.setCustomValidity(''); setName(e.target.value); }} className="min-h-12 rounded-xl border border-line bg-surface p-3 text-base" />
       <Button type="submit">Testə başla</Button>
     </form>
   );

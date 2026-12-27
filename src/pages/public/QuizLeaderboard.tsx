@@ -31,7 +31,8 @@ export function QuizLeaderboard({ load, refresh }: { load?: (p: string) => Promi
           <ol className="grid gap-1 text-sm">
             {rows.map((r, n) => (
               <li key={n} className={cx('flex justify-between gap-2 rounded-xl border p-2', r.me ? 'border-brand bg-brand-soft font-bold' : 'border-line')}>
-                <span>{r.place}. {r.name}</span><span>{r.xp} XP · {r.solved} sual · {r.accuracy}%</span>
+                <span className="min-w-0 break-words">{r.place}. {r.name}</span>
+                <span className="shrink-0 text-right"><b className="whitespace-nowrap">{r.xp} XP</b><span className="block whitespace-nowrap text-xs text-muted">{r.solved} sual</span><span className="block whitespace-nowrap text-xs text-muted">{r.accuracy}% düz</span></span>
               </li>
             ))}
           </ol>
