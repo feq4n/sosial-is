@@ -68,15 +68,7 @@ function isSource(s: unknown): s is ChatSource {
 }
 
 /** Serverə yalnız son MAX_HISTORY mesaj və yalnız role/content göndərilir. */
-export function sendChat(messages: Pick<ChatMsg, 'role' | 'content'>[], signal?: AbortSignal): Promise<ChatReply> {
-  return post({ messages: messages.slice(-MAX_HISTORY).map((m) => ({ role: m.role, content: m.content })) }, signal);
-}
-
-export function sendQuizHelp(quiz: { kind: 'explain' | 'similar'; id: string; guest?: string }): Promise<ChatReply> {
-  return post({ quiz });
-}
-
-async function post(body: unknown, signal?: AbortSignal): Promise<ChatReply> {
+export async function sendChat(messages: Pick<ChatMsg, 'role' | 'content'>[], signal?: AbortSignal): Promise<ChatReply> {
   const ctrl = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, REQUEST_TIMEOUT_MS);
@@ -91,7 +83,7 @@ async function post(body: unknown, signal?: AbortSignal): Promise<ChatReply> {
       res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify(body),
+        body: JSON.stringify({ messages: messages.slice(-MAX_HISTORY).map((m) => ({ role: m.role, content: m.content })) }),
         signal: ctrl.signal,
       });
     } catch (e) {

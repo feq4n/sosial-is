@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from 'react';
+import { htmlTablesToMarkdown } from '@/lib/aiText';
 
 /**
  * AI cavabları üçün kiçik və TƏHLÜKƏSİZ Markdown renderer-i.
@@ -42,12 +43,13 @@ const FENCE = /^\s*```\s*([\w+#.-]*)\s*$/;
 const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
 const UL = /^\s*[-*+•]\s+(.*)$/;
 const OL = /^\s*(\d{1,3})[.)]\s+(.*)$/;
+const HR = /^\s{0,3}([-*_])(\s*\1){2,}\s*$/;
 const QUOTE = /^\s*>\s?(.*)$/;
 const TABLE_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 const cells = (l: string) => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
 
 export function Markdown({ text, className }: { text: string; className?: string }) {
-  const src = text.replace(/\r\n?/g, '\n').split('\n');
+  const src = htmlTablesToMarkdown(text.replace(/\r\n?/g, '\n')).split('\n');
   const blocks: ReactNode[] = [];
   let i = 0;
   let k = 0;
@@ -69,6 +71,8 @@ export function Markdown({ text, className }: { text: string; className?: string
       );
       continue;
     }
+
+    if (HR.test(line)) { blocks.push(<hr key={k++} className="my-3 border-line" />); i++; continue; }
 
     const h = line.match(HEADING);
     if (h) {
@@ -96,6 +100,7 @@ export function Markdown({ text, className }: { text: string; className?: string
     if (UL.test(line) || OL.test(line)) {
       const ordered = OL.test(line);
       const items: string[] = [];
+      const start = ordered ? Number((line.match(OL) as RegExpMatchArray)[1]) : undefined;
       const re = ordered ? OL : UL;
       while (i < src.length && re.test(src[i])) {
         const m = src[i].match(re) as RegExpMatchArray;
@@ -104,7 +109,7 @@ export function Markdown({ text, className }: { text: string; className?: string
       }
       const List = ordered ? 'ol' : 'ul';
       blocks.push(
-        <List key={k++} className={ordered ? 'my-2 list-decimal space-y-1 pl-5' : 'my-2 list-disc space-y-1 pl-5'}>
+        <List key={k++} start={start} className={ordered ? 'my-2 list-decimal space-y-1 pl-5' : 'my-2 list-disc space-y-1 pl-5'}>
           {items.map((it, j) => <li key={j} className="pl-0.5">{inline(it)}</li>)}
         </List>,
       );
@@ -119,7 +124,7 @@ export function Markdown({ text, className }: { text: string; className?: string
     }
 
     const para: string[] = [];
-    while (i < src.length && src[i].trim() && !FENCE.test(src[i]) && !HEADING.test(src[i]) && !UL.test(src[i]) && !OL.test(src[i]) && !QUOTE.test(src[i])) para.push(src[i++]);
+    while (i < src.length && src[i].trim() && !FENCE.test(src[i]) && !HEADING.test(src[i]) && !UL.test(src[i]) && !OL.test(src[i]) && !QUOTE.test(src[i]) && !HR.test(src[i]) && !(para.length && src[i].includes('|') && TABLE_SEP.test(src[i + 1] ?? ''))) para.push(src[i++]);
     blocks.push(<p key={k++} className="my-2 first:mt-0 last:mb-0">{lines(para.join('\n'))}</p>);
   }
 

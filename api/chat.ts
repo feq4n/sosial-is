@@ -36,7 +36,6 @@ const MAX_EXCERPT_CHARS = 900;
 interface RateLimits { perMinute: number; perHour: number }
 const RATE_AUTHENTICATED: RateLimits = { perMinute: 8, perHour: 60 };
 const RATE_ANONYMOUS: RateLimits = { perMinute: 3, perHour: 15 };
-const RATE_QUIZ_GUEST: RateLimits = { perMinute: 40, perHour: 600 };
 
 type Role = 'user' | 'assistant';
 interface ChatMessage { role: Role; content: string }
@@ -74,9 +73,8 @@ function fail(code: ErrCode, extra: Record<string, string> = {}) {
 const authenticatedHits = new Map<string, number[]>();
 const anonymousHits = new Map<string, number[]>();
 const preAuthHits = new Map<string, number[]>();
-const quizGuestHits = new Map<string, number[]>();
 // Token yoxlaması (Supabase çağırışı) bahalıdır: etibarsız tokenlə kütləvi sorğu göndərməyin qarşısını IP üzrə geniş limit alır.
-const PRE_AUTH: RateLimits = { perMinute: 120, perHour: 1500 };
+const PRE_AUTH: RateLimits = { perMinute: 60, perHour: 600 };
 
 function clientIp(req: Request): string {
   const h = req.headers;
@@ -219,7 +217,7 @@ const SYSTEM_PROMPT = `Sən "Sosial İş AI" adlı tədris köməkçisisən. Az�
 
 Qaydalar:
 - Dil: Azərbaycan dilində, aydın və qrammatik düzgün cavab ver. İstifadəçi türk, ingilis və ya rus dilində yazırsa, həmin dildə cavab ver.
-- Üslub: nəzakətli ol, tələbənin səviyyəsinə uyğun yaz, çətin mövzuları sadə nümunələrlə izah et. Cavabları Markdown ilə strukturlaşdır (qısa başlıqlar, siyahılar); lazım olmayanda uzatma.
+- Üslub: nəzakətli ol, tələbənin səviyyəsinə uyğun yaz, çətin mövzuları sadə nümunələrlə izah et. Cavabları Markdown ilə strukturlaşdır (qısa başlıqlar, siyahılar); HTML teqləri yazma (istifadəçi HTML kodu istəmirsə), lazım olmayanda uzatma.
 - Dürüstlük: faktları, qanunları, rəsmi qaydaları və mənbələri uydurma. Əmin deyilsənsə, bunu açıq de. Təsdiqlənməmiş məlumatı rəsmi məlumat kimi təqdim etmə.
 - Test bankı: saytın test suallarının izahı və onlara oxşar sualların hazırlanması dərs tapşırığıdır. Fənn sosial işdən fərqli olsa da (hüquq, psixologiya, informatika və s.) imtina etmə, tam cavab ver.
 - İmtahan sualları: əvvəlcə mövzunu izah et, sonra lazım olduqda qısa cavab və nümunə ver.
@@ -260,10 +258,12 @@ async function askGroq(apiKey: string, system: string, history: ChatMessage[], u
       if (res.status === 429 || res.status === 503) return { ok: false, code: 'busy', retryAfter: '20' };
       return { ok: false, code: 'upstream_error' };
     }
-    const data = (await res.json()) as { choices?: { message?: { content?: unknown } }[] };
+    const data = (await res.json()) as { choices?: { message?: { content?: unknown }; finish_reason?: unknown }[] };
     const reply = data?.choices?.[0]?.message?.content;
     if (typeof reply !== 'string' || !reply.trim()) return { ok: false, code: 'upstream_error' };
-    return { ok: true, reply: reply.trim() };
+    // Token limiti dolubsa, istifadəçi yarımçıq cavabı tam saymasın
+    const cut = data.choices?.[0]?.finish_reason === 'length';
+    return { ok: true, reply: cut ? `${reply.trim()}…\n\n*(Cavab uzun olduğu üçün yarımçıq kəsildi.)*` : reply.trim() };
   } catch (e) {
     const name = (e as { name?: string })?.name;
     console.error('[chat] groq request failed', name ?? 'error');
@@ -296,57 +296,19 @@ async function loadProviders(): Promise<Provider[]> {
   } catch { return []; }
 }
 
-const PREFERRED = [/gpt-oss-120b/, /llama-3\.3-70b/, /gpt-4\.1-mini|gpt-4o-mini/, /gemini.*flash/, /llama.*70b/, /deepseek-chat|mistral-(large|small)/, /mini|flash|instant/];
-const NOT_CHAT = /whisper|tts|speech|audio|embed|guard|moderation|image|dall-e|rerank|realtime|transcri|orpheus|safeguard/i;
-const picked = new Map<string, { at: number; model: string }>();
-
-async function autoModel(p: Provider): Promise<string> {
-  const id = `${p.id}:${p.base_url}`;
-  const saved = picked.get(id);
-  if (saved && Date.now() - saved.at < 3_600_000) return saved.model;
-  try {
-    const res = await fetch(p.base_url.replace(/\/chat\/completions\/?(\?.*)?$/, '/models'), { headers: { Authorization: `Bearer ${p.api_key}` }, signal: AbortSignal.timeout(RETRIEVAL_TIMEOUT_MS) });
-    if (!res.ok) return '';
-    const data = (await res.json()) as { data?: { id?: unknown }[] };
-    const list = (data.data ?? []).map((m) => m.id).filter((m): m is string => typeof m === 'string' && !NOT_CHAT.test(m)).sort().reverse();
-    const model = PREFERRED.map((re) => list.find((m) => re.test(m))).find(Boolean) ?? list[0] ?? '';
-    if (model) picked.set(id, { at: Date.now(), model });
-    return model;
-  } catch {
-    return '';
-  }
-}
-
 async function askAny(list: Provider[], system: string, history: ChatMessage[]) {
   const started = Date.now();
   const ready = list.filter((p) => (cooling.get(p.id) ?? 0) <= Date.now());
   let result: Awaited<ReturnType<typeof askGroq>> = { ok: false, code: 'busy', retryAfter: '20' };
   // Hamısı "soyuma"dadırsa, yenə də hamısını yoxlayırıq
   for (const p of ready.length ? ready : list) {
-    const manual = p.id === 'env' || (p.model && p.model !== 'auto');
-    const model = manual ? p.model : await autoModel(p) || (p.base_url === GROQ_URL ? DEFAULT_MODEL : '');
-    result = manual || model ? await askGroq(p.api_key, system, history, p.base_url, model) : { ok: false, code: 'upstream_error' };
+    result = await askGroq(p.api_key, system, history, p.base_url, p.model);
     if (result.ok) return result;
-    picked.delete(`${p.id}:${p.base_url}`);
     cooling.set(p.id, Date.now() + 60_000);
     if (Date.now() - started > 20_000) break;
   }
   return result;
 }
-
-// İzah yaddaşı: açar mesajın tam mətnindəndir, sual və ya cavab dəyişəndə yeni izah yaranır
-async function cacheRequest(path: string, body?: unknown): Promise<Response | null> {
-  const url = (process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL ?? '').trim();
-  const key = (process.env.SUPABASE_SERVICE_ROLE_KEY ?? '').trim();
-  if (!url || !key) return null;
-  const headers: Record<string, string> = { apikey: key, 'content-type': 'application/json', Prefer: 'resolution=ignore-duplicates' };
-  if (key.startsWith('eyJ')) headers.Authorization = `Bearer ${key}`;
-  try {
-    const res = await fetch(`${url.replace(/\/$/, '')}/rest/v1/${path}`, { method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(RETRIEVAL_TIMEOUT_MS) });
-    return res.ok ? res : null;
-  } catch { return null; }
-}
-const hash = async (text: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), (b) => b.toString(16).padStart(2, '0')).join('');
 
 // ---------------------------------------------------------------------------
 // Giriş nəzarəti: hələlik yalnız admin və super admin (CHAT_PUBLIC=true olduqda hamı)
@@ -385,43 +347,6 @@ async function authenticate(token: string): Promise<Identity | null> {
   }
 }
 
-const QUIZ_ASK: Record<string, string> = {
-  explain: 'Sadə dildə qısa izah et: 1) düzgün cavab niyə doğrudur; 2) qalan variantların hər biri niyə səhvdir (hər birini ayrıca sətirdə yaz).',
-  similar: 'Bu mövzuda 3 oxşar test sualı yarat. Hər sualı ayrıca başlıqla ver, variantları hərflərlə (A, B, C, D) ayrı sətirlərdə siyahı kimi yaz, altında düzgün cavabı göstər.',
-};
-interface QuizAsk { kind: string; id: string; guest: string }
-interface BankQuestion { id?: string; q: string; o: string[]; c: number }
-
-function parseQuiz(raw: unknown): QuizAsk | null {
-  const q = raw as { kind?: unknown; id?: unknown; guest?: unknown } | null;
-  if (!q || typeof q.kind !== 'string' || !Object.hasOwn(QUIZ_ASK, q.kind)) return null;
-  if (typeof q.id !== 'string' || !q.id || q.id.length > 1000) return null;
-  const guest = typeof q.guest === 'string' && UUID_RE.test(q.guest) ? q.guest : '';
-  return { kind: q.kind, id: q.id, guest };
-}
-
-async function quizPrompt(ask: QuizAsk, userToken: string | null): Promise<string | null> {
-  const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
-  const key = process.env.SUPABASE_ANON_KEY ?? process.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? process.env.VITE_SUPABASE_ANON_KEY;
-  if (!url || !key || (!ask.guest && !userToken)) return null;
-  const base = url.replace(/\/$/, '');
-  const headers: Record<string, string> = { apikey: key, 'Content-Type': 'application/json' };
-  if (userToken) headers.Authorization = `Bearer ${userToken}`;
-  else if (key.startsWith('eyJ')) headers.Authorization = `Bearer ${key}`;
-  try {
-    const res = ask.guest
-      ? await fetch(`${base}/rest/v1/rpc/guest_quizzes`, { method: 'POST', headers, body: JSON.stringify({ p_token: ask.guest }), signal: AbortSignal.timeout(RETRIEVAL_TIMEOUT_MS) })
-      : await fetch(`${base}/rest/v1/quiz_banks?select=questions`, { headers, signal: AbortSignal.timeout(RETRIEVAL_TIMEOUT_MS) });
-    if (!res.ok) return null;
-    const banks = (await res.json()) as { questions?: BankQuestion[] }[];
-    const x = banks.flatMap((b) => b.questions ?? []).find((q) => (q.id ?? q.q) === ask.id);
-    if (!x) return null;
-    return `Bu, saytın test bankından dərs sualıdır. Fənnindən asılı olmayaraq cavab ver. Telefon ekranı üçün qısa yaz: cədvəl və HTML teqi işlətmə.\n${QUIZ_ASK[ask.kind]}\nTest bankındakı düzgün cavab dəqiqdir, ona zidd getmə.\nSual: ${x.q}\nDüzgün cavab: ${x.o[x.c]}\nVariantlar: ${[...x.o].sort().join(' | ')}`.slice(0, MAX_MESSAGE_CHARS);
-  } catch {
-    return null;
-  }
-}
-
 // ---------------------------------------------------------------------------
 // Handler-lər
 // ---------------------------------------------------------------------------
@@ -438,32 +363,22 @@ export async function POST(request: Request): Promise<Response> {
   const token = bearerToken(request);
   const identity = token ? await authenticate(token) : null;
 
+  let wait: number;
+  if (identity && (identity.staff || isPublic)) {
+    wait = checkRate(authenticatedHits, `u:${identity.id}`, RATE_AUTHENTICATED);
+  } else {
+    wait = checkRate(anonymousHits, `ip:${clientIp(request)}`, RATE_ANONYMOUS);
+    if (!wait && !isPublic) return fail('coming_soon');
+  }
+  if (wait) return fail('rate_limited', { 'Retry-After': String(wait) });
+
   let text: string;
   try { text = await request.text(); } catch { return fail('invalid_request'); }
   if (text.length > MAX_BODY_BYTES) return fail('payload_too_large');
   let body: unknown;
-  let broken = false;
-  try { body = JSON.parse(text); } catch { broken = true; }
-  const rawQuiz = (body as { quiz?: unknown } | null | undefined)?.quiz;
-  const quiz = rawQuiz === undefined ? null : parseQuiz(rawQuiz);
-  if (rawQuiz !== undefined && !quiz) return fail('invalid_request');
+  try { body = JSON.parse(text); } catch { return fail('invalid_request'); }
 
-  const member = !!identity && (identity.staff || isPublic || !!quiz);
-  const store = member ? authenticatedHits : quiz ? quizGuestHits : anonymousHits;
-  const rateKey = member ? `u:${identity.id}` : `ip:${clientIp(request)}`;
-  const limits = member ? RATE_AUTHENTICATED : quiz ? RATE_QUIZ_GUEST : RATE_ANONYMOUS;
-  const refund = () => { store.get(rateKey)?.pop(); };
-  const wait = checkRate(store, rateKey, limits);
-  if (!wait && !member && !isPublic && !quiz?.guest) return fail('coming_soon');
-  if (wait) return fail('rate_limited', { 'Retry-After': String(wait) });
-  if (broken) return fail('invalid_request');
-
-  let messages: ChatMessage[] | ErrCode;
-  if (quiz) {
-    const prompt = await quizPrompt(quiz, quiz.guest ? null : token);
-    if (!prompt) return fail('invalid_request');
-    messages = [{ role: 'user', content: prompt }];
-  } else messages = parseMessages(body);
+  const messages = parseMessages(body);
   if (typeof messages === 'string') return fail(messages);
 
   const apiKey = process.env.GROQ_API_KEY?.trim();
@@ -476,18 +391,6 @@ export async function POST(request: Request): Promise<Response> {
   const users = messages.filter((m) => m.role === 'user');
   const last = users[users.length - 1].content;
   const query = last.length < 25 && users.length > 1 ? `${users[users.length - 2].content} ${last}` : last;
-
-  const cacheKey = messages.length === 1 && last.startsWith('Bu, saytın test bankından dərs sualıdır.') && taskOf(last) === 'explain' ? await hash(last) : '';
-  if (cacheKey) {
-    const hit = await cacheRequest(`ai_cache?select=response&key=eq.${cacheKey}`);
-    const rows = hit ? ((await hit.json()) as { response: unknown }[]) : [];
-    if (rows[0]) {
-      // Yaddaşdan gələn cavab limitə sayılmır
-      preAuthHits.get(`ip:${clientIp(request)}`)?.pop();
-      refund();
-      return json(200, rows[0].response as Record<string, unknown>);
-    }
-  }
 
   const found = await retrieve(query);
   const { sources, context } = groupSources(found);
@@ -505,9 +408,7 @@ export async function POST(request: Request): Promise<Response> {
   const cited = new Set([...result.reply.matchAll(/\[(\d{1,2})\]/g)].map((m) => Number(m[1])));
   const used = sources.filter((s) => cited.has(s.n));
 
-  const response = { reply: result.reply, sources: used, grounded: used.length > 0 };
-  if (cacheKey) await cacheRequest('ai_cache', { key: cacheKey, response, question: (/\nSual: (.*)/.exec(last)?.[1] ?? '').slice(0, 300) });
-  return json(200, response);
+  return json(200, { reply: result.reply, sources: used, grounded: used.length > 0 });
 }
 
 export function GET(): Response {

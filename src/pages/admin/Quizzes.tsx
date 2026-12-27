@@ -1,8 +1,3 @@
-import { QuizAnalysis } from '@/pages/admin/QuizAnalysis';
-import { AiCacheList } from '@/pages/admin/AiCacheList';
-import { QuizTrash } from '@/pages/admin/QuizTrash';
-import { printQuiz } from '@/lib/quizPrint';
-import { QuizReports } from '@/pages/admin/QuizReports';
 import { GuestLink } from '@/components/admin/GuestLink';
 import { useState } from 'react';
 import { Button, Card, ConfirmDialog, ErrorState, ListSkeleton, PageHeader } from '@/components/ui';
@@ -86,9 +81,6 @@ export default function AdminQuizzes() {
     <>
       <PageHeader title="İmtahan testləri" text="Fayl seçin, yoxlayın, dərc edin." />
       <GuestLink section="tests" />
-      <QuizReports />
-      <QuizTrash />
-      <AiCacheList />
       <Card className="grid gap-4 p-4">
         <label className="grid gap-1 font-bold">Fənnin adı
           <input className={`${field} font-normal`} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
@@ -172,7 +164,6 @@ export default function AdminQuizzes() {
             <span className="break-words font-bold">{b.title} ({b.questions.length})</span>
             <span className="flex flex-wrap gap-2">
               <Button variant="secondary" onClick={() => void run(async () => setStats({ bank: b, data: await bankStats(b.id) }))}>Statistika</Button>
-              <Button variant="secondary" onClick={() => printQuiz(b.title, b.questions, window.confirm('Düzgün cavablar işarələnsin?'))}>Çap / PDF</Button>
               <Button variant="secondary" onClick={() => {
                 reset(); setEditId(b.id); setTitle(b.title); setDraft(b.questions.map((q, i) => ({ ...q, n: q.n ?? i + 1 }))); window.scrollTo(0, 0);
               }}>Redaktə et</Button>
@@ -183,7 +174,6 @@ export default function AdminQuizzes() {
                 <p>{stats.data.students} tələbə · {stats.data.answers} cavab · {stats.data.answers ? Math.round((100 * stats.data.correct) / stats.data.answers) : 0}% düzgün</p>
                 {stats.data.hardest.length > 0 && <p className="font-bold">Ən çox səhv edilən suallar:</p>}
                 {stats.data.hardest.map((h) => <p key={h.id}>{b.questions.find((q) => q.id === h.id)?.q ?? 'Silinmiş sual'} ({h.wrong})</p>)}
-                <QuizAnalysis bankId={b.id} questions={b.questions} />
               </div>
             )}
           </Card>

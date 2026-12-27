@@ -17,11 +17,7 @@ export function shuffle<T>(a: readonly T[]): T[] {
 
 /** Variantların yerini dəyişir, düzgün cavabın indeksini yeniləyir. */
 export function mix(x: Question): Question {
-  // "A və B" kimi hərfə istinad edən variant varsa, sıra dəyişmir; "Hamısı/Heç biri" sonda qalır
-  if (x.o.some((o) => /(^|\s)[A-H]\s*(və|,|-)\s*[A-H](\s|\)|\.|$)/.test(o))) return x;
-  const last = (i: number) => /^\s*(hamısı|heç biri|yuxarıdakı|bütün variantlar|göstərilənlərin)/i.test(x.o[i]!);
-  const mixed = shuffle(x.o.map((_, i) => i));
-  const order = [...mixed.filter((i) => !last(i)), ...mixed.filter(last).sort((a, b) => a - b)];
+  const order = shuffle(x.o.map((_, i) => i));
   return { ...x, o: order.map((i) => x.o[i]), c: order.indexOf(x.c) };
 }
 

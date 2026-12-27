@@ -5,9 +5,6 @@ import { StudentPicker } from '@/components/StudentPicker';
 import { friendlyError } from '@/utils/errors';
 import { useAsync } from '@/hooks/useAsync';
 import { useSeo } from '@/hooks/useSeo';
-import { useAuth } from '@/context/AuthContext';
-import { OfflineStatus } from '@/components/OfflineStatus';
-import { withCache } from '@/lib/offline';
 import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageHeader, cx } from '@/components/ui';
 import { countdownLabel, dayLabel, todayIso, weekdayLabel } from '@/lib/schedule';
 import { confirmExamStudent, getMyExams, linkMyExamStudent, resetExamStudent, searchExamStudents, type ExamItem, type MyExams } from '@/services/exams';
@@ -85,12 +82,10 @@ function Content({ data, reload }: { data: MyExams; reload: () => void }) {
 
 export default function Exams() {
   useSeo('İmtahan cədvəli', undefined, { noindex: true });
-  const { user } = useAuth();
-  const data = useAsync(() => withCache(`exams:${user?.uid}`, getMyExams), [user?.uid]);
+  const data = useAsync(getMyExams, []);
   return (
     <>
       <PageHeader title="İmtahan cədvəli" text={data.data?.session ? data.data.session.title : 'Fənlər üzrə imtahan vaxtlarınız.'} />
-      <OfflineStatus />
       {data.loading ? <ListSkeleton rows={3} /> : data.error ? <ErrorState message={data.error} onRetry={data.reload} /> : !data.data?.session ? (
         <EmptyState title="İmtahan cədvəli hələ dərc olunmayıb" icon={<NotebookPen className="size-7" aria-hidden />} />
       ) : (
