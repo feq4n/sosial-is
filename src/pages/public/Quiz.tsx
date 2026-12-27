@@ -10,6 +10,7 @@ import { dropCache, readCache, writeCache } from '@/lib/offline';
 import { InstallApp } from '@/pages/public/InstallApp';
 import { guestQuizzes } from '@/services/guest';
 import { QuizReport } from '@/pages/public/QuizReport';
+import { ExamCountdown } from '@/pages/public/ExamCountdown';
 import { QuizTutor } from '@/pages/public/QuizTutor';
 import { QuizLeaderboard } from '@/pages/public/QuizLeaderboard';
 import { myQuizStats, syncProgress } from '@/services/quizProgress';
@@ -399,7 +400,6 @@ function Subject({ bank, userId }: { bank: Bank; userId?: string }) {
   const [from, setFrom] = useState(-1);
   const [run, setRun] = useState<{ mode: Mode; list: Question[]; n: number; saved?: SavedExam }>();
   const [big, setBig] = useState(() => readCache<boolean>('bigtext') ?? false);
-  const [examDay, setExamDay] = useState(() => readCache<string>(`examdate:${key}`) ?? '');
   const store = `exam:${key}`;
   useEffect(() => saveStats(key, stats), [key, stats]);
   useEffect(() => {
@@ -482,16 +482,7 @@ function Subject({ bank, userId }: { bank: Bank; userId?: string }) {
         <Button className="mb-3 w-full" onClick={() => { const saved = readCache<SavedExam>(store)!; setRun({ mode: saved.mode, list: saved.queue, n: 1, saved }); }}>Yarımçıq imtahana davam et</Button>
       )}
       <Button variant="secondary" className="mb-3 w-full" aria-pressed={big} onClick={() => { setBig(!big); writeCache('bigtext', !big); }}>{big ? 'Normal yazı' : 'Böyük yazı'}</Button>
-      <Card className="mb-3 grid gap-2 p-4 text-sm">
-        <label className="flex items-center justify-between gap-2 font-bold">İmtahan tarixi
-          <input type="date" className="rounded-xl border border-line bg-surface p-2" value={examDay} onChange={(e) => { setExamDay(e.target.value); writeCache(`examdate:${key}`, e.target.value); }} />
-        </label>
-        {examDay && (() => {
-          const days = Math.round((new Date(`${examDay}T00:00`).getTime() - new Date().setHours(0, 0, 0, 0)) / 864e5);
-          const rest = all.filter((q) => !stats.box[qkey(q)]).length;
-          return <p>{days < 0 ? 'Bu tarix keçib.' : `${days} gün qalıb. Hələ öyrənilməyən ${rest} sual var, gündə təxminən ${Math.ceil(rest / Math.max(1, days))} sual edin.`}</p>;
-        })()}
-      </Card>
+      {userId && <ExamCountdown userId={userId} title={bank.title} rest={all.filter((q) => !stats.box[qkey(q)]).length} />}
       {userId && <QuizLeaderboard />}
       <Card className="mb-3 grid gap-2 p-4">
         <h2 className="font-black">Gündəlik tapşırıqlar</h2>
