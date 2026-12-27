@@ -47,4 +47,16 @@ describe('Markdown (AI cavabları)', () => {
     rerender(<Markdown text="" />);
     expect(container.textContent).toBe('');
   });
+
+  it('modelin HTML cədvəlini cədvəl kimi göstərir (yarımçıq olsa da)', () => {
+    const text = 'Qeyd:\n<table>\n<tr>\n<th>İzah</th>\n<th>Cavab</th>\n</tr>\n<tr>\n<td>CPU</td>\n<td><b>Prosessor</b><img src=x onerror=alert(1)></td>\n</tr>\n</table>\nSon.';
+    const { container, rerender } = render(<Markdown text={text} />);
+    expect(container.querySelectorAll('th')).toHaveLength(2);
+    expect(container.querySelector('td strong')).toHaveTextContent('Prosessor');
+    expect(container.querySelector('img')).toBeNull();
+    expect(container).toHaveTextContent('Son.');
+    expect(container.textContent).not.toContain('<tr>');
+    rerender(<Markdown text={'<table>\n<tr><td>RAM</td><td>yaddaş'} />);
+    expect(container.querySelectorAll('td')).toHaveLength(2);
+  });
 });

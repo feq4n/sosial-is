@@ -46,6 +46,47 @@ const QUOTE = /^\s*>\s?(.*)$/;
 const TABLE_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 const cells = (l: string) => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
 
+// Model bəzən Markdown əvəzinə HTML cədvəl yazır: yalnız mətn çıxarılır, HTML icra olunmur.
+const HTML_TABLE = /^\s*<table[\s>]/i;
+const ENTITIES: Record<string, string> = { '&lt;': '<', '&gt;': '>', '&amp;': '&', '&quot;': '"', '&#39;': "'", '&nbsp;': ' ' };
+const cellText = (s: string) => s
+  .replace(/<br\s*\/?>/gi, '\n')
+  .replace(/<\/?(?:strong|b)>/gi, '**')
+  .replace(/<\/?(?:em|i|p|span|code|ul|ol)(?:\s[^<>]*)?>/gi, '')
+  .replace(/<li(?:\s[^<>]*)?>/gi, '\n• ')
+  .replace(/<\/li>/gi, '')
+  .replace(/&(?:lt|gt|amp|quot|#39|nbsp);/g, (e) => ENTITIES[e])
+  .trim();
+
+/** Sətirdən başlayan HTML cədvəli oxuyur; cavab yarımçıq kəsilibsə, olan hissəni qaytarır. */
+function htmlTable(src: string[], start: number) {
+  if (!HTML_TABLE.test(src[start])) return null;
+  let end = start;
+  while (end < src.length - 1 && !/<\/table>/i.test(src[end])) end++;
+  const block = src.slice(start, end + 1).join('\n');
+  const close = block.search(/<\/table>/i);
+  const body = close < 0 ? block : block.slice(0, close);
+  const rows = body.split(/<tr(?:\s[^<>]*)?>/i).slice(1)
+    .map((row) => row.split(/<t[hd](?:\s[^<>]*)?>/i).slice(1)
+      .map((c) => cellText(c.replace(/<\/(?:t[hd]|tr|thead|tbody)>|<(?:\/)?(?:thead|tbody)>/gi, ''))))
+    .filter((r) => r.length);
+  if (!rows.length) return null;
+  return { rows, end, rest: close < 0 ? '' : block.slice(close + '</table>'.length).trim(), header: /<th[\s>]/i.test(body.split(/<\/tr>/i)[0]) };
+}
+
+function table(key: number, head: string[] | null, rows: string[][]) {
+  const width = Math.max(head?.length ?? 0, ...rows.map((r) => r.length));
+  const cols = Array.from({ length: width }, (_, j) => j);
+  return (
+    <div key={key} className="my-2 overflow-x-auto rounded-xl border border-line">
+      <table className="w-full border-collapse text-left text-[0.85rem]">
+        {head && <thead className="bg-surface-2"><tr>{cols.map((j) => <th key={j} className="px-2.5 py-1.5 font-bold">{inline(head[j] ?? '')}</th>)}</tr></thead>}
+        <tbody>{rows.map((r, ri) => <tr key={ri} className="border-t border-line">{cols.map((j) => <td key={j} className="px-2.5 py-1.5 align-top">{lines(r[j] ?? '')}</td>)}</tr>)}</tbody>
+      </table>
+    </div>
+  );
+}
+
 export function Markdown({ text, className }: { text: string; className?: string }) {
   const src = text.replace(/\r\n?/g, '\n').split('\n');
   const blocks: ReactNode[] = [];
@@ -70,6 +111,15 @@ export function Markdown({ text, className }: { text: string; className?: string
       continue;
     }
 
+    const html = htmlTable(src, i);
+    if (html) {
+      const [first, ...others] = html.rows;
+      blocks.push(table(k++, html.header ? first : null, html.header ? others : html.rows));
+      if (html.rest) src[html.end] = html.rest;
+      i = html.rest ? html.end : html.end + 1;
+      continue;
+    }
+
     const h = line.match(HEADING);
     if (h) {
       blocks.push(<p key={k++} role="heading" aria-level={h[1].length <= 2 ? 3 : 4} className="mb-1 mt-3 font-display text-[0.98rem] font-bold first:mt-0">{inline(h[2])}</p>);
@@ -82,14 +132,7 @@ export function Markdown({ text, className }: { text: string; className?: string
       i += 2;
       const rows: string[][] = [];
       while (i < src.length && src[i].includes('|') && src[i].trim()) rows.push(cells(src[i++]));
-      blocks.push(
-        <div key={k++} className="my-2 overflow-x-auto rounded-xl border border-line">
-          <table className="w-full border-collapse text-left text-[0.85rem]">
-            <thead className="bg-surface-2"><tr>{head.map((c, j) => <th key={j} className="px-2.5 py-1.5 font-bold">{inline(c)}</th>)}</tr></thead>
-            <tbody>{rows.map((r, ri) => <tr key={ri} className="border-t border-line">{head.map((_, j) => <td key={j} className="px-2.5 py-1.5 align-top">{inline(r[j] ?? '')}</td>)}</tr>)}</tbody>
-          </table>
-        </div>,
-      );
+      blocks.push(table(k++, head, rows));
       continue;
     }
 
@@ -119,7 +162,7 @@ export function Markdown({ text, className }: { text: string; className?: string
     }
 
     const para: string[] = [];
-    while (i < src.length && src[i].trim() && !FENCE.test(src[i]) && !HEADING.test(src[i]) && !UL.test(src[i]) && !OL.test(src[i]) && !QUOTE.test(src[i])) para.push(src[i++]);
+    while (i < src.length && src[i].trim() && !FENCE.test(src[i]) && !HEADING.test(src[i]) && !UL.test(src[i]) && !OL.test(src[i]) && !QUOTE.test(src[i]) && !htmlTable(src, i)) para.push(src[i++]);
     blocks.push(<p key={k++} className="my-2 first:mt-0 last:mb-0">{lines(para.join('\n'))}</p>);
   }
 
