@@ -59,4 +59,13 @@ describe('Markdown (AI cavabları)', () => {
     rerender(<Markdown text={'<table>\n<tr><td>RAM</td><td>yaddaş'} />);
     expect(container.querySelectorAll('td')).toHaveLength(2);
   });
+
+  it('LaTeX düsturunu oxunaqlı mətn edir və nömrələməni saxlayır; koda toxunmur', () => {
+    const text = '1. Bir\n\n\\[\n80\\ \\text{Mbps} \\div 8 = 10\\ \\text{MB/s}\n\\]\n\n2. İki \\(\\frac{a+b}{2}\\)\n\n`\\(x\\)`';
+    const { container } = render(<Markdown text={text} />);
+    expect(container).toHaveTextContent('80 Mbps ÷ 8 = 10 MB/s');
+    expect(container).toHaveTextContent('(a+b) / 2');
+    expect(container.querySelectorAll('ol')[1]).toHaveAttribute('start', '2');
+    expect(container.querySelector('code')?.textContent).toBe('\\(x\\)');
+  });
 });

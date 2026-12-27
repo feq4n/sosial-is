@@ -87,8 +87,43 @@ function table(key: number, head: string[] | null, rows: string[][]) {
   );
 }
 
+// Model bəzən düsturu LaTeX ilə yazır: ayrıca kitabxana olmadan oxunaqlı mətnə çevrilir.
+const SYMBOLS: Record<string, string> = {
+  div: '÷', times: '×', cdot: '·', pm: '±', approx: '≈', neq: '≠', leq: '≤', le: '≤', geq: '≥', ge: '≥',
+  rightarrow: '→', to: '→', Rightarrow: '⇒', infty: '∞', pi: 'π', alpha: 'α', beta: 'β', Delta: 'Δ', sum: '∑',
+};
+const group = (s: string) => (/^[\w.,]+$/.test(s) ? s : `(${s})`);
+
+function mathText(tex: string): string {
+  let s = tex;
+  let before = '';
+  while (s !== before) {
+    before = s;
+    s = s
+      .replace(/\\(?:text|mathrm|mathbf|textbf|operatorname|boxed)\s*\{([^{}]*)\}/g, '$1')
+      .replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (_, a: string, b: string) => `${group(a.trim())} / ${group(b.trim())}`)
+      .replace(/\\sqrt\s*\{([^{}]*)\}/g, '√($1)')
+      .replace(/\^\{([^{}]*)\}/g, (_, a: string) => `^${group(a)}`)
+      .replace(/_\{([^{}]*)\}/g, (_, a: string) => `_${group(a)}`);
+  }
+  return s
+    .replace(/\\([A-Za-z]+)/g, (m, name: string) => SYMBOLS[name] ?? (name === 'left' || name === 'right' || name === 'quad' ? ' ' : m))
+    .replace(/\^2(?!\d)/g, '²').replace(/\^3(?!\d)/g, '³')
+    .replace(/\\([%$#&_{}])/g, '$1')
+    .replace(/\\[\\,;:! ]/g, ' ')
+    .replace(/\*/g, '×')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Kod bloklarına toxunmadan \[ \], \( \) və $$ $$ düsturlarını sadə mətnə çevirir. */
+const plainMath = (text: string) => text
+  .split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/)
+  .map((part, i) => (i % 2 ? part : part.replace(/\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$\$([\s\S]+?)\$\$/g, (_, a?: string, b?: string, c?: string) => mathText(a ?? b ?? c ?? ''))))
+  .join('');
+
 export function Markdown({ text, className }: { text: string; className?: string }) {
-  const src = text.replace(/\r\n?/g, '\n').split('\n');
+  const src = plainMath(text.replace(/\r\n?/g, '\n')).split('\n');
   const blocks: ReactNode[] = [];
   let i = 0;
   let k = 0;
@@ -140,6 +175,8 @@ export function Markdown({ text, className }: { text: string; className?: string
       const ordered = OL.test(line);
       const items: string[] = [];
       const re = ordered ? OL : UL;
+      // Siyahı araya girən mətnlə bölünəndə nömrə 1-dən yenidən başlamasın
+      const start = ordered ? Number((line.match(OL) as RegExpMatchArray)[1]) : undefined;
       while (i < src.length && re.test(src[i])) {
         const m = src[i].match(re) as RegExpMatchArray;
         items.push(ordered ? m[2] : m[1]);
@@ -147,7 +184,7 @@ export function Markdown({ text, className }: { text: string; className?: string
       }
       const List = ordered ? 'ol' : 'ul';
       blocks.push(
-        <List key={k++} className={ordered ? 'my-2 list-decimal space-y-1 pl-5' : 'my-2 list-disc space-y-1 pl-5'}>
+        <List key={k++} start={start} className={ordered ? 'my-2 list-decimal space-y-1 pl-5' : 'my-2 list-disc space-y-1 pl-5'}>
           {items.map((it, j) => <li key={j} className="pl-0.5">{inline(it)}</li>)}
         </List>,
       );
