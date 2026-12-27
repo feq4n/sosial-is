@@ -292,7 +292,9 @@ function Exam({ mode, list, stats, update, onRetry, store, saved }: Props & { st
 }
 
 const PER_PAGE = 20;
-function Reader({ list }: { list: Question[] }) {
+function Reader({ list: source }: { list: Question[] }) {
+  // Variantlar qarışdırılır: bankda düzgün cavab hamısında A ola bilər
+  const [list, setList] = useState(() => source.map(mix));
   const [term, setTerm] = useState('');
   const [page, setPage] = useState(0);
   const [hide, setHide] = useState(false);
@@ -321,7 +323,7 @@ function Reader({ list }: { list: Question[] }) {
   return (
     <div className="grid gap-2">
       <input aria-label="Sual axtar" placeholder="Sual və ya cavab axtar" className="rounded-xl border border-line bg-surface p-3" value={term} onChange={(e) => { setTerm(e.target.value); setPage(0); }} />
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={hide} onChange={(e) => { setHide(e.target.checked); setOpen([]); }} />Cavabları gizlət</label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={hide} onChange={(e) => { setHide(e.target.checked); setOpen([]); if (e.target.checked) setList(source.map(mix)); }} />Cavabları gizlət</label>
       <p className="text-sm text-muted" aria-live="polite">{found.length} sual</p>
       {pager}
       {found.slice(page * PER_PAGE, (page + 1) * PER_PAGE).map((x, i) => (
