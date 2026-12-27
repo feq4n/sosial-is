@@ -18,3 +18,6 @@ export async function saveForOffline(): Promise<void> {
   const files = performance.getEntriesByType('resource').map((r) => r.name).filter((n) => n.startsWith(`${location.origin}/assets/`));
   reg.active?.postMessage({ type: 'offline', files });
 }
+export function dropCache(key: string): void {
+  try { localStorage.removeItem(`offline:${key}`); } catch { /* əhəmiyyətsiz */ }
+}

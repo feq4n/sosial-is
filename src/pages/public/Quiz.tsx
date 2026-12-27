@@ -6,7 +6,10 @@ import { useAsync } from '@/hooks/useAsync';
 import { useSeo } from '@/hooks/useSeo';
 import { LEVELS, REAL, letterOf, mix, qkey, realPick, realReady, shuffle, type Question } from '@/lib/quiz';
 import { applyServer, examDone, tasksOf, badges, dueToday, levelOf, type Me, loadStats, migrate, record, streakOf, saveStats, smartPick, type Stats } from '@/lib/quizStats';
+import { dropCache, readCache, writeCache } from '@/lib/offline';
+import { InstallApp } from '@/pages/public/InstallApp';
 import { guestQuizzes } from '@/services/guest';
+import { QuizReport } from '@/pages/public/QuizReport';
 import { QuizTutor } from '@/pages/public/QuizTutor';
 import { QuizLeaderboard } from '@/pages/public/QuizLeaderboard';
 import { myQuizStats, syncProgress } from '@/services/quizProgress';
@@ -151,7 +154,7 @@ function Session({ mode, list, stats, update, onRetry }: Props) {
     <Card className="grid gap-3 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
         <span>{i + 1} / {queue.length}</span>
-        {left > 0 && <span className="font-bold">{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</span>}
+        {left > 0 && <span className={cx('font-bold', left <= 60 && 'text-lg underline')}>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</span>}
         {mode === 'lives' && <span>Can: {3 - mistakes.length}</span>}
         {combo > 2 && <span className="font-bold text-brand">Ardıcıl {combo} düz!</span>}
         <button type="button" aria-pressed={starred} className="min-h-11 px-2 font-bold" onClick={() => update((s) => ({ ...s, star: starred ? s.star.filter((q) => q !== qkey(x)) : [...s.star, qkey(x)] }))}>{starred ? '★ Seçilib' : '☆ Seç'}</button>
@@ -168,6 +171,7 @@ function Session({ mode, list, stats, update, onRetry }: Props) {
       ))}
       {mode === 'cards' && pick === undefined && <Button onClick={() => setPick(0)}>Cavabı göstər</Button>}
       {pick !== undefined && <QuizTutor key={i} question={x} />}
+      {pick !== undefined && <QuizReport key={`r${i}`} id={qkey(x)} question={x.q} />}
       {pick !== undefined && mode !== 'cards' && <Button onClick={next}>Növbəti</Button>}
       {pick !== undefined && mode === 'cards' && (
         <div className="grid grid-cols-2 gap-2">
@@ -180,14 +184,17 @@ function Session({ mode, list, stats, update, onRetry }: Props) {
 }
 
 /** Sınaq və real imtahan: cavab sonda yoxlanır, əvvəlki suala qayıdıb dəyişmək olur. */
-function Exam({ mode, list, stats, update, onRetry }: Props) {
-  const [since] = useState(() => Date.now());
+interface SavedExam { mode: Mode; queue: Question[]; picks: (number | null)[]; i: number; end: number; since: number; flags: number[] }
+function Exam({ mode, list, stats, update, onRetry, store, saved }: Props & { store: string; saved?: SavedExam }) {
+  const [touch, setTouch] = useState<[number, number]>();
+  const [since] = useState(() => saved?.since ?? Date.now());
+  const [flags, setFlags] = useState<number[]>(() => saved?.flags ?? []);
   const [before] = useState(() => stats.results?.[mode]);
-  const [queue] = useState(() => (mode === 'real' ? realPick(list) : shuffle(list).slice(0, 50)).map(mix));
-  const [picks, setPicks] = useState<(number | undefined)[]>([]);
-  const [i, setI] = useState(0);
-  const [end] = useState(() => Date.now() + 2400 * 1000);
-  const [left, setLeft] = useState(2400);
+  const [queue] = useState(() => saved?.queue ?? (mode === 'real' ? realPick(list) : shuffle(list).slice(0, 50)).map(mix));
+  const [picks, setPicks] = useState<(number | undefined)[]>(() => saved?.picks.map((p) => p ?? undefined) ?? []);
+  const [i, setI] = useState(saved?.i ?? 0);
+  const [end] = useState(() => saved?.end ?? Date.now() + 2400 * 1000);
+  const [left, setLeft] = useState(() => Math.max(0, Math.ceil((end - Date.now()) / 1000)));
   const [asking, setAsking] = useState(false);
   const [done, setDone] = useState(false);
   const finish = () => {
@@ -198,6 +205,12 @@ function Exam({ mode, list, stats, update, onRetry }: Props) {
       results: { ...s.results, [mode]: Math.round((queue.filter((q, n) => picks[n] === q.c).length / queue.length) * 100) },
     }));
   };
+  // Səhifə yenilənsə də imtahan itmir; vaxt isə işləməyə davam edir
+  useEffect(() => {
+    if (done) dropCache(store);
+    else writeCache(store, { mode, queue, picks: picks.map((p) => p ?? null), i, end, since, flags });
+  }, [store, done, mode, queue, picks, i, end, since, flags]);
+  useEffect(() => { if (left === 60) navigator.vibrate?.([200, 100, 200]); }, [left]);
   useEffect(() => {
     if (done) return;
     if (left === 0) { finish(); return; }
@@ -219,12 +232,21 @@ function Exam({ mode, list, stats, update, onRetry }: Props) {
           <p className="text-muted">Sizin cavab: {picks[n] === undefined ? 'cavabsız' : q.o[picks[n]]}</p>
           <p className="font-bold text-brand">Düzgün: {q.o[q.c]}</p>
           <QuizTutor question={q} />
+          <QuizReport id={qkey(q)} question={q.q} />
         </div>
       ))}
     </Card>
   );
   const x = queue[i];
+  // Sola/sağa sürüşdürmə ilə suallar arasında keçid
+  const swipe = (e: React.TouchEvent) => {
+    const at = e.changedTouches[0];
+    if (!touch || !at) return;
+    const dx = at.clientX - touch[0];
+    if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(at.clientY - touch[1])) setI(Math.min(queue.length - 1, Math.max(0, i - Math.sign(dx))));
+  };
   return (
+    <div onTouchStart={(e) => { const at = e.touches[0]; if (at) setTouch([at.clientX, at.clientY]); }} onTouchEnd={swipe}>
     <Card className="grid gap-3 p-4 sm:p-6">
       <div className="flex justify-between text-sm text-muted">
         <span>{i + 1} / {queue.length}</span>
@@ -243,31 +265,72 @@ function Exam({ mode, list, stats, update, onRetry }: Props) {
         <Button variant="secondary" disabled={i === 0} onClick={() => setI(i - 1)}>Əvvəlki</Button>
         <Button disabled={i === queue.length - 1} onClick={() => setI(i + 1)}>Növbəti</Button>
       </div>
+      <Button variant="secondary" aria-pressed={flags.includes(i)} onClick={() => setFlags(flags.includes(i) ? flags.filter((n) => n !== i) : [...flags, i])}>{flags.includes(i) ? '⚑ Sonra baxacam (seçilib)' : '⚐ Sonra baxacam'}</Button>
       <div className="flex flex-wrap gap-1.5" aria-label="Suallar">
         {queue.map((_, n) => (
           <button key={n} type="button" aria-current={n === i} aria-label={`Sual ${n + 1}${picks[n] === undefined ? '' : ', cavablanıb'}`} onClick={() => setI(n)}
-            className={cx('size-10 rounded-lg border-2 text-sm font-bold', picks[n] === undefined ? 'border-line' : 'border-brand bg-brand-soft', n === i && 'ring-2 ring-brand')}>{n + 1}</button>
+            className={cx('size-10 rounded-lg border-2 text-sm font-bold', picks[n] === undefined ? 'border-line' : 'border-brand bg-brand-soft', n === i && 'ring-2 ring-brand')}>{n + 1}{flags.includes(n) && '⚑'}</button>
         ))}
       </div>
       {asking ? (
         <div role="alert" className="grid gap-2 rounded-xl border border-line p-3">
-          <p>{empty ? `${empty} sual cavabsızdır. ` : ''}İmtahan bitirilsin?</p>
+          <p>{empty ? `${empty} sual cavabsızdır. ` : ''}{flags.length ? `${flags.length} sual “sonra baxacam” kimi işarələnib. ` : ''}İmtahan bitirilsin?</p>
           <div className="flex gap-2"><Button onClick={finish}>Bəli, bitir</Button><Button variant="secondary" onClick={() => setAsking(false)}>Davam et</Button></div>
         </div>
       ) : <Button variant="secondary" onClick={() => setAsking(true)}>İmtahanı bitir</Button>}
     </Card>
+    </div>
   );
 }
 
+const PER_PAGE = 20;
 function Reader({ list }: { list: Question[] }) {
   const [term, setTerm] = useState('');
+  const [page, setPage] = useState(0);
+  const [hide, setHide] = useState(false);
+  const [open, setOpen] = useState<string[]>([]);
+  const mark = (text: string) => {
+    const at = t ? text.toLocaleLowerCase('az').indexOf(t) : -1;
+    return at < 0 ? text : <>{text.slice(0, at)}<mark>{text.slice(at, at + t.length)}</mark>{text.slice(at + t.length)}</>;
+  };
   const t = term.trim().toLocaleLowerCase('az');
-  const found = list.filter((x) => `${x.q} ${x.o[x.c]}`.toLocaleLowerCase('az').includes(t));
+  const found = list.filter((x) => [x.q, ...x.o].join(' ').toLocaleLowerCase('az').includes(t));
+  const pages = Math.max(1, Math.ceil(found.length / PER_PAGE));
+  const go = (n: number) => { setPage(n); window.scrollTo({ top: 0 }); };
+  const pager = pages > 1 && (
+    <nav aria-label="Səhifələr" className="flex items-center justify-between gap-2">
+      <Button variant="secondary" aria-label="Əvvəlki səhifə" disabled={page === 0} onClick={() => go(page - 1)}>‹</Button>
+      <label className="flex items-center gap-2 text-sm">
+        Səhifə
+        <select className="rounded-xl border border-line bg-surface p-2" value={page} onChange={(e) => go(Number(e.target.value))}>
+          {Array.from({ length: pages }, (_, n) => <option key={n} value={n}>{n + 1}</option>)}
+        </select>
+        / {pages}
+      </label>
+      <Button variant="secondary" aria-label="Növbəti səhifə" disabled={page === pages - 1} onClick={() => go(page + 1)}>›</Button>
+    </nav>
+  );
   return (
     <div className="grid gap-2">
-      <input aria-label="Sual axtar" placeholder="Sual və ya cavab axtar" className="rounded-xl border border-line bg-surface p-3" value={term} onChange={(e) => setTerm(e.target.value)} />
-      {found.slice(0, 50).map((x, i) => <Card key={i} className="p-3"><p>{x.q}</p><p className="font-bold text-brand">{x.o[x.c]}</p></Card>)}
-      {found.length > 50 && <p className="text-sm text-muted">İlk 50 nəticə göstərilir. Qalanları üçün axtarışdan istifadə edin.</p>}
+      <input aria-label="Sual axtar" placeholder="Sual və ya cavab axtar" className="rounded-xl border border-line bg-surface p-3" value={term} onChange={(e) => { setTerm(e.target.value); setPage(0); }} />
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={hide} onChange={(e) => { setHide(e.target.checked); setOpen([]); }} />Cavabları gizlət</label>
+      <p className="text-sm text-muted" aria-live="polite">{found.length} sual</p>
+      {pager}
+      {found.slice(page * PER_PAGE, (page + 1) * PER_PAGE).map((x, i) => (
+        <Card key={`${qkey(x)}-${page * PER_PAGE + i}`} className="grid gap-2 p-3">
+          <p className="font-bold">{page * PER_PAGE + i + 1}. {mark(x.q)}</p>
+          <ul className="grid gap-1">
+            {x.o.map((option, n) => { const right = (m: number) => m === x.c && (!hide || open.includes(qkey(x))); return (
+              <li key={n} className={cx('rounded-xl border px-3 py-2', right(n) ? 'border-brand bg-brand-soft font-bold' : 'border-line')}>
+                {letterOf(n)}) {mark(option)}{right(n) && <span className="sr-only"> (düzgün cavab)</span>}{right(n) && <span aria-hidden> ✓</span>}
+              </li>
+            ); })}
+          </ul>
+          {hide && !open.includes(qkey(x)) && <Button variant="secondary" onClick={() => setOpen([...open, qkey(x)])}>Cavabı göstər</Button>}
+          {(!hide || open.includes(qkey(x))) && <QuizTutor question={x} />}
+        </Card>
+      ))}
+      {pager}
     </div>
   );
 }
@@ -334,7 +397,10 @@ function Subject({ bank, userId }: { bank: Bank; userId?: string }) {
   const [me, setMe] = useState<Me>();
   const [online, setOnline] = useState(0);
   const [from, setFrom] = useState(-1);
-  const [run, setRun] = useState<{ mode: Mode; list: Question[]; n: number }>();
+  const [run, setRun] = useState<{ mode: Mode; list: Question[]; n: number; saved?: SavedExam }>();
+  const [big, setBig] = useState(() => readCache<boolean>('bigtext') ?? false);
+  const [examDay, setExamDay] = useState(() => readCache<string>(`examdate:${key}`) ?? '');
+  const store = `exam:${key}`;
   useEffect(() => saveStats(key, stats), [key, stats]);
   useEffect(() => {
     const again = () => setOnline((n) => n + 1);
@@ -366,12 +432,14 @@ function Subject({ bank, userId }: { bank: Bank; userId?: string }) {
   const retry = (list: Question[]) => setRun({ mode: 'learn', list, n: (run?.n ?? 0) + 1 });
 
   if (run) return (
+    <div style={{ zoom: big ? 1.2 : 1 }}>
     <div className="grid gap-3">
       <Button variant="secondary" onClick={() => setRun(undefined)}>Rejimlərə qayıt ({MODES[run.mode][0]})</Button>
       {run.mode === 'match' ? <Match key={run.n} list={run.list} update={setStats} />
         : run.mode === 'read' ? <Reader list={run.list} />
-        : run.mode === 'real' || run.mode === 'exam' ? <Exam key={run.n} mode={run.mode} list={run.list} stats={stats} update={setStats} onRetry={retry} />
+        : run.mode === 'real' || run.mode === 'exam' ? <Exam key={run.n} mode={run.mode} list={run.list} stats={stats} update={setStats} onRetry={retry} store={store} saved={run.saved} />
         : <Session key={run.n} mode={run.mode === 'star' || run.mode === 'wrong' ? 'learn' : run.mode} list={run.list} stats={stats} update={setStats} onRetry={retry} />}
+    </div>
     </div>
   );
   return (
@@ -410,6 +478,20 @@ function Subject({ bank, userId }: { bank: Bank; userId?: string }) {
           </ul>
         </Card>
       )}
+      {readCache<SavedExam>(store) && (
+        <Button className="mb-3 w-full" onClick={() => { const saved = readCache<SavedExam>(store)!; setRun({ mode: saved.mode, list: saved.queue, n: 1, saved }); }}>Yarımçıq imtahana davam et</Button>
+      )}
+      <Button variant="secondary" className="mb-3 w-full" aria-pressed={big} onClick={() => { setBig(!big); writeCache('bigtext', !big); }}>{big ? 'Normal yazı' : 'Böyük yazı'}</Button>
+      <Card className="mb-3 grid gap-2 p-4 text-sm">
+        <label className="flex items-center justify-between gap-2 font-bold">İmtahan tarixi
+          <input type="date" className="rounded-xl border border-line bg-surface p-2" value={examDay} onChange={(e) => { setExamDay(e.target.value); writeCache(`examdate:${key}`, e.target.value); }} />
+        </label>
+        {examDay && (() => {
+          const days = Math.round((new Date(`${examDay}T00:00`).getTime() - new Date().setHours(0, 0, 0, 0)) / 864e5);
+          const rest = all.filter((q) => !stats.box[qkey(q)]).length;
+          return <p>{days < 0 ? 'Bu tarix keçib.' : `${days} gün qalıb. Hələ öyrənilməyən ${rest} sual var, gündə təxminən ${Math.ceil(rest / Math.max(1, days))} sual edin.`}</p>;
+        })()}
+      </Card>
       {userId && <QuizLeaderboard />}
       <Card className="mb-3 grid gap-2 p-4">
         <h2 className="font-black">Gündəlik tapşırıqlar</h2>
@@ -449,5 +531,9 @@ function Subject({ bank, userId }: { bank: Bank; userId?: string }) {
 export default function GuestQuiz() {
   const { token = '' } = useParams();
   useSeo('İmtahana hazırlıq', undefined, { noindex: true });
-  return <div className="mx-auto w-full max-w-3xl px-4 py-8"><Practice key={token} load={() => guestQuizzes(token)} /></div>;
+  return <div className="mx-auto w-full max-w-3xl px-4 py-8"><InstallApp token={token} /><Practice key={token} load={async () => {
+    // Yadda saxlanan suallar yalnız internet olmayanda göstərilir: ləğv olunmuş link onlayn işləmir
+    try { const banks = await guestQuizzes(token); writeCache(`guest:${token}`, banks); return banks; }
+    catch (e) { const saved = navigator.onLine ? undefined : readCache<Bank[]>(`guest:${token}`); if (saved) return saved; throw e; }
+  }} /></div>;
 }

@@ -217,7 +217,7 @@ const SYSTEM_PROMPT = `Sən "Sosial İş AI" adlı tədris köməkçisisən. Az�
 
 Qaydalar:
 - Dil: Azərbaycan dilində, aydın və qrammatik düzgün cavab ver. İstifadəçi türk, ingilis və ya rus dilində yazırsa, həmin dildə cavab ver.
-- Üslub: nəzakətli ol, tələbənin səviyyəsinə uyğun yaz, çətin mövzuları sadə nümunələrlə izah et. Cavabları Markdown ilə strukturlaşdır (qısa başlıqlar, siyahılar); HTML teqləri yazma (istifadəçi HTML kodu istəmirsə), lazım olmayanda uzatma.
+- Üslub: nəzakətli ol, tələbənin səviyyəsinə uyğun yaz, çətin mövzuları sadə nümunələrlə izah et. Cavabları Markdown ilə strukturlaşdır (qısa başlıqlar, siyahılar); lazım olmayanda uzatma.
 - Dürüstlük: faktları, qanunları, rəsmi qaydaları və mənbələri uydurma. Əmin deyilsənsə, bunu açıq de. Təsdiqlənməmiş məlumatı rəsmi məlumat kimi təqdim etmə.
 - Test bankı: saytın test suallarının izahı və onlara oxşar sualların hazırlanması dərs tapşırığıdır. Fənn sosial işdən fərqli olsa da (hüquq, psixologiya, informatika və s.) imtina etmə, tam cavab ver.
 - İmtahan sualları: əvvəlcə mövzunu izah et, sonra lazım olduqda qısa cavab və nümunə ver.
@@ -258,12 +258,10 @@ async function askGroq(apiKey: string, system: string, history: ChatMessage[], u
       if (res.status === 429 || res.status === 503) return { ok: false, code: 'busy', retryAfter: '20' };
       return { ok: false, code: 'upstream_error' };
     }
-    const data = (await res.json()) as { choices?: { message?: { content?: unknown }; finish_reason?: unknown }[] };
+    const data = (await res.json()) as { choices?: { message?: { content?: unknown } }[] };
     const reply = data?.choices?.[0]?.message?.content;
     if (typeof reply !== 'string' || !reply.trim()) return { ok: false, code: 'upstream_error' };
-    // Token limiti dolubsa, istifadəçi yarımçıq cavabı tam saymasın
-    const cut = data.choices?.[0]?.finish_reason === 'length';
-    return { ok: true, reply: cut ? `${reply.trim()}…\n\n*(Cavab uzun olduğu üçün yarımçıq kəsildi.)*` : reply.trim() };
+    return { ok: true, reply: reply.trim() };
   } catch (e) {
     const name = (e as { name?: string })?.name;
     console.error('[chat] groq request failed', name ?? 'error');
@@ -309,6 +307,20 @@ async function askAny(list: Provider[], system: string, history: ChatMessage[]) 
   }
   return result;
 }
+
+// İzah yaddaşı: açar mesajın tam mətnindəndir, sual və ya cavab dəyişəndə yeni izah yaranır
+async function cacheRequest(path: string, body?: unknown): Promise<Response | null> {
+  const url = (process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL ?? '').trim();
+  const key = (process.env.SUPABASE_SERVICE_ROLE_KEY ?? '').trim();
+  if (!url || !key) return null;
+  const headers: Record<string, string> = { apikey: key, 'content-type': 'application/json', Prefer: 'resolution=ignore-duplicates' };
+  if (key.startsWith('eyJ')) headers.Authorization = `Bearer ${key}`;
+  try {
+    const res = await fetch(`${url.replace(/\/$/, '')}/rest/v1/${path}`, { method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(RETRIEVAL_TIMEOUT_MS) });
+    return res.ok ? res : null;
+  } catch { return null; }
+}
+const hash = async (text: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), (b) => b.toString(16).padStart(2, '0')).join('');
 
 // ---------------------------------------------------------------------------
 // Giriş nəzarəti: hələlik yalnız admin və super admin (CHAT_PUBLIC=true olduqda hamı)
@@ -392,6 +404,13 @@ export async function POST(request: Request): Promise<Response> {
   const last = users[users.length - 1].content;
   const query = last.length < 25 && users.length > 1 ? `${users[users.length - 2].content} ${last}` : last;
 
+  const cacheKey = messages.length === 1 && last.startsWith('Bu, saytın test bankından dərs sualıdır.') && taskOf(last) === 'explain' ? await hash(last) : '';
+  if (cacheKey) {
+    const hit = await cacheRequest(`ai_cache?select=response&key=eq.${cacheKey}`);
+    const rows = hit ? ((await hit.json()) as { response: unknown }[]) : [];
+    if (rows[0]) return json(200, rows[0].response as Record<string, unknown>);
+  }
+
   const found = await retrieve(query);
   const { sources, context } = groupSources(found);
   const ai = await loadAiSettings();
@@ -408,7 +427,9 @@ export async function POST(request: Request): Promise<Response> {
   const cited = new Set([...result.reply.matchAll(/\[(\d{1,2})\]/g)].map((m) => Number(m[1])));
   const used = sources.filter((s) => cited.has(s.n));
 
-  return json(200, { reply: result.reply, sources: used, grounded: used.length > 0 });
+  const response = { reply: result.reply, sources: used, grounded: used.length > 0 };
+  if (cacheKey) await cacheRequest('ai_cache', { key: cacheKey, response });
+  return json(200, response);
 }
 
 export function GET(): Response {
