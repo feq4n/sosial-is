@@ -258,10 +258,12 @@ async function askGroq(apiKey: string, system: string, history: ChatMessage[], u
       if (res.status === 429 || res.status === 503) return { ok: false, code: 'busy', retryAfter: '20' };
       return { ok: false, code: 'upstream_error' };
     }
-    const data = (await res.json()) as { choices?: { message?: { content?: unknown } }[] };
+    const data = (await res.json()) as { choices?: { message?: { content?: unknown }; finish_reason?: unknown }[] };
     const reply = data?.choices?.[0]?.message?.content;
     if (typeof reply !== 'string' || !reply.trim()) return { ok: false, code: 'upstream_error' };
-    return { ok: true, reply: reply.trim() };
+    // Token limiti dolubsa, istifadəçi yarımçıq cavabı tam saymasın
+    const cut = data.choices?.[0]?.finish_reason === 'length';
+    return { ok: true, reply: cut ? `${reply.trim()}…\n\n*(Cavab uzun olduğu üçün yarımçıq kəsildi.)*` : reply.trim() };
   } catch (e) {
     const name = (e as { name?: string })?.name;
     console.error('[chat] groq request failed', name ?? 'error');
