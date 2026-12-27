@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { supabase, isConfigured, NotConfiguredError } from '@/lib/supabase';
+import { dropCache, readCache, writeCache } from '@/lib/offline';
 import { fetchProfile, updateOwnProfile, type ProfileUpdate } from '@/services/profiles';
 import { isValidPlacement } from '@/data/timetable';
 import { ALLOWED_EMAIL_DOMAINS } from '@/config/site';
@@ -66,8 +67,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Qeyd: bu callback daxilində Supabase sorğusu GÖZLƏNİLMİR (kilidlənmənin qarşısı); profil ayrıca effektdə yüklənir.
   useEffect(() => {
     if (!isConfigured) return;
-    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-      const next = toAuthUser(session?.user);
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (session?.user) writeCache('user', toAuthUser(session.user));
+      else if (event === 'SIGNED_OUT') dropCache('user');
+      const next = toAuthUser(session?.user) ?? (event !== 'SIGNED_OUT' && !navigator.onLine ? readCache<AuthUser>('user') ?? null : null);
       if (next?.uid !== uidRef.current) {
         uidRef.current = next?.uid ?? null;
         setLoading(next !== null); // profil yüklənənə qədər qorunan səhifələr yönləndirməsin
@@ -86,11 +89,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Keçici şəbəkə xətasında profil bir neçə dəfə təkrar yüklənir; əks halda admin səhvən "icazə yoxdur" görərdi.
     const load = (initial: boolean, attempt = 0): void => {
       fetchProfile(uid)
-        .then((p) => { if (alive) setProfile(p); if (alive && initial) setLoading(false); })
+        .then((p) => { writeCache(`profile:${uid}`, p); if (alive) setProfile(p); if (alive && initial) setLoading(false); })
         .catch(() => {
           if (!alive) return;
           if (attempt < 2) { timer = setTimeout(() => load(initial, attempt + 1), 1000 * (attempt + 1)); return; }
-          if (initial) { setProfile(null); setLoading(false); }
+          if (initial) { setProfile((!navigator.onLine && readCache<Awaited<ReturnType<typeof fetchProfile>>>(`profile:${uid}`)) || null); setLoading(false); }
         });
     };
     load(true);
@@ -160,6 +163,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (error) throw error;
     },
     async logout() {
+      dropCache('user');
       if (isConfigured) await supabase.auth.signOut();
     },
     async resetPassword(email, captchaToken) {

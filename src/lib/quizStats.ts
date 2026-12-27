@@ -59,7 +59,7 @@ export function record(s: Stats, q: string, ok: boolean, pick?: string): Stats {
     ...s, day: today,
     daily: { ...d, secs, last: now, fixed: d.fixed + (ok && s.box[q] === 0 ? 1 : 0) },
     due: { ...s.due, [q]: nextDue(box) },
-    pending: [...(s.pending ?? []), { id: crypto.randomUUID(), q, ok, at: Date.now(), pick }].slice(-500),
+    pending: [...(s.pending ?? []), { id: crypto.randomUUID(), q, ok, at: Date.now(), pick }].slice(-2000),
     today: fresh ? 1 : s.today + 1,
     streak: !fresh ? s.streak : s.day === dayKey(1) ? s.streak + 1 : 1,
     box: { ...s.box, [q]: box },
