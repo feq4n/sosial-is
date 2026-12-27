@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button, Card } from '@/components/ui';
-import { dropCache, readCache, saveForOffline, writeCache } from '@/lib/offline';
+import { dropCache, readCache, writeCache } from '@/lib/offline';
 
 type InstallEvent = Event & { prompt: () => Promise<unknown> };
 
@@ -19,7 +19,6 @@ export function InstallApp({ token }: { token: string }) {
     window.addEventListener('beforeinstallprompt', offer);
     window.addEventListener('appinstalled', done);
     link?.setAttribute('href', `/api/manifest?t=${encodeURIComponent(token)}`);
-    void saveForOffline().catch(() => {});
     // Android Chrome: brauzerdən açanda da quraşdırılıb-quraşdırılmadığını bildirir
     const related = (navigator as Navigator & { getInstalledRelatedApps?: () => Promise<unknown[]> }).getInstalledRelatedApps;
     void related?.call(navigator).then((apps) => { if (apps.length) done(); }, () => {});

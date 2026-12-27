@@ -6,7 +6,9 @@ import { useAsync } from '@/hooks/useAsync';
 import { useSeo } from '@/hooks/useSeo';
 import { LEVELS, REAL, letterOf, mix, qkey, realPick, realReady, shuffle, type Question } from '@/lib/quiz';
 import { applyServer, examDone, tasksOf, badges, dueToday, levelOf, type Me, loadStats, migrate, record, streakOf, saveStats, smartPick, type Stats } from '@/lib/quizStats';
-import { dropCache, readCache, writeCache } from '@/lib/offline';
+import { dropCache, isNetworkError, readCache, withCache, writeCache } from '@/lib/offline';
+import { OfflineStatus } from '@/components/OfflineStatus';
+import { useOfflineSync } from '@/hooks/useOfflineSync';
 import { InstallApp } from '@/pages/public/InstallApp';
 import { guestQuizzes } from '@/services/guest';
 import { QuizReport } from '@/pages/public/QuizReport';
@@ -380,6 +382,7 @@ function Match({ list, update }: Pick<Props, 'list' | 'update'>) {
 export function Practice({ load, userId }: { load: () => Promise<Bank[]>; userId?: string }) {
   const banks = useAsync(load);
   const [id, setId] = useState('');
+  useOfflineSync(userId, banks.data, banks.data?.find((b) => b.id === id)?.id ?? banks.data?.[0]?.id);
   if (banks.loading) return <ListSkeleton rows={3} />;
   if (banks.error) return <ErrorState message="Testlər açılmadı. Linki və bağlantını yoxlayın." onRetry={banks.reload} />;
   const bank = banks.data?.find((b) => b.id === id) ?? banks.data?.[0];
@@ -387,6 +390,7 @@ export function Practice({ load, userId }: { load: () => Promise<Bank[]>; userId
   return (
     <>
       <PageHeader title="İmtahana hazırlıq" />
+      <OfflineStatus />
       <select aria-label="Fənn" className="mb-3 min-h-11 w-full rounded-xl border border-line bg-surface p-2" value={bank.id} onChange={(e) => setId(e.target.value)}>
         {banks.data!.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}
       </select>
@@ -538,9 +542,5 @@ function Subject({ bank, userId }: { bank: Bank; userId?: string }) {
 export default function GuestQuiz() {
   const { token = '' } = useParams();
   useSeo('İmtahana hazırlıq', undefined, { noindex: true });
-  return <div className="mx-auto w-full max-w-3xl px-4 py-8"><InstallApp token={token} /><Practice key={token} load={async () => {
-    // Yadda saxlanan suallar yalnız internet olmayanda göstərilir: ləğv olunmuş link onlayn işləmir
-    try { const banks = await guestQuizzes(token); writeCache(`guest:${token}`, banks); return banks; }
-    catch (e) { const saved = navigator.onLine ? undefined : readCache<Bank[]>(`guest:${token}`); if (saved) return saved; throw e; }
-  }} /></div>;
+  return <div className="mx-auto w-full max-w-3xl px-4 py-8"><InstallApp token={token} /><Practice key={token} load={() => withCache(`guest:${token}`, () => guestQuizzes(token), isNetworkError)} /></div>;
 }

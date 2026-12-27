@@ -36,6 +36,7 @@ const MAX_EXCERPT_CHARS = 900;
 interface RateLimits { perMinute: number; perHour: number }
 const RATE_AUTHENTICATED: RateLimits = { perMinute: 8, perHour: 60 };
 const RATE_ANONYMOUS: RateLimits = { perMinute: 3, perHour: 15 };
+const RATE_QUIZ_GUEST: RateLimits = { perMinute: 40, perHour: 600 };
 
 type Role = 'user' | 'assistant';
 interface ChatMessage { role: Role; content: string }
@@ -73,8 +74,9 @@ function fail(code: ErrCode, extra: Record<string, string> = {}) {
 const authenticatedHits = new Map<string, number[]>();
 const anonymousHits = new Map<string, number[]>();
 const preAuthHits = new Map<string, number[]>();
+const quizGuestHits = new Map<string, number[]>();
 // Token yoxlaması (Supabase çağırışı) bahalıdır: etibarsız tokenlə kütləvi sorğu göndərməyin qarşısını IP üzrə geniş limit alır.
-const PRE_AUTH: RateLimits = { perMinute: 60, perHour: 600 };
+const PRE_AUTH: RateLimits = { perMinute: 120, perHour: 1500 };
 
 function clientIp(req: Request): string {
   const h = req.headers;
@@ -359,6 +361,43 @@ async function authenticate(token: string): Promise<Identity | null> {
   }
 }
 
+const QUIZ_ASK: Record<string, string> = {
+  explain: 'Sadə dildə qısa izah et: 1) düzgün cavab niyə doğrudur; 2) qalan variantların hər biri niyə səhvdir (hər birini ayrıca sətirdə yaz).',
+  similar: 'Bu mövzuda 3 oxşar test sualı yarat. Hər sualı ayrıca başlıqla ver, variantları hərflərlə (A, B, C, D) ayrı sətirlərdə siyahı kimi yaz, altında düzgün cavabı göstər.',
+};
+interface QuizAsk { kind: string; id: string; guest: string }
+interface BankQuestion { id?: string; q: string; o: string[]; c: number }
+
+function parseQuiz(raw: unknown): QuizAsk | null {
+  const q = raw as { kind?: unknown; id?: unknown; guest?: unknown } | null;
+  if (!q || typeof q.kind !== 'string' || !Object.hasOwn(QUIZ_ASK, q.kind)) return null;
+  if (typeof q.id !== 'string' || !q.id || q.id.length > 1000) return null;
+  const guest = typeof q.guest === 'string' && UUID_RE.test(q.guest) ? q.guest : '';
+  return { kind: q.kind, id: q.id, guest };
+}
+
+async function quizPrompt(ask: QuizAsk, userToken: string | null): Promise<string | null> {
+  const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL;
+  const key = process.env.SUPABASE_ANON_KEY ?? process.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? process.env.VITE_SUPABASE_ANON_KEY;
+  if (!url || !key || (!ask.guest && !userToken)) return null;
+  const base = url.replace(/\/$/, '');
+  const headers: Record<string, string> = { apikey: key, 'Content-Type': 'application/json' };
+  if (userToken) headers.Authorization = `Bearer ${userToken}`;
+  else if (key.startsWith('eyJ')) headers.Authorization = `Bearer ${key}`;
+  try {
+    const res = ask.guest
+      ? await fetch(`${base}/rest/v1/rpc/guest_quizzes`, { method: 'POST', headers, body: JSON.stringify({ p_token: ask.guest }), signal: AbortSignal.timeout(RETRIEVAL_TIMEOUT_MS) })
+      : await fetch(`${base}/rest/v1/quiz_banks?select=questions`, { headers, signal: AbortSignal.timeout(RETRIEVAL_TIMEOUT_MS) });
+    if (!res.ok) return null;
+    const banks = (await res.json()) as { questions?: BankQuestion[] }[];
+    const x = banks.flatMap((b) => b.questions ?? []).find((q) => (q.id ?? q.q) === ask.id);
+    if (!x) return null;
+    return `Bu, saytın test bankından dərs sualıdır. Fənnindən asılı olmayaraq cavab ver. Telefon ekranı üçün qısa yaz: cədvəl və HTML teqi işlətmə.\n${QUIZ_ASK[ask.kind]}\nTest bankındakı düzgün cavab dəqiqdir, ona zidd getmə.\nSual: ${x.q}\nDüzgün cavab: ${x.o[x.c]}\nVariantlar: ${[...x.o].sort().join(' | ')}`.slice(0, MAX_MESSAGE_CHARS);
+  } catch {
+    return null;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Handler-lər
 // ---------------------------------------------------------------------------
@@ -375,23 +414,32 @@ export async function POST(request: Request): Promise<Response> {
   const token = bearerToken(request);
   const identity = token ? await authenticate(token) : null;
 
-  let wait: number;
-  const refund = () => { if (identity && (identity.staff || isPublic)) authenticatedHits.get(`u:${identity.id}`)?.pop(); else anonymousHits.get(`ip:${clientIp(request)}`)?.pop(); };
-  if (identity && (identity.staff || isPublic)) {
-    wait = checkRate(authenticatedHits, `u:${identity.id}`, RATE_AUTHENTICATED);
-  } else {
-    wait = checkRate(anonymousHits, `ip:${clientIp(request)}`, RATE_ANONYMOUS);
-    if (!wait && !isPublic) return fail('coming_soon');
-  }
-  if (wait) return fail('rate_limited', { 'Retry-After': String(wait) });
-
   let text: string;
   try { text = await request.text(); } catch { return fail('invalid_request'); }
   if (text.length > MAX_BODY_BYTES) return fail('payload_too_large');
   let body: unknown;
-  try { body = JSON.parse(text); } catch { return fail('invalid_request'); }
+  let broken = false;
+  try { body = JSON.parse(text); } catch { broken = true; }
+  const rawQuiz = (body as { quiz?: unknown } | null | undefined)?.quiz;
+  const quiz = rawQuiz === undefined ? null : parseQuiz(rawQuiz);
+  if (rawQuiz !== undefined && !quiz) return fail('invalid_request');
 
-  const messages = parseMessages(body);
+  const member = !!identity && (identity.staff || isPublic || !!quiz);
+  const store = member ? authenticatedHits : quiz ? quizGuestHits : anonymousHits;
+  const rateKey = member ? `u:${identity.id}` : `ip:${clientIp(request)}`;
+  const limits = member ? RATE_AUTHENTICATED : quiz ? RATE_QUIZ_GUEST : RATE_ANONYMOUS;
+  const refund = () => { store.get(rateKey)?.pop(); };
+  const wait = checkRate(store, rateKey, limits);
+  if (!wait && !member && !isPublic && !quiz?.guest) return fail('coming_soon');
+  if (wait) return fail('rate_limited', { 'Retry-After': String(wait) });
+  if (broken) return fail('invalid_request');
+
+  let messages: ChatMessage[] | ErrCode;
+  if (quiz) {
+    const prompt = await quizPrompt(quiz, quiz.guest ? null : token);
+    if (!prompt) return fail('invalid_request');
+    messages = [{ role: 'user', content: prompt }];
+  } else messages = parseMessages(body);
   if (typeof messages === 'string') return fail(messages);
 
   const apiKey = process.env.GROQ_API_KEY?.trim();

@@ -1,3 +1,4 @@
+import { QuizAnalysis } from '@/pages/admin/QuizAnalysis';
 import { AiCacheList } from '@/pages/admin/AiCacheList';
 import { QuizTrash } from '@/pages/admin/QuizTrash';
 import { printQuiz } from '@/lib/quizPrint';
@@ -182,6 +183,7 @@ export default function AdminQuizzes() {
                 <p>{stats.data.students} tələbə · {stats.data.answers} cavab · {stats.data.answers ? Math.round((100 * stats.data.correct) / stats.data.answers) : 0}% düzgün</p>
                 {stats.data.hardest.length > 0 && <p className="font-bold">Ən çox səhv edilən suallar:</p>}
                 {stats.data.hardest.map((h) => <p key={h.id}>{b.questions.find((q) => q.id === h.id)?.q ?? 'Silinmiş sual'} ({h.wrong})</p>)}
+                <QuizAnalysis bankId={b.id} questions={b.questions} />
               </div>
             )}
           </Card>
