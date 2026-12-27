@@ -3,20 +3,19 @@ import { Button, Card, cx } from '@/components/ui';
 import { leaderboard, type Rank } from '@/services/quizProgress';
 
 /** Reytinq sönülü və ya boş olanda heç nə göstərilmir. */
-export function QuizLeaderboard({ load, refresh }: { load?: (p: string) => Promise<Rank[]>; refresh?: number }) {
+export function QuizLeaderboard() {
   const [period, setPeriod] = useState<'week' | 'month'>('week');
   const [rows, setRows] = useState<Rank[]>([]);
   const [shown, setShown] = useState(false);
   useEffect(() => {
     let live = true;
-    (load ?? leaderboard)(period).then((r) => { if (!live) return; setRows(r ?? []); if (r?.length) setShown(true); }, () => live && setRows([]));
+    leaderboard(period).then((r) => { if (!live) return; setRows(r ?? []); if (r?.length) setShown(true); }, () => live && setRows([]));
     return () => { live = false; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [period, refresh]);
+  }, [period]);
   if (!shown) return null;
   return (
     <Card className="mb-3 grid gap-2 p-4">
-      <h2 className="font-black">Liderlər cədvəli</h2>
+      <h2 className="font-black">Qrup reytinqi</h2>
       <div className="grid grid-cols-2 gap-2">
         {(['week', 'month'] as const).map((p) => <Button key={p} variant={period === p ? undefined : 'secondary'} aria-pressed={period === p} onClick={() => setPeriod(p)}>{p === 'week' ? 'Həftə' : 'Ay'}</Button>)}
       </div>

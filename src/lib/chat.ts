@@ -68,51 +68,7 @@ function isSource(s: unknown): s is ChatSource {
 }
 
 /** Serverə yalnız son MAX_HISTORY mesaj və yalnız role/content göndərilir. */
-export function sendChat(messages: Pick<ChatMsg, 'role' | 'content'>[], signal?: AbortSignal, onText?: OnText): Promise<ChatReply> {
-  return post({ messages: messages.slice(-MAX_HISTORY).map((m) => ({ role: m.role, content: m.content })), ...(onText ? { stream: true } : {}) }, signal, onText);
-}
-
-export function sendQuizHelp(quiz: { kind: 'explain' | 'similar'; id: string; guest?: string }, onText?: OnText): Promise<ChatReply> {
-  return post({ quiz, ...(onText ? { stream: true } : {}) }, undefined, onText);
-}
-
-export async function probeProvider(id: string): Promise<void> {
-  await post({ probe: id });
-}
-
-export interface ProviderInput { id: string | null; name: string; url: string; key: string; priority: number; enabled: boolean; task: string }
-export async function saveProvider(save: ProviderInput): Promise<void> {
-  await post({ save });
-}
-export async function activateProvider(id: string): Promise<void> {
-  await post({ activate: id });
-}
-
-/** Cavab yazıldıqca çağırılır; arqument o ana qədərki tam mətndir. */
-type OnText = (text: string) => void;
-
-async function readStream(body: ReadableStream<Uint8Array>, onText: OnText): Promise<unknown> {
-  const reader = body.getReader();
-  const dec = new TextDecoder();
-  let buffer = '';
-  let text = '';
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += dec.decode(value, { stream: true });
-    const rows = buffer.split('\n');
-    buffer = rows.pop() ?? '';
-    for (const row of rows) {
-      const x = JSON.parse(row) as { d?: string; done?: unknown; error?: { code?: string; message?: string } };
-      if (x.error) throw new ChatError(x.error.code ?? 'unavailable', x.error.message ?? FALLBACK_MESSAGES.unavailable);
-      if (x.done) return x.done;
-      if (x.d) onText((text += x.d));
-    }
-  }
-  throw new ChatError('invalid_response', FALLBACK_MESSAGES.invalid_response);
-}
-
-async function post(body: unknown, signal?: AbortSignal, onText?: OnText): Promise<ChatReply> {
+export async function sendChat(messages: Pick<ChatMsg, 'role' | 'content'>[], signal?: AbortSignal): Promise<ChatReply> {
   const ctrl = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, REQUEST_TIMEOUT_MS);
@@ -127,7 +83,7 @@ async function post(body: unknown, signal?: AbortSignal, onText?: OnText): Promi
       res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify(body),
+        body: JSON.stringify({ messages: messages.slice(-MAX_HISTORY).map((m) => ({ role: m.role, content: m.content })) }),
         signal: ctrl.signal,
       });
     } catch (e) {
@@ -137,16 +93,7 @@ async function post(body: unknown, signal?: AbortSignal, onText?: OnText): Promi
     }
 
     let data: unknown = null;
-    if (onText && res.ok && res.body && res.headers.get('content-type')?.includes('ndjson')) {
-      try { data = await readStream(res.body, onText); }
-      catch (e) {
-        if (timedOut) throw new ChatError('timeout', FALLBACK_MESSAGES.timeout);
-        if (e instanceof ChatError || (e as { name?: string })?.name === 'AbortError') throw e;
-        throw new ChatError('network', FALLBACK_MESSAGES.network);
-      }
-    } else {
-      try { data = await res.json(); } catch { /* JSON deyil (məs. dev serverdə /api yoxdur) */ }
-    }
+    try { data = await res.json(); } catch { /* JSON deyil (məs. dev serverdə /api yoxdur) */ }
 
     if (!res.ok) {
       const err = (data as { error?: { code?: unknown; message?: unknown } } | null)?.error;

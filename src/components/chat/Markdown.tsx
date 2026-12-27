@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from 'react';
+import { htmlTablesToMarkdown } from '@/lib/aiText';
 
 /**
  * AI cavabları üçün kiçik və TƏHLÜKƏSİZ Markdown renderer-i.
@@ -42,88 +43,13 @@ const FENCE = /^\s*```\s*([\w+#.-]*)\s*$/;
 const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
 const UL = /^\s*[-*+•]\s+(.*)$/;
 const OL = /^\s*(\d{1,3})[.)]\s+(.*)$/;
+const HR = /^\s{0,3}([-*_])(\s*\1){2,}\s*$/;
 const QUOTE = /^\s*>\s?(.*)$/;
 const TABLE_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 const cells = (l: string) => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
 
-// Model bəzən Markdown əvəzinə HTML cədvəl yazır: yalnız mətn çıxarılır, HTML icra olunmur.
-const HTML_TABLE = /^\s*<table[\s>]/i;
-const ENTITIES: Record<string, string> = { '&lt;': '<', '&gt;': '>', '&amp;': '&', '&quot;': '"', '&#39;': "'", '&nbsp;': ' ' };
-const cellText = (s: string) => s
-  .replace(/<br\s*\/?>/gi, '\n')
-  .replace(/<\/?(?:strong|b)>/gi, '**')
-  .replace(/<\/?(?:em|i|p|span|code|ul|ol)(?:\s[^<>]*)?>/gi, '')
-  .replace(/<li(?:\s[^<>]*)?>/gi, '\n• ')
-  .replace(/<\/li>/gi, '')
-  .replace(/&(?:lt|gt|amp|quot|#39|nbsp);/g, (e) => ENTITIES[e])
-  .trim();
-
-/** Sətirdən başlayan HTML cədvəli oxuyur; cavab yarımçıq kəsilibsə, olan hissəni qaytarır. */
-function htmlTable(src: string[], start: number) {
-  if (!HTML_TABLE.test(src[start])) return null;
-  let end = start;
-  while (end < src.length - 1 && !/<\/table>/i.test(src[end])) end++;
-  const block = src.slice(start, end + 1).join('\n');
-  const close = block.search(/<\/table>/i);
-  const body = close < 0 ? block : block.slice(0, close);
-  const rows = body.split(/<tr(?:\s[^<>]*)?>/i).slice(1)
-    .map((row) => row.split(/<t[hd](?:\s[^<>]*)?>/i).slice(1)
-      .map((c) => cellText(c.replace(/<\/(?:t[hd]|tr|thead|tbody)>|<(?:\/)?(?:thead|tbody)>/gi, ''))))
-    .filter((r) => r.length);
-  if (!rows.length) return null;
-  return { rows, end, rest: close < 0 ? '' : block.slice(close + '</table>'.length).trim(), header: /<th[\s>]/i.test(body.split(/<\/tr>/i)[0]) };
-}
-
-function table(key: number, head: string[] | null, rows: string[][]) {
-  const width = Math.max(head?.length ?? 0, ...rows.map((r) => r.length));
-  const cols = Array.from({ length: width }, (_, j) => j);
-  return (
-    <div key={key} className="my-2 overflow-x-auto rounded-xl border border-line">
-      <table className="w-full border-collapse text-left text-[0.85rem]">
-        {head && <thead className="bg-surface-2"><tr>{cols.map((j) => <th key={j} className="px-2.5 py-1.5 font-bold">{inline(head[j] ?? '')}</th>)}</tr></thead>}
-        <tbody>{rows.map((r, ri) => <tr key={ri} className="border-t border-line">{cols.map((j) => <td key={j} className="px-2.5 py-1.5 align-top">{lines(r[j] ?? '')}</td>)}</tr>)}</tbody>
-      </table>
-    </div>
-  );
-}
-
-// Model bəzən düsturu LaTeX ilə yazır: ayrıca kitabxana olmadan oxunaqlı mətnə çevrilir.
-const SYMBOLS: Record<string, string> = {
-  div: '÷', times: '×', cdot: '·', pm: '±', approx: '≈', neq: '≠', leq: '≤', le: '≤', geq: '≥', ge: '≥',
-  rightarrow: '→', to: '→', Rightarrow: '⇒', infty: '∞', pi: 'π', alpha: 'α', beta: 'β', Delta: 'Δ', sum: '∑',
-};
-const group = (s: string) => (/^[\w.,]+$/.test(s) ? s : `(${s})`);
-
-function mathText(tex: string): string {
-  let s = tex;
-  let before = '';
-  while (s !== before) {
-    before = s;
-    s = s
-      .replace(/\\(?:text|mathrm|mathbf|textbf|operatorname|boxed)\s*\{([^{}]*)\}/g, '$1')
-      .replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (_, a: string, b: string) => `${group(a.trim())} / ${group(b.trim())}`)
-      .replace(/\\sqrt\s*\{([^{}]*)\}/g, '√($1)')
-      .replace(/\^\{([^{}]*)\}/g, (_, a: string) => `^${group(a)}`)
-      .replace(/_\{([^{}]*)\}/g, (_, a: string) => `_${group(a)}`);
-  }
-  return s
-    .replace(/\\([A-Za-z]+)/g, (m, name: string) => SYMBOLS[name] ?? (name === 'left' || name === 'right' || name === 'quad' ? ' ' : m))
-    .replace(/\^2(?!\d)/g, '²').replace(/\^3(?!\d)/g, '³')
-    .replace(/\\([%$#&_{}])/g, '$1')
-    .replace(/\\[\\,;:! ]/g, ' ')
-    .replace(/\*/g, '×')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-/** Kod bloklarına toxunmadan \[ \], \( \) və $$ $$ düsturlarını sadə mətnə çevirir. */
-const plainMath = (text: string) => text
-  .split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/)
-  .map((part, i) => (i % 2 ? part : part.replace(/\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$\$([\s\S]+?)\$\$/g, (_, a?: string, b?: string, c?: string) => mathText(a ?? b ?? c ?? ''))))
-  .join('');
-
 export function Markdown({ text, className }: { text: string; className?: string }) {
-  const src = plainMath(text.replace(/\r\n?/g, '\n')).split('\n');
+  const src = htmlTablesToMarkdown(text.replace(/\r\n?/g, '\n')).split('\n');
   const blocks: ReactNode[] = [];
   let i = 0;
   let k = 0;
@@ -146,14 +72,7 @@ export function Markdown({ text, className }: { text: string; className?: string
       continue;
     }
 
-    const html = htmlTable(src, i);
-    if (html) {
-      const [first, ...others] = html.rows;
-      blocks.push(table(k++, html.header ? first : null, html.header ? others : html.rows));
-      if (html.rest) src[html.end] = html.rest;
-      i = html.rest ? html.end : html.end + 1;
-      continue;
-    }
+    if (HR.test(line)) { blocks.push(<hr key={k++} className="my-3 border-line" />); i++; continue; }
 
     const h = line.match(HEADING);
     if (h) {
@@ -167,16 +86,22 @@ export function Markdown({ text, className }: { text: string; className?: string
       i += 2;
       const rows: string[][] = [];
       while (i < src.length && src[i].includes('|') && src[i].trim()) rows.push(cells(src[i++]));
-      blocks.push(table(k++, head, rows));
+      blocks.push(
+        <div key={k++} className="my-2 overflow-x-auto rounded-xl border border-line">
+          <table className="w-full border-collapse text-left text-[0.85rem]">
+            <thead className="bg-surface-2"><tr>{head.map((c, j) => <th key={j} className="px-2.5 py-1.5 font-bold">{inline(c)}</th>)}</tr></thead>
+            <tbody>{rows.map((r, ri) => <tr key={ri} className="border-t border-line">{head.map((_, j) => <td key={j} className="px-2.5 py-1.5 align-top">{inline(r[j] ?? '')}</td>)}</tr>)}</tbody>
+          </table>
+        </div>,
+      );
       continue;
     }
 
     if (UL.test(line) || OL.test(line)) {
       const ordered = OL.test(line);
       const items: string[] = [];
-      const re = ordered ? OL : UL;
-      // Siyahı araya girən mətnlə bölünəndə nömrə 1-dən yenidən başlamasın
       const start = ordered ? Number((line.match(OL) as RegExpMatchArray)[1]) : undefined;
+      const re = ordered ? OL : UL;
       while (i < src.length && re.test(src[i])) {
         const m = src[i].match(re) as RegExpMatchArray;
         items.push(ordered ? m[2] : m[1]);
@@ -199,7 +124,7 @@ export function Markdown({ text, className }: { text: string; className?: string
     }
 
     const para: string[] = [];
-    while (i < src.length && src[i].trim() && !FENCE.test(src[i]) && !HEADING.test(src[i]) && !UL.test(src[i]) && !OL.test(src[i]) && !QUOTE.test(src[i]) && !htmlTable(src, i)) para.push(src[i++]);
+    while (i < src.length && src[i].trim() && !FENCE.test(src[i]) && !HEADING.test(src[i]) && !UL.test(src[i]) && !OL.test(src[i]) && !QUOTE.test(src[i]) && !HR.test(src[i]) && !(para.length && src[i].includes('|') && TABLE_SEP.test(src[i + 1] ?? ''))) para.push(src[i++]);
     blocks.push(<p key={k++} className="my-2 first:mt-0 last:mb-0">{lines(para.join('\n'))}</p>);
   }
 
