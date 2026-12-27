@@ -611,13 +611,13 @@ export default function GuestQuiz() {
     <form className="mx-auto grid w-full max-w-sm gap-3 px-4 py-12" onSubmit={(e) => {
       e.preventDefault();
       const next = { id: crypto.randomUUID(), name: name.trim() };
-      if (!/\p{L}.*\p{L}/u.test(next.name)) { e.currentTarget.querySelector('input')?.setCustomValidity('Ən azı 2 hərf yazın'); e.currentTarget.reportValidity(); return; }
+      if (!/\p{L}{2,}.*\s\p{L}{2,}/u.test(next.name)) { e.currentTarget.querySelector('input')?.setCustomValidity('Ad və soyadınızı tam yazın'); e.currentTarget.reportValidity(); return; }
       writeCache('quiz-guest', next); setWho(next);
       guestSync({ token, ...next }, token, []).catch(() => { /* ilk cavabda yenidən göndərilir */ });
     }}>
-      <h1 className="text-2xl font-black">Adınız nədir?</h1>
+      <h1 className="text-2xl font-black">Adınız və soyadınız?</h1>
       <p className="text-muted">Bir dəfə soruşulur. Ad liderlər cədvəlində görünəcək.</p>
-      <input aria-label="Adınız" autoComplete="nickname" required minLength={2} maxLength={40} value={name} onChange={(e) => { e.target.setCustomValidity(''); setName(e.target.value); }} className="min-h-12 rounded-xl border border-line bg-surface p-3 text-base" />
+      <input aria-label="Ad və soyad" placeholder="Ad Soyad" autoComplete="name" required minLength={2} maxLength={40} value={name} onChange={(e) => { e.target.setCustomValidity(''); setName(e.target.value); }} className="min-h-12 rounded-xl border border-line bg-surface p-3 text-base" />
       <Button type="submit">Testə başla</Button>
     </form>
   );

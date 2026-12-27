@@ -69,11 +69,12 @@ begin
     from public.profiles p join public.quiz_events e on e.user_id = p.id and e.verified and e.created_at >= t at time zone 'Asia/Baku'
     where p.role = 'student' group by p.id, p.first_name, p.last_name
     union all
-    select g.id, g.name,
+    -- Eyni adlı qonaq qeydləri (yeni telefon/brauzer) bir sətirdə birləşir
+    select (array_agg(g.id order by coalesce(g.id = p_guest, false) desc))[1], (array_agg(g.name order by g.created_at desc))[1],
       count(distinct (e.question_id, (e.created_at at time zone 'Asia/Baku')::date)) filter (where e.ok) * 10,
       count(*), count(*) filter (where e.ok)
     from public.quiz_guests g join public.quiz_guest_events e on e.guest_id = g.id and e.created_at >= t at time zone 'Asia/Baku'
-    group by g.id, g.name),
+    group by regexp_replace(lower(g.name), '[[:space:].]+', '', 'g')),
   r as (select rank() over (order by s.xp desc) as place, s.name, coalesce(s.id = coalesce(auth.uid(), p_guest), false) as me,
       s.xp, s.solved, round(100.0 * s.correct / s.solved)::int as accuracy from s)
   -- İlk 50 və öz yeriniz
