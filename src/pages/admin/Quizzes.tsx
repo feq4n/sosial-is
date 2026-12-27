@@ -1,4 +1,3 @@
-import { QuizReports } from '@/pages/admin/QuizReports';
 import { GuestLink } from '@/components/admin/GuestLink';
 import { useState } from 'react';
 import { Button, Card, ConfirmDialog, ErrorState, ListSkeleton, PageHeader } from '@/components/ui';
@@ -82,7 +81,6 @@ export default function AdminQuizzes() {
     <>
       <PageHeader title="İmtahan testləri" text="Fayl seçin, yoxlayın, dərc edin." />
       <GuestLink section="tests" />
-      <QuizReports />
       <Card className="grid gap-4 p-4">
         <label className="grid gap-1 font-bold">Fənnin adı
           <input className={`${field} font-normal`} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />

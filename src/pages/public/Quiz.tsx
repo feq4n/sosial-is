@@ -6,10 +6,7 @@ import { useAsync } from '@/hooks/useAsync';
 import { useSeo } from '@/hooks/useSeo';
 import { LEVELS, REAL, letterOf, mix, qkey, realPick, realReady, shuffle, type Question } from '@/lib/quiz';
 import { applyServer, examDone, tasksOf, badges, dueToday, levelOf, type Me, loadStats, migrate, record, streakOf, saveStats, smartPick, type Stats } from '@/lib/quizStats';
-import { readCache, writeCache } from '@/lib/offline';
-import { InstallApp } from '@/pages/public/InstallApp';
 import { guestQuizzes } from '@/services/guest';
-import { QuizReport } from '@/pages/public/QuizReport';
 import { QuizTutor } from '@/pages/public/QuizTutor';
 import { QuizLeaderboard } from '@/pages/public/QuizLeaderboard';
 import { myQuizStats, syncProgress } from '@/services/quizProgress';
@@ -171,7 +168,6 @@ function Session({ mode, list, stats, update, onRetry }: Props) {
       ))}
       {mode === 'cards' && pick === undefined && <Button onClick={() => setPick(0)}>Cavabı göstər</Button>}
       {pick !== undefined && <QuizTutor key={i} question={x} />}
-      {pick !== undefined && <QuizReport key={`r${i}`} id={qkey(x)} question={x.q} />}
       {pick !== undefined && mode !== 'cards' && <Button onClick={next}>Növbəti</Button>}
       {pick !== undefined && mode === 'cards' && (
         <div className="grid grid-cols-2 gap-2">
@@ -223,7 +219,6 @@ function Exam({ mode, list, stats, update, onRetry }: Props) {
           <p className="text-muted">Sizin cavab: {picks[n] === undefined ? 'cavabsız' : q.o[picks[n]]}</p>
           <p className="font-bold text-brand">Düzgün: {q.o[q.c]}</p>
           <QuizTutor question={q} />
-          <QuizReport id={qkey(q)} question={q.q} />
         </div>
       ))}
     </Card>
@@ -454,9 +449,5 @@ function Subject({ bank, userId }: { bank: Bank; userId?: string }) {
 export default function GuestQuiz() {
   const { token = '' } = useParams();
   useSeo('İmtahana hazırlıq', undefined, { noindex: true });
-  return <div className="mx-auto w-full max-w-3xl px-4 py-8"><InstallApp token={token} /><Practice key={token} load={async () => {
-    // Yadda saxlanan suallar yalnız internet olmayanda göstərilir: ləğv olunmuş link onlayn işləmir
-    try { const banks = await guestQuizzes(token); writeCache(`guest:${token}`, banks); return banks; }
-    catch (e) { const saved = navigator.onLine ? undefined : readCache<Bank[]>(`guest:${token}`); if (saved) return saved; throw e; }
-  }} /></div>;
+  return <div className="mx-auto w-full max-w-3xl px-4 py-8"><Practice key={token} load={() => guestQuizzes(token)} /></div>;
 }

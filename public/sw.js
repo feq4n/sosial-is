@@ -1,4 +1,4 @@
-/* Sosial İş — Web Push service worker. Push göstərir və test səhifəsinin offline işləməsini təmin edir. */
+/* Sosial İş — Web Push service worker. Yalnız push göstərir və kliklənəndə saytı açır; keşləmə etmir. */
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
@@ -31,22 +31,4 @@ self.addEventListener('notificationclick', (event) => {
     }
     return self.clients.openWindow(target);
   })());
-});
-
-/* Offline rejim: yalnız öz saytımızın səhifəsi və statik faylları. API cavabları keşlənmir. */
-const CACHE = 'sosial-is-offline-v1';
-self.addEventListener('message', (event) => {
-  if (!event.data || event.data.type !== 'offline') return;
-  const files = ['/', ...event.data.files.filter((f) => new URL(f).origin === self.location.origin)];
-  event.waitUntil(caches.open(CACHE).then((c) => Promise.all(files.map((f) => c.add(f).catch(() => {})))));
-});
-self.addEventListener('fetch', (event) => {
-  const req = event.request;
-  const url = new URL(req.url);
-  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
-  if (req.mode === 'navigate') {
-    event.respondWith(fetch(req).catch(async () => (await caches.match('/')) || Response.error()));
-  } else if (url.pathname.startsWith('/assets/')) {
-    event.respondWith(caches.match(req).then((hit) => hit || fetch(req)));
-  }
 });
