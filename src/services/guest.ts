@@ -1,4 +1,6 @@
 import { supabase } from '@/lib/supabase';
+import type { AnswerEvent, Me } from '@/lib/quizStats';
+import type { Rank } from '@/services/quizProgress';
 import type { StudentChoice } from '@/services/colloquium';
 import type { ExamItem } from '@/services/exams';
 import type { Bank } from '@/services/quiz';
@@ -25,3 +27,9 @@ export async function renewGuestToken(section: Section) {
   need();
   expectRows(unwrap(await supabase.from('guest_links').update({ token: crypto.randomUUID() }).eq('section', section).select('section')));
 }
+
+export interface Guest { token: string; id: string; name: string }
+export async function guestSync(g: Guest, bank: string, events: AnswerEvent[]) {
+  return guest<Me>('quiz_guest_sync', g.token, { p_guest: g.id, p_name: g.name, p_bank: bank, p_events: events.slice(0, 500) as never });
+}
+export const guestLeaderboard = (g: Guest, period: string) => guest<Rank[]>('quiz_combined_leaderboard', g.token, { p_guest: g.id, p_period: period });

@@ -21,7 +21,7 @@ export async function myQuizStats(): Promise<Me> {
 
 export interface Rank { place: number; name: string; me: boolean; xp: number; solved: number; accuracy: number }
 export async function leaderboard(period: 'week' | 'month'): Promise<Rank[]> {
-  const { data, error } = await supabase.rpc('quiz_leaderboard', { p_period: period });
+  const { data, error } = await supabase.rpc('quiz_combined_leaderboard', { p_token: null, p_guest: null, p_period: period });
   if (error) throw error;
   return data as Rank[];
 }
