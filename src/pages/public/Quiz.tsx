@@ -402,7 +402,7 @@ export function Practice({ load, userId, guest }: { load: () => Promise<Bank[]>;
   if (!bank) return <EmptyState title="Hələ test yüklənməyib" />;
   return (
     <>
-      <PageHeader title="İmtahana hazırlıq" />
+      <div className="max-md:sr-only"><PageHeader title="İmtahana hazırlıq" /></div>
       <OfflineStatus />
       <select aria-label="Fənn" className="mb-3 min-h-11 w-full rounded-xl border border-line bg-surface p-2" value={bank.id} onChange={(e) => setId(e.target.value)}>
         {banks.data!.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}
@@ -490,9 +490,14 @@ function Subject({ bank, userId, guest }: { bank: Bank; userId?: string; guest?:
     <div className="qz">
       {(userId || guest) && <QuizHeader guestName={guest?.name} className={only('home')} />}
       {userId && <Link to="/" className={cx('mb-2 inline-block min-h-11 py-2 font-bold text-brand md:hidden', only('settings'))}>Əsas menyuya qayıt</Link>}
-      <div className={cx(only('home', 'stats'), "qz-hero relative mb-4 grid gap-4 rounded-3xl bg-gradient-to-br from-brand to-brand-dark p-5 text-surface")}>
+      <div className={cx(only('home', 'stats'), "qz-hero relative mb-4 max-md:order-1 grid gap-4 rounded-3xl bg-gradient-to-br from-brand to-brand-dark p-5 text-surface")}>
         <TrophyArt />
-        {me && <div className="mr-20 grid gap-1 md:hidden"><p className="font-black">LV {levelOf(me.xp)} <span className="float-right">{me.xp} XP</span></p>{bar(me.xp - (levelOf(me.xp) - 1) ** 2 * 100, (2 * levelOf(me.xp) - 1) * 100)}</div>}
+        {me && (
+          <div className="mr-16 flex items-center gap-3 md:hidden">
+            <div className="qz-hex grid h-20 w-18 shrink-0 place-items-center bg-emerald-400"><div className="qz-hex grid h-[4.6rem] w-[4.1rem] place-content-center bg-[#063d29] text-center leading-none"><span className="text-xs font-bold">LV</span><b className="text-3xl">{levelOf(me.xp)}</b></div></div>
+            <div className="grid min-w-0 flex-1 gap-1.5"><p className="text-xl font-black">{me.xp} XP</p>{bar(me.xp - (levelOf(me.xp) - 1) ** 2 * 100, (2 * levelOf(me.xp) - 1) * 100)}<p className="text-xs opacity-80">Növbəti səviyyəyə {levelOf(me.xp) ** 2 * 100 - me.xp} XP</p></div>
+          </div>
+        )}
         <div className={cx('flex items-center gap-4', tab === 'home' && 'max-md:hidden')}>
           <div role="progressbar" aria-label="Öyrənilən suallar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}
             className="grid size-24 shrink-0 place-items-center rounded-full" style={{ background: `conic-gradient(currentColor ${percent * 3.6}deg, rgb(127 127 127 / 0.35) 0)` }}>
@@ -513,12 +518,12 @@ function Subject({ bank, userId, guest }: { bank: Bank; userId?: string; guest?:
           ))}
         </div>
       </div>
-      <div className={cx('mb-4 grid grid-cols-3 gap-2 text-center md:hidden', only('home'))}>
+      <div className={cx('mb-4 grid grid-cols-3 gap-2 text-center max-md:order-2 md:hidden', only('home'))}>
         {([['✅', me?.answered ? `${Math.round((me.correct / me.answered) * 100)}%` : '—', 'Ümumi nəticə'], ['🔥', `${streakOf(stats)} gün`, 'Gün ardıcıl'], ['⭐', me?.xp ?? 0, 'Ümumi XP']] as const).map(([icon, value, label]) => (
           <div key={label} className="min-w-0 rounded-2xl border border-line bg-surface p-2 shadow-sm"><p className="truncate text-lg font-black"><span aria-hidden>{icon} </span>{value}</p><p className="text-[11px] text-muted">{label}</p></div>
         ))}
       </div>
-      <select aria-label="Sual aralığı" className={cx(only('home', 'settings'), "mb-3 min-h-11 w-full rounded-xl border border-line bg-surface p-2")} value={from} onChange={(e) => setFrom(Number(e.target.value))}>
+      <select aria-label="Sual aralığı" className={cx(only('settings'), "max-md:order-2 mb-3 min-h-11 w-full rounded-xl border border-line bg-surface p-2")} value={from} onChange={(e) => setFrom(Number(e.target.value))}>
         <option value={-1}>Bütün suallar ({all.length})</option>
         {Array.from({ length: Math.ceil(all.length / 50) }, (_, k) => <option key={k} value={k * 50}>{k * 50 + 1}–{Math.min(k * 50 + 50, all.length)}</option>)}
       </select>
@@ -532,17 +537,17 @@ function Subject({ bank, userId, guest }: { bank: Bank; userId?: string; guest?:
         </Card>
       )}
       {readCache<SavedExam>(store) && (
-        <Button className="mb-3 w-full" onClick={() => { const saved = readCache<SavedExam>(store)!; setRun({ mode: saved.mode, list: saved.queue, n: 1, saved }); }}>Yarımçıq imtahana davam et</Button>
+        <Button className="mb-3 w-full max-md:order-3" onClick={() => { const saved = readCache<SavedExam>(store)!; setRun({ mode: saved.mode, list: saved.queue, n: 1, saved }); }}>Yarımçıq imtahana davam et</Button>
       )}
       <Button variant="secondary" className={cx('mb-3 w-full', only('settings'))} aria-pressed={big} onClick={() => { setBig(!big); writeCache('bigtext', !big); }}>{big ? 'Normal yazı' : 'Böyük yazı'}</Button>
       {userId && <div className={only('info')}><ExamCountdown userId={userId} title={bank.title} rest={all.filter((q) => !stats.box[qkey(q)]).length} /></div>}
       <Card className={cx('mb-3 grid gap-2 p-4 md:hidden', only('info'))}><h2 className="font-black">{bank.title}</h2><p className="text-sm">{all.length} sual. Cavablar cihazda saxlanılır və internet olanda sinxronlaşır.</p></Card>
       {!me && tab === 'awards' && <p className="mb-3 text-muted md:hidden">Nailiyyət qazanmaq üçün sual həll edin.</p>}
       {readCache<SavedSession>(`session:${key}`) && (
-        <Button variant="secondary" className="mb-3 w-full" onClick={() => { const session = readCache<SavedSession>(`session:${key}`)!; setRun({ mode: session.mode, list: session.queue, n: 1, session }); }}>Yarımçıq məşqə davam et</Button>
+        <Button variant="secondary" className="mb-3 w-full max-md:order-3" onClick={() => { const session = readCache<SavedSession>(`session:${key}`)!; setRun({ mode: session.mode, list: session.queue, n: 1, session }); }}>Yarımçıq məşqə davam et</Button>
       )}
-      {(userId || guest) && <div className={cx('qz-rank', only('home', 'stats'))}><QuizLeaderboard load={guest ? (p) => guestLeaderboard(guest, p) : undefined} refresh={me?.xp} /></div>}
-      <Card className={cx('mb-3 grid gap-2 p-4 md:hidden', only('home', 'stats'))}>
+      {(userId || guest) && <div className={cx('qz-rank max-md:order-8', only('home', 'stats'))}><QuizLeaderboard load={guest ? (p) => guestLeaderboard(guest, p) : undefined} refresh={me?.xp} /></div>}
+      <Card className={cx('mb-3 grid gap-2 p-4 max-md:order-7 md:hidden', only('home', 'stats'))}>
         <h2 className="font-black">Son nəticələr</h2>
         {!results.length && <p className="text-sm text-muted">İlk testi bitirin, qrafik burada görünəcək.</p>}
         {results.map(([m, v]) => <div key={m} className="grid gap-1 text-sm"><p className="flex justify-between gap-2"><span>{MODES[m]?.[0]}</span><b>{v}%</b></p>{bar(v, 100)}</div>)}
@@ -556,22 +561,22 @@ function Subject({ bank, userId, guest }: { bank: Bank; userId?: string; guest?:
           </div>
         ))}
       </Card>
-      <div className={cx('mb-4 grid gap-2 rounded-3xl bg-brand-dark p-4 text-white md:hidden', only('home'))}>
+      <div className={cx('qz-goal mb-4 grid gap-2 rounded-3xl p-4 text-white max-md:order-5 md:hidden', only('home'))}>
         <p className="text-sm">{today >= 20 ? 'Günün hədəfi tamamlandı ✓' : 'Günün hədəfi'}: <b className="text-2xl">{Math.min(today, 20)} / 20 sual</b></p>
         <div aria-hidden className="h-2 overflow-hidden rounded-full bg-white/25"><div className="h-full rounded-full bg-emerald-300" style={{ width: `${Math.min(100, today * 5)}%` }} /></div>
         <button type="button" className="min-h-11 justify-self-end rounded-full bg-white px-5 font-bold text-emerald-900" onClick={() => start('smart')}>{today >= 20 ? 'Davam et' : 'İndi başla'} →</button>
       </div>
       {stats.last && (
-        <Card className={cx('mb-3 flex items-center gap-4 p-4 md:hidden', only('home', 'stats'))}>
+        <Card className={cx('mb-3 flex items-center gap-4 p-4 max-md:order-6 md:hidden', only('home', 'stats'))}>
           <div aria-hidden className="grid size-24 shrink-0 place-items-center rounded-full" style={{ background: `conic-gradient(var(--brand) ${(stats.last[0] / Math.max(1, stats.last[0] + stats.last[1] + stats.last[2])) * 360}deg, var(--brand-soft) 0)` }}>
             <span className="grid size-18 place-items-center rounded-full bg-surface text-xl font-black">{Math.round((stats.last[0] / Math.max(1, stats.last[0] + stats.last[1] + stats.last[2])) * 100)}%</span>
           </div>
           <div className="text-sm"><h2 className="text-base font-black">Son nəticən</h2><p>✅ {stats.last[0]} düzgün</p><p>❌ {stats.last[1]} səhv</p><p>⚪ {stats.last[2]} boş</p></div>
         </Card>
       )}
-      <p className={cx('mb-3 font-bold', only('home'))} aria-live="polite">Bu gün təkrar ediləcək: {dueToday(stats, all)} sual{!synced && ' · sinxronizasiya gözləyir'}</p>
+      <p className={cx('mb-3 text-sm font-bold max-md:order-5', only('home'))} aria-live="polite">Bu gün təkrar ediləcək: {dueToday(stats, all)} sual{!synced && ' · sinxronizasiya gözləyir'}</p>
       {GROUPS.map(([title, modes]) => (
-      <section key={title} className={cx('mb-5', only('home'))}>
+      <section key={title} className={cx('mb-5 max-md:order-4', only('home'))}>
       <h2 className="mb-2 text-lg font-black">{title}</h2>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {modes.map((m) => {
