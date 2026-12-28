@@ -482,15 +482,17 @@ function Subject({ bank, userId, guest }: { bank: Bank; userId?: string; guest?:
   const open = isOpen(bank.questions);
   const retry = (list: Question[]) => setRun({ mode: open ? 'cards' : 'learn', list, n: (run?.n ?? 0) + 1 });
 
-  if (run) return (
+  // Açıq sualda variantlı ekran olmur: köhnə yarımçıq gedişat da kart kimi açılır
+  const mode: Mode | undefined = run && (open && run.mode !== 'ticket' && run.mode !== 'read' ? 'cards' : run.mode);
+  if (run && mode) return (
     <div style={{ zoom: big ? 1.2 : 1 }}>
     <div className="grid gap-3">
-      <Button variant="secondary" onClick={() => setRun(undefined)}>Rejimlərə qayıt ({MODES[run.mode][0]})</Button>
-      {run.mode === 'match' ? <Match key={run.n} list={run.list} update={setStats} />
-        : run.mode === 'ticket' ? <QuizTicket key={run.n} list={run.list} update={setStats} store={`ticket:${key}`} />
-        : run.mode === 'read' ? <Reader list={run.list} />
-        : run.mode === 'real' || run.mode === 'exam' ? <Exam key={run.n} mode={run.mode} list={run.list} stats={stats} update={setStats} onRetry={retry} store={store} saved={run.saved} />
-        : <Session key={run.n} mode={run.mode === 'star' || run.mode === 'wrong' ? (open ? 'cards' : 'learn') : run.mode} list={run.list} stats={stats} update={setStats} onRetry={retry} store={`session:${key}`} saved={run.session} />}
+      <Button variant="secondary" onClick={() => setRun(undefined)}>Rejimlərə qayıt ({MODES[mode][0]})</Button>
+      {mode === 'match' ? <Match key={run.n} list={run.list} update={setStats} />
+        : mode === 'ticket' ? <QuizTicket key={run.n} list={run.list} update={setStats} store={`ticket:${key}`} />
+        : mode === 'read' ? <Reader list={run.list} />
+        : mode === 'real' || mode === 'exam' ? <Exam key={run.n} mode={mode} list={run.list} stats={stats} update={setStats} onRetry={retry} store={store} saved={run.saved} />
+        : <Session key={run.n} mode={mode === 'star' || mode === 'wrong' ? (open ? 'cards' : 'learn') : mode} list={run.list} stats={stats} update={setStats} onRetry={retry} store={`session:${key}`} saved={run.session} />}
     </div>
     </div>
   );
@@ -568,7 +570,7 @@ function Subject({ bank, userId, guest }: { bank: Bank; userId?: string; guest?:
       <div className={cx('mb-4 grid gap-2 rounded-3xl bg-brand-dark p-4 text-white md:hidden', only('home'))}>
         <p className="text-sm">{today >= 20 ? 'Günün hədəfi tamamlandı ✓' : 'Günün hədəfi'}: <b className="text-2xl">{Math.min(today, 20)} / 20 sual</b></p>
         <div aria-hidden className="h-2 overflow-hidden rounded-full bg-white/25"><div className="h-full rounded-full bg-emerald-300" style={{ width: `${Math.min(100, today * 5)}%` }} /></div>
-        <button type="button" className="min-h-11 justify-self-end rounded-full bg-white px-5 font-bold text-emerald-900" onClick={() => start('smart')}>{today >= 20 ? 'Davam et' : 'İndi başla'} →</button>
+        <button type="button" className="min-h-11 justify-self-end rounded-full bg-white px-5 font-bold text-emerald-900" onClick={() => start(open ? 'ticket' : 'smart')}>{today >= 20 ? 'Davam et' : 'İndi başla'} →</button>
       </div>
       {stats.last && (
         <Card className={cx('mb-3 flex items-center gap-4 p-4 md:hidden', only('home', 'stats'))}>
