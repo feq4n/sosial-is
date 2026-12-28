@@ -13,7 +13,7 @@ beforeEach(() => {
   vi.stubEnv('GROQ_API_KEY', 'k');
   vi.stubEnv('CHAT_PUBLIC', '');
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-    if (url.includes('guest_quizzes')) return String(init?.body).includes(GUEST) ? reply([{ questions: [{ id: 'q1', q: 'Sual?', o: ['OLT', 'ONT'], c: 0 }] }]) : reply({}, 400);
+    if (url.includes('guest_quizzes')) return String(init?.body).includes(GUEST) ? reply([{ questions: [{ id: 'q1', q: 'Sual?', o: ['OLT', 'ONT'], c: 0 }, { id: 'q2', q: 'Açıq sual?', o: ['Nümunə mətn'], c: 0 }] }]) : reply({}, 400);
     if (url.includes('groq')) { sent = String(init?.body); return reply({ choices: [{ message: { content: 'izah' } }] }); }
     return reply([]);
   }));
@@ -33,6 +33,12 @@ describe('test sualının AI izahı', () => {
     expect(sent).toContain('mənim cavabım');
     expect(sent).toContain('BAL: X/10');
     expect((await call({ quiz: { kind: 'grade', id: 'q1', guest: GUEST } }, '10.0.0.5')).status).toBe(400);
+  });
+
+  it('açıq sualın izahında variantlardan söz açılmır', async () => {
+    expect((await call({ quiz: { kind: 'explain', id: 'q2', guest: GUEST } }, '10.0.0.6')).status).toBe(200);
+    expect(sent).toContain('Nümunə cavab: Nümunə mətn');
+    expect(sent).not.toContain('Variantlar:');
   });
 
   it('yanlış link, naməlum sual və ümumi söhbət rədd edilir', async () => {
