@@ -28,6 +28,13 @@ describe('test sualının AI izahı', () => {
     expect(sent).not.toContain('sirli');
   });
 
+  it('açıq cavabı yoxlamaq üçün nümunə və tələbə cavabını göndərir, boş cavabı rədd edir', async () => {
+    expect((await call({ quiz: { kind: 'grade', id: 'q1', answer: 'mənim cavabım', guest: GUEST } }, '10.0.0.5')).status).toBe(200);
+    expect(sent).toContain('mənim cavabım');
+    expect(sent).toContain('BAL: X/10');
+    expect((await call({ quiz: { kind: 'grade', id: 'q1', guest: GUEST } }, '10.0.0.5')).status).toBe(400);
+  });
+
   it('yanlış link, naməlum sual və ümumi söhbət rədd edilir', async () => {
     expect((await call({ quiz: { kind: 'explain', id: 'q1', guest: '22222222-2222-4222-8222-222222222222' } }, '10.0.0.2')).status).toBe(400);
     expect((await call({ quiz: { kind: 'explain', id: 'yox', guest: GUEST } }, '10.0.0.2')).status).toBe(400);

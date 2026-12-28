@@ -72,7 +72,7 @@ export function sendChat(messages: Pick<ChatMsg, 'role' | 'content'>[], signal?:
   return post({ messages: messages.slice(-MAX_HISTORY).map((m) => ({ role: m.role, content: m.content })), ...(onText ? { stream: true } : {}) }, signal, onText);
 }
 
-export function sendQuizHelp(quiz: { kind: 'explain' | 'similar'; id: string; guest?: string }, onText?: OnText): Promise<ChatReply> {
+export function sendQuizHelp(quiz: { kind: 'explain' | 'similar' | 'grade'; id: string; guest?: string; answer?: string }, onText?: OnText): Promise<ChatReply> {
   return post({ quiz, ...(onText ? { stream: true } : {}) }, undefined, onText);
 }
 

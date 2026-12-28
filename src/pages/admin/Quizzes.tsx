@@ -15,7 +15,7 @@ import { addBank, deleteBank, listBanks, updateBank, type Bank } from '@/service
 import { friendlyError } from '@/utils/errors';
 
 const field = 'w-full rounded-xl border border-line bg-surface p-3';
-const bad = (x: Question) => x.o.length < 2 || x.c < 0 || x.c >= x.o.length;
+const bad = (x: Question) => x.o.length < 1 || x.c < 0 || x.c >= x.o.length;
 const toText = (x: Question) => [x.q, ...x.o.map((o, i) => (i === x.c ? `*${o}` : o))].join('\n');
 
 /** Bir sualın redaktoru: 1-ci sətir sual, qalanları variantlar, düzgün olanın əvvəlində *. */
@@ -66,7 +66,9 @@ export default function AdminQuizzes() {
   const nums = new Set(draft.map((x) => x.n));
   const last = Math.max(0, ...draft.map((x) => x.n ?? 0));
   const gaps = Array.from({ length: Math.min(last, 2000) }, (_, i) => i + 1).filter((n) => !nums.has(n));
-  const problems = draft.filter(bad).length;
+  // Ya hamısı açıq (bir nümunə cavab), ya da hamısında ən azı 2 variant
+  const mixedUp = draft.some((x) => x.o.length === 1) && draft.some((x) => x.o.length > 1);
+  const problems = draft.filter(bad).length + (mixedUp ? 1 : 0);
   const term = find.trim().toLowerCase();
   const norm = (x: Question) => x.q.toLocaleLowerCase('az').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const seen = new Map<string, number>();

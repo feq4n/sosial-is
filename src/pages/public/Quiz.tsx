@@ -20,12 +20,14 @@ import { InstallApp } from '@/pages/public/InstallApp';
 import { guestQuizzes } from '@/services/guest';
 import { QuizReport } from '@/pages/public/QuizReport';
 import { ExamCountdown } from '@/pages/public/ExamCountdown';
+import { QuizTicket } from '@/pages/public/QuizTicket';
 import { QuizTutor } from '@/pages/public/QuizTutor';
 import { QuizLeaderboard } from '@/pages/public/QuizLeaderboard';
 import { myQuizStats, syncProgress } from '@/services/quizProgress';
 import type { Bank } from '@/services/quiz';
 
 const MODES = {
+  ticket: ['İmtahan bileti', '5 açıq sual, 50 bal: AI və ya özünüz yoxlayın'],
   real: ['Real imtahana hazırlıq', '10 asan, 10 orta, 5 çətin sual, 40 dəqiqə'],
   smart: ['Ağıllı məşq', 'Zəif olduğunuz 20 sual'],
   learn: ['Öyrən', 'Səhvlər təkrar gəlir'],
@@ -41,6 +43,7 @@ const MODES = {
 } as const;
 type Mode = keyof typeof MODES;
 const ICONS: Record<Mode, [LucideIcon, string]> = {
+  ticket: [GraduationCap, 'bg-brand text-surface'],
   real: [GraduationCap, 'bg-brand text-surface'],
   smart: [Brain, 'bg-brand text-surface'],
   learn: [Repeat, 'bg-sky-500/15 text-sky-600'],
@@ -59,6 +62,9 @@ const GROUPS: [string, Mode[]][] = [
   ['Oyna və yarış', ['speed', 'lives', 'truth', 'match']],
   ['Öyrən və təkrarla', ['learn', 'cards', 'wrong', 'star', 'read']],
 ];
+/** Açıq suallar: variant yoxdur, o[0] nümunə cavabdır. */
+const OPEN_GROUPS: [string, Mode[]][] = [['İmtahana hazırlaş', ['ticket']], ['Öyrən və təkrarla', ['cards', 'wrong', 'star', 'read']]];
+const isOpen = (list: Question[]) => list.every((x) => x.o.length === 1);
 const CONFETTI = ['bg-brand', 'bg-amber-400', 'bg-rose-500', 'bg-sky-500', 'bg-violet-500'];
 function Result({ right, total }: { right: number; total: number }) {
   const percent = Math.round((right / total) * 100);
@@ -120,13 +126,14 @@ function Session({ mode, list, stats, update, onRetry, store, saved }: Props & {
   const [end] = useState(() => Date.now() + limit * 1000);
   const [left, setLeft] = useState(limit);
   const x = queue[i];
+  const card = mode === 'cards';
   const over = !x || left === 0 || (mode === 'lives' && mistakes.length >= 3);
   // Vaxtlı rejimdən başqa gedişat saxlanılır
   useEffect(() => {
     if (mode === 'speed') return;
     if (over) dropCache(store);
-    else writeCache(store, { mode, queue, i: pick !== undefined && mode !== 'cards' ? i + 1 : i, score, mistakes });
-  }, [store, mode, over, queue, i, pick, score, mistakes]);
+    else writeCache(store, { mode, queue, i: pick !== undefined && !card ? i + 1 : i, score, mistakes });
+  }, [store, mode, card, over, queue, i, pick, score, mistakes]);
   useEffect(() => {
     if (left <= 0 || over) return;
     const t = setTimeout(() => setLeft(Math.max(0, Math.ceil((end - Date.now()) / 1000))), 1000);
@@ -141,14 +148,14 @@ function Session({ mode, list, stats, update, onRetry, store, saved }: Props & {
 
   if (over) return (
     <Card className="grid gap-3 p-5">
-      <p className="text-center text-2xl font-bold">{mode === 'cards' ? 'Bitdi' : `${score} düzgün cavab`}</p>
+      <p className="text-center text-2xl font-bold">{card ? 'Bitdi' : `${score} düzgün cavab`}</p>
       <Summary right={score} wrong={mistakes.length} blank={0} since={since} before={before} retry={mistakes.length ? () => onRetry(unique(mistakes)) : undefined} />
-      {mistakes.map((m, n) => <div key={n} className="rounded-xl border border-line p-3 text-sm"><p>{m.q}</p><p className="font-bold text-brand">{m.o[m.c]}</p></div>)}
+      {mistakes.map((m, n) => <div key={n} className="rounded-xl border border-line p-3 text-sm"><p>{m.q}</p><p className="whitespace-pre-line font-bold text-brand">{m.o[m.c]}</p></div>)}
     </Card>
   );
 
   const offered = coin < 0.5 ? x.c : (x.c + 1 + Math.floor((coin - 0.5) * 2 * (x.o.length - 1))) % x.o.length;
-  const options = mode === 'truth' ? ['Doğru', 'Yanlış'] : mode === 'cards' ? [] : x.o;
+  const options = mode === 'truth' ? ['Doğru', 'Yanlış'] : card ? [] : x.o;
   const correct = mode === 'truth' ? (offered === x.c ? 0 : 1) : x.c;
   const confirmFirst = mode !== 'speed' && mode !== 'truth' && window.matchMedia?.('(max-width: 767px)').matches;
   const next = () => { setI(i + 1); setChosen(undefined); setPick(undefined); setCoin(Math.random()); };
@@ -182,19 +189,19 @@ function Session({ mode, list, stats, update, onRetry, store, saved }: Props & {
       {bar(i + 1, queue.length)}
       <h2 className="qz-q text-lg font-bold leading-snug">{x.q}</h2>
       {mode === 'truth' && <p>Cavab: <b>{x.o[offered]}</b></p>}
-      {mode === 'cards' && pick !== undefined && <p className="font-bold text-brand">{x.o[x.c]}</p>}
+      {card && pick !== undefined && <p className="whitespace-pre-line rounded-xl border border-brand bg-brand-soft p-3">{x.o[x.c]}</p>}
       {options.map((o, n) => (
         <button key={n} type="button" disabled={pick !== undefined} onClick={() => (confirmFirst ? setChosen(n) : answer(n))} aria-pressed={confirmFirst ? chosen === n : undefined}
           className={cx('flex min-h-14 items-center gap-3 rounded-2xl border-2 p-3 text-left transition-colors', pick !== undefined && n === correct ? 'qz-right border-brand bg-brand-soft font-bold' : pick === n ? 'qz-wrong border-danger bg-danger-soft' : chosen === n && pick === undefined ? 'border-brand bg-brand-soft' : 'border-line enabled:hover:border-brand')}>
           {mode !== 'truth' && letter(n, pick !== undefined && n === correct)}{o}
         </button>
       ))}
-      {confirmFirst && mode !== 'cards' && pick === undefined && <div className="qz-moves"><Button className="w-full" disabled={chosen === undefined} onClick={() => answer(chosen!)}>Cavabı yoxla</Button></div>}
-      {mode === 'cards' && pick === undefined && <Button onClick={() => setPick(0)}>Cavabı göstər</Button>}
+      {confirmFirst && !card && pick === undefined && <div className="qz-moves"><Button className="w-full" disabled={chosen === undefined} onClick={() => answer(chosen!)}>Cavabı yoxla</Button></div>}
+      {card && pick === undefined && <Button onClick={() => setPick(0)}>Cavabı göstər</Button>}
       {pick !== undefined && <QuizTutor key={i} question={x} />}
       {pick !== undefined && <QuizReport key={`r${i}`} id={qkey(x)} question={x.q} />}
-      {pick !== undefined && mode !== 'cards' && <Button onClick={next}>Növbəti</Button>}
-      {pick !== undefined && mode === 'cards' && (
+      {pick !== undefined && !card && <Button onClick={next}>Növbəti</Button>}
+      {pick !== undefined && card && (
         <div className="grid grid-cols-2 gap-2">
           <Button variant="secondary" onClick={() => grade(false)}>Bilmədim</Button>
           <Button onClick={() => grade(true)}>Bildim</Button>
@@ -347,7 +354,7 @@ function Reader({ list: source }: { list: Question[] }) {
           <ul className="grid gap-1">
             {x.o.map((option, n) => { const right = (m: number) => m === x.c && (!hide || open.includes(qkey(x))); return (
               <li key={n} className={cx('rounded-xl border px-3 py-2', right(n) ? 'border-brand bg-brand-soft font-bold' : 'border-line')}>
-                {letterOf(n)}) {mark(option)}{right(n) && <span className="sr-only"> (düzgün cavab)</span>}{right(n) && <span aria-hidden> ✓</span>}
+                <span className="whitespace-pre-line">{x.o.length > 1 && `${letterOf(n)}) `}{mark(option)}</span>{right(n) && <span className="sr-only"> (düzgün cavab)</span>}{right(n) && <span aria-hidden> ✓</span>}
               </li>
             ); })}
           </ul>
@@ -467,21 +474,23 @@ function Subject({ bank, userId, guest }: { bank: Bank; userId?: string; guest?:
   const today = stats.day === new Date().toLocaleDateString('en-CA') ? stats.today : 0;
   const pool = (mode: Mode) => (mode === 'wrong' ? all.filter((q) => stats.box[qkey(q)] === 0) : mode === 'star' ? all.filter((q) => stats.star.includes(qkey(q))) : mode === 'real' ? (realReady(all) ? all : []) : part);
   const start = (mode: Mode) => {
-    const slot = mode === 'real' || mode === 'exam' ? store : mode === 'speed' || mode === 'match' || mode === 'read' ? '' : `session:${key}`;
+    const slot = mode === 'ticket' ? '' : mode === 'real' || mode === 'exam' ? store : mode === 'speed' || mode === 'match' || mode === 'read' ? '' : `session:${key}`;
     if (slot && readCache(slot) && !window.confirm('Yarımçıq qalan gedişat silinəcək. Yenisinə başlayaq?')) return;
     setRun({ mode, list: pool(mode), n: (run?.n ?? 0) + 1 });
   };
 
-  const retry = (list: Question[]) => setRun({ mode: 'learn', list, n: (run?.n ?? 0) + 1 });
+  const open = isOpen(bank.questions);
+  const retry = (list: Question[]) => setRun({ mode: open ? 'cards' : 'learn', list, n: (run?.n ?? 0) + 1 });
 
   if (run) return (
     <div style={{ zoom: big ? 1.2 : 1 }}>
     <div className="grid gap-3">
       <Button variant="secondary" onClick={() => setRun(undefined)}>Rejimlərə qayıt ({MODES[run.mode][0]})</Button>
       {run.mode === 'match' ? <Match key={run.n} list={run.list} update={setStats} />
+        : run.mode === 'ticket' ? <QuizTicket key={run.n} list={run.list} update={setStats} store={`ticket:${key}`} />
         : run.mode === 'read' ? <Reader list={run.list} />
         : run.mode === 'real' || run.mode === 'exam' ? <Exam key={run.n} mode={run.mode} list={run.list} stats={stats} update={setStats} onRetry={retry} store={store} saved={run.saved} />
-        : <Session key={run.n} mode={run.mode === 'star' || run.mode === 'wrong' ? 'learn' : run.mode} list={run.list} stats={stats} update={setStats} onRetry={retry} store={`session:${key}`} saved={run.session} />}
+        : <Session key={run.n} mode={run.mode === 'star' || run.mode === 'wrong' ? (open ? 'cards' : 'learn') : run.mode} list={run.list} stats={stats} update={setStats} onRetry={retry} store={`session:${key}`} saved={run.session} />}
     </div>
     </div>
   );
@@ -570,7 +579,7 @@ function Subject({ bank, userId, guest }: { bank: Bank; userId?: string; guest?:
         </Card>
       )}
       <p className={cx('mb-3 font-bold', only('home'))} aria-live="polite">Bu gün təkrar ediləcək: {dueToday(stats, all)} sual{!synced && ' · sinxronizasiya gözləyir'}</p>
-      {GROUPS.map(([title, modes]) => (
+      {(open ? OPEN_GROUPS : GROUPS).map(([title, modes]) => (
       <section key={title} className={cx('mb-5', only('home'))}>
       <h2 className="mb-2 text-lg font-black">{title}</h2>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
