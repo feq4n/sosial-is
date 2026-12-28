@@ -1,6 +1,9 @@
 /* Sosial İş — Web Push service worker. Push göstərir və test səhifəsinin offline işləməsini təmin edir. */
 self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('activate', (e) => e.waitUntil(
+  // Köhnə versiyanın keşi silinir
+  caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
+));
 
 self.addEventListener('push', (event) => {
   let d = {};
@@ -34,7 +37,7 @@ self.addEventListener('notificationclick', (event) => {
 });
 
 /* Offline rejim: yalnız öz saytımızın səhifəsi və statik faylları. API cavabları keşlənmir. */
-const CACHE = 'sosial-is-offline-v1';
+const CACHE = 'sosial-is-offline-v2';
 self.addEventListener('message', (event) => {
   if (!event.data || event.data.type !== 'offline') return;
   const files = ['/', ...event.data.files.filter((f) => new URL(f).origin === self.location.origin)];
@@ -51,7 +54,7 @@ async function page(req) {
   const fresh = fetch(req);
   if (!saved) return fresh;
   let timer;
-  const slow = new Promise((done) => { timer = setTimeout(() => done(saved), 4000); });
+  const slow = new Promise((done) => { timer = setTimeout(() => done(saved), 12000); });
   return Promise.race([fresh, slow]).catch(() => saved).finally(() => clearTimeout(timer));
 }
 self.addEventListener('fetch', (event) => {
