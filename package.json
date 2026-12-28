@@ -13,7 +13,7 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.117.2",
+    "@supabase/supabase-js": "^2.121.0",
     "lucide-react": "^1.50.0",
     "motion": "^14.0.0",
     "react": "^19.0.1",
