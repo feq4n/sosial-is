@@ -2,7 +2,7 @@ export type DuelPower = 'hint' | 'time' | 'risk' | 'shield' | 'aim';
 import { supabase } from '@/lib/supabase';
 import { need } from './db';
 
-export interface DuelPlayer { avatar: string | null; seat: number; aim: number | null; lost: number; power: DuelPower | null; name: string; lives: number; me: boolean; answered: boolean; hit: boolean; pick: number | null; winner: boolean }
+export interface DuelPlayer { avatar: string | null; seat: number; aim: number | null; lost: number; power: DuelPower | null; name: string; lives: number; me: boolean; answered: boolean; hit: boolean; pick: number | null; winner: boolean; wins?: number }
 export interface DuelState { bonus: number; used: DuelPower[]; hint: number[] | null;
   code: string; status: 'lobby' | 'question' | 'reveal' | 'done'; round: number; maxLives: number; host: boolean; xp: number; left: number;
   question: { q: string; o: string[]; c: number | null } | null; players: DuelPlayer[];
@@ -36,6 +36,7 @@ export function duelClient(guest: boolean) {
   return {
     create: (bank: string, lives: number) => rpc<string>('duel_create', { p_bank: bank, p_lives: lives }),
     start: (code: string) => rpc<void>('duel_start', { p_code: code }),
+    rematch: (code: string) => rpc<void>('duel_rematch', { p_code: code }),
     join: (code: string) => call<string>('join', code, 'duel_join', {}, { name: stored.get('duel-guest-name') }),
     state: (code: string) => call<DuelState>('state', code, 'duel_state', {}),
     answer: (code: string, round: number, pick: number) => call<void>('answer', code, 'duel_answer', { p_round: round, p_pick: pick }, { round, pick }),

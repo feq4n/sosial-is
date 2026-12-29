@@ -97,3 +97,33 @@ begin
   if (st->'players'->1->>'lives')::int <> 0 or (st->'players'->0->>'lives')::int <> 3 then raise exception 'FAIL: nişan geri qayıtdı %', st; end if;
   raise notice 'PASS: nişan';
 end $$;
+do $$
+declare u uuid[]; c text; bank uuid; st jsonb; ok int;
+begin
+  select array_agg(id order by email) into u from auth.users where email like 'duel%@test.az';
+  select id into bank from public.quiz_banks where title = 'duel';
+  perform set_config('request.jwt.claim.sub', u[1]::text, true);
+  c := public.duel_create(bank, 1);
+  perform set_config('request.jwt.claim.sub', u[2]::text, true);
+  perform public.duel_join(c);
+  perform set_config('request.jwt.claim.sub', u[1]::text, true);
+  perform public.duel_start(c);
+  select (questions->0->>'c')::int into ok from public.duel_rooms where code = c;
+  perform public.duel_answer(c, 1, ok);
+  perform set_config('request.jwt.claim.sub', u[2]::text, true);
+  perform public.duel_answer(c, 1, 1 - least(ok, 1));
+  st := public.duel_state(c);
+  update public.duel_rooms set deadline = now() - interval '1 second' where code = c;
+  st := public.duel_state(c);
+  begin perform public.duel_rematch(c); raise exception 'FAIL: sahib olmayan revanş açdı'; exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
+  perform set_config('request.jwt.claim.sub', u[1]::text, true);
+  perform public.duel_rematch(c);
+  st := public.duel_state(c);
+  if st->>'status' <> 'lobby' or jsonb_array_length(st->'players') <> 2 or (st->'players'->0->>'wins')::int <> 1
+     or (st->'players'->1->>'lives')::int <> 1 then raise exception 'FAIL: revanş %', st; end if;
+  perform public.duel_leave(c);
+  perform set_config('request.jwt.claim.sub', u[2]::text, true);
+  st := public.duel_state(c);
+  if not (st->>'host')::boolean then raise exception 'FAIL: sahiblik keçmədi %', st; end if;
+  raise notice 'PASS: revanş';
+end $$;

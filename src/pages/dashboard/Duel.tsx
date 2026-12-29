@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import {
-  ArrowLeft, Check, CheckCircle2, ChevronRight, Clipboard, Clock3, Crown, Heart,
-  Info, LockKeyhole, Shield, Skull, Sparkles, Swords, Users, X, Zap,
+  ArrowLeft, Check, CheckCircle2, ChevronRight, Clipboard, Crown, Heart,
+  Info, LockKeyhole, RotateCcw, Shield, Skull, Sparkles, Swords, Users, Volume2, VolumeX, X, Zap,
 } from 'lucide-react';
 import { Button, Card, cx, ErrorBanner, PageHeader, SelectField, TextField } from '@/components/ui';
 import { useSeo } from '@/hooks/useSeo';
@@ -12,6 +12,7 @@ import { AVATARS, duelClient, stored, type DuelState, type DuelPlayer, type Duel
 import { listBanks, type Bank } from '@/services/quiz';
 import { useAuth } from '@/context/AuthContext';
 import './duel-mobile.css';
+import { AvatarPicker, Confetti, playSound, ResultBurst, RoundIntro, Tutorial, unlockSound, Wheel } from './DuelFx';
 
 const message = (e: unknown) => (e as { message?: string })?.message ?? 'Xəta baş verdi';
 
@@ -44,7 +45,7 @@ function PlayerTile({ player, maxLives, index, reveal }: { player: DuelPlayer; m
   const eliminated = player.lives <= 0;
   return (
     <div className={cx(
-      'duel-player-tile relative min-w-0 rounded-2xl border p-3 transition-all',
+      'duel-player-tile duel-pop relative min-w-0 rounded-2xl border p-3 transition-all',
       player.me ? 'border-brand/60 bg-brand-soft/70' : 'border-line bg-surface',
       player.hit && reveal && 'border-danger bg-danger-soft',
       eliminated && 'opacity-45 grayscale',
@@ -55,7 +56,7 @@ function PlayerTile({ player, maxLives, index, reveal }: { player: DuelPlayer; m
           {player.avatar ?? playerAvatar(player.name || String(index + 1))}
         </div>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-xs font-bold text-ink">{player.name}{player.me ? ' · siz' : ''}</p>
+          <p className="truncate text-xs font-bold text-ink">{player.name}{player.me ? ' · siz' : ''}{player.wins ? ` 🏆${player.wins}` : ''}</p>
           <div className="mt-1"><Lives lives={player.lives} max={maxLives} small /></div>
         </div>
       </div>
@@ -66,18 +67,16 @@ function PlayerTile({ player, maxLives, index, reveal }: { player: DuelPlayer; m
   );
 }
 
-function AvatarPicker({ value, onPick }: { value: string; onPick: (a: string) => void }) {
+export default function Duel() {
   return (
-    <div className="grid grid-cols-5 gap-2 sm:grid-cols-10" role="group" aria-label="Avatar seç">
-      {AVATARS.map((a) => (
-        <button key={a} type="button" aria-pressed={a === value} onClick={() => onPick(a)}
-          className={cx('grid aspect-square min-h-11 place-items-center rounded-2xl border text-2xl active:scale-95', a === value ? 'border-brand bg-brand-soft ring-2 ring-brand' : 'border-line bg-surface')}>{a}</button>
-      ))}
+    <div onPointerDown={unlockSound}>
+      <DuelGame />
+      <Tutorial />
     </div>
   );
 }
 
-export default function Duel() {
+function DuelGame() {
   useSeo('Bilik ruleti');
   const reduceMotion = useReducedMotion();
   const [params, setParams] = useSearchParams();
@@ -103,6 +102,7 @@ export default function Duel() {
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [aimRound, setAimRound] = useState(0);
+  const [sound, setSound] = useState(() => stored.get('duel-sound') !== 'off');
 
   useEffect(() => {
     if (guest) return;
@@ -113,6 +113,7 @@ export default function Duel() {
     if (!code) return null;
     try {
       const next = await duel.state(code);
+      if (!next?.status) return null; // otaq yenilənən an
       setState(next);
       setSyncError('');
       return next;
@@ -122,7 +123,7 @@ export default function Duel() {
     }
   }, [code, duel]);
 
-  // Oyun bitəndə sorğuları saxla; aktiv raundda sayğacı sinxron saxlamaq üçün 1 saniyəlik yenilə.
+  // Oyun bitəndən sonra da (seyrək) yoxla ki, hamı revanşa keçsin; aktiv raundda sayğacı sinxron saxlamaq üçün 1 saniyəlik yenilə.
   useEffect(() => {
     setState(null);
     setError('');
@@ -138,8 +139,7 @@ export default function Duel() {
       }
       const next = await refresh();
       if (!live) return;
-      if (next?.status === 'done') return;
-      const delay = next?.status === 'lobby' ? 1800 : 1000;
+      const delay = next?.status === 'done' ? 2500 : next?.status === 'lobby' ? 1800 : 1000;
       timer = window.setTimeout(loop, delay);
     };
     const onVisible = () => {
@@ -179,6 +179,16 @@ export default function Duel() {
   const aliveCount = sortedPlayers.filter((p) => p.lives > 0).length;
   const answeredAliveCount = sortedPlayers.filter((p) => p.lives > 0 && p.answered).length;
 
+  const phase = state ? `${state.status}-${state.round}` : '';
+  useEffect(() => {
+    if (state?.status === 'reveal' && me && (me.lives > 0 || me.hit)) playSound(me.hit ? 'bad' : 'good');
+    if (state?.status === 'done' && winner) playSound(winner.me ? 'win' : 'good');
+    // yalnız mərhələ dəyişəndə
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
+  const ticking = state?.status === 'question' && state.left > 0 && state.left <= 5 && !me?.answered ? state.left : 0;
+  useEffect(() => { if (ticking) playSound('tick'); }, [ticking]);
+
   if (loading) return null;
 
   if (guest && (!code || !ready)) return (
@@ -201,6 +211,7 @@ export default function Duel() {
       {error && <ErrorBanner>{error}</ErrorBanner>}
       <div className="relative isolate overflow-hidden rounded-3xl border border-line bg-surface p-5 shadow-card sm:p-8">
         <div className="pointer-events-none absolute -right-12 -top-16 -z-10 size-56 rounded-full bg-brand/10 blur-3xl" />
+        <div className="mb-5 sm:float-right sm:mb-0 sm:ml-6"><Wheel size={148} /></div>
         <div className="flex items-center gap-2 text-brand"><Swords className="size-5" /><span className="eyebrow">Bilik · Strategiya · Sağ qal</span></div>
         <h2 className="mt-3 max-w-xl text-2xl font-black leading-tight text-ink sm:text-3xl">Bilik meydanında sonuncu qalan sən ol.</h2>
         <p className="mt-2 max-w-xl text-sm leading-6 text-muted">2–16 nəfər eyni suallara cavab verir. Səhv cavab can aparır. Vaxt bitməmiş qərarını ver, rəqiblərini geridə qoy.</p>
@@ -248,6 +259,10 @@ export default function Duel() {
     <div className="duel-page mx-auto max-w-5xl space-y-4 pb-8 sm:space-y-5">
       <header className="duel-arena flex items-center justify-between gap-3 rounded-2xl p-3 sm:p-4">
         <div className="relative z-10 min-w-0"><p className="eyebrow flex items-center gap-1.5"><span className="duel-live-dot" /> BİLİK MEYDANI</p><h1 className="mt-1 truncate text-xl font-black text-ink sm:text-2xl">Bilik ruleti</h1></div>
+        <button type="button" aria-pressed={sound} aria-label="Səs" onClick={() => { stored.set('duel-sound', sound ? 'off' : 'on'); setSound(!sound); }}
+          className="relative z-10 ml-auto grid size-11 shrink-0 place-items-center rounded-xl border border-line bg-surface/90 text-muted">
+          {sound ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
+        </button>
         <div className="relative z-10 flex shrink-0 items-center gap-2 rounded-xl border border-line bg-surface/90 px-3 py-2"><span className="text-[10px] font-bold tracking-wider text-muted">LOBİ</span><span className="duel-lobby-code font-mono text-sm font-black text-ink">{state.code}</span></div>
       </header>
 
@@ -257,9 +272,8 @@ export default function Duel() {
         <>
           <Card className="relative isolate overflow-hidden p-5 text-center sm:p-7">
             <div className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-32 bg-gradient-to-b from-brand/10 to-transparent" />
-            <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-brand-soft text-brand"><Users className="size-7" /></div>
-            <p className="mt-3 text-xs font-bold tracking-[0.16em] text-brand">DÖYÜŞƏ HAZIRLAŞ</p>
-            <h2 className="mt-1 text-2xl font-black text-ink">Oyunçular toplanır</h2>
+            <Wheel size={104} />
+            <h2 className="mt-3 text-2xl font-black text-ink">Oyunçular toplanır</h2>
             <p className="mt-2 text-sm text-muted">Dostlarına kodu göndər. Ən azı 2 oyunçu qoşulanda başlaya bilərsiniz.</p>
             <button type="button" onClick={copyLink} className="mx-auto mt-5 flex min-h-14 w-full max-w-sm items-center justify-between gap-3 rounded-2xl border border-dashed border-brand/50 bg-brand-soft/50 px-4 text-left active:scale-[0.99]">
               <span><span className="block text-[10px] font-bold tracking-widest text-muted">LOBİ KODU</span><span className="font-mono text-2xl font-black tracking-[0.2em] text-ink">{state.code}</span></span>
@@ -267,8 +281,8 @@ export default function Duel() {
             </button>
             <div className="mt-4 flex items-center justify-center gap-2 text-sm font-semibold text-muted"><Users className="size-4" /> {sortedPlayers.length}/16 oyunçu</div>
             {state.host ? <Button className="mt-5 w-full sm:w-auto" size="lg" disabled={sortedPlayers.length < 2} loading={busy} onClick={() => run(() => duel.start(code))}> <Zap className="size-4" /> Oyunu başlat</Button> : <p className="mt-5 flex items-center justify-center gap-2 text-sm text-muted"><LockKeyhole className="size-4" /> Oyunu lobbi sahibi başladacaq</p>}
+            <div className="mt-4"><AvatarPicker value={me?.avatar ?? avatar} onPick={pickAvatar} /></div>
           </Card>
-          <Card className="space-y-3 p-4"><h3 className="font-bold text-ink">Avatarını seç</h3><AvatarPicker value={avatar} onPick={pickAvatar} /></Card>
           <section className="space-y-3"><div className="flex items-center justify-between"><h3 className="font-bold text-ink">Lobbidə olanlar</h3><span className="text-xs text-muted">{sortedPlayers.length} iştirakçı</span></div><div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{sortedPlayers.map((p, i) => <PlayerTile key={`${p.name}-${i}`} player={p} maxLives={state.maxLives} index={i} reveal={false} />)}</div></section>
         </>
       )}
@@ -279,16 +293,17 @@ export default function Duel() {
             <div className="min-w-0">
               <p className="duel-round-kicker text-[10px] font-bold tracking-[0.15em] text-muted">RAUND {state.round}</p>
               <p className="mt-1 text-sm font-bold text-ink">{aliveCount} oyunçu mübarizədədir</p>
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label="Raund vaxtı" aria-valuemin={0} aria-valuemax={me?.power === 'time' ? 30 : 20} aria-valuenow={status === 'question' ? state.left : 0}>
-                <div className="h-full rounded-full bg-brand transition-all duration-700" style={{ width: `${progress}%` }} />
-              </div>
               <p className="mt-1.5 text-[11px] font-semibold text-muted" aria-live="polite">
                 {isReveal ? 'Raundun nəticələri' : `${answeredAliveCount}/${aliveCount} oyunçu cavab verib`}
               </p>
             </div>
             <div className="flex flex-col items-center gap-1.5">
-              <div className={cx('grid size-[68px] place-items-center rounded-2xl border-2', status === 'question' && state.left <= 5 ? 'duel-timer-critical border-danger bg-danger-soft text-danger' : 'border-brand/30 bg-brand-soft text-brand')} role="timer" aria-label={status === 'question' ? `Cavab üçün ${state.left} saniyə qalıb` : 'Raund başa çatıb'}>
-                <div className="text-center"><Clock3 className="mx-auto size-4" /><span className="font-mono text-xl font-black tabular-nums">{status === 'question' ? state.left : '✓'}</span><span className="block text-[9px] font-bold">{status === 'question' ? 'SAN' : 'BİTDİ'}</span></div>
+              <div className={cx('relative grid size-[68px] place-items-center rounded-full', status === 'question' && state.left <= 5 ? 'duel-timer-critical text-danger' : 'text-brand')} role="timer" aria-label={status === 'question' ? `Cavab üçün ${state.left} saniyə qalıb` : 'Raund başa çatıb'}>
+                <svg className="duel-ring absolute inset-0 -rotate-90" viewBox="0 0 68 68" aria-hidden="true">
+                  <circle cx="34" cy="34" r="30" stroke="currentColor" opacity=".18" />
+                  <circle key={state.round} className="value" cx="34" cy="34" r="30" pathLength={100} strokeDasharray="100" strokeDashoffset={status === 'question' ? 100 - progress : 0} />
+                </svg>
+                <span className="font-mono text-2xl font-black tabular-nums">{status === 'question' ? state.left : '✓'}</span>
               </div>
               {status === 'question' && state.left <= 5 && (
                 <span className="duel-last-seconds text-[9px] font-black tracking-wide text-danger" aria-live="polite">SON SANİYƏLƏR</span>
@@ -296,8 +311,9 @@ export default function Duel() {
             </div>
           </section>
 
-          <Card className="duel-question-card relative isolate overflow-hidden p-4 sm:p-7" aria-live="polite">
+          <Card className={cx('duel-question-card relative isolate overflow-hidden p-4 sm:p-7', isReveal && me?.hit && 'duel-shake')} aria-live="polite">
             <div className="duel-question-glow" />
+            {status === 'question' && <RoundIntro key={state.round} round={state.round} />}
             <div className="flex items-center justify-between gap-2"><span className="rounded-full bg-surface-2 px-3 py-1 text-[10px] font-bold tracking-widest text-muted">SUAL {state.round}</span><span className={cx('rounded-full px-3 py-1 text-[10px] font-bold', isReveal ? 'bg-accent-soft text-accent' : 'bg-warn-soft text-warn')}>{isReveal ? 'RAUND NƏTİCƏSİ' : 'CAVABINI SEÇ'}</span></div>
             <h2 className="duel-question-title mt-5 text-xl font-extrabold leading-snug text-ink sm:mt-6 sm:text-2xl">{question.q}</h2>
             {status === 'question' && me && me.lives > 0 && (
@@ -388,6 +404,7 @@ export default function Duel() {
                 ) : null}
             </AnimatePresence>
           </Card>
+          {isReveal && me && (me.lives > 0 || me.hit) && <ResultBurst key={state.round} lost={me.hit ? me.lost : 0} />}
 
           <section className="space-y-3">
             <div className="flex items-center justify-between gap-2"><h3 className="font-bold text-ink">Oyunçular</h3><span className="text-xs text-muted">{aliveCount}/{sortedPlayers.length} sağ qalıb</span></div>
@@ -399,14 +416,33 @@ export default function Duel() {
       {status === 'done' && (
         <Card className="relative isolate overflow-hidden p-6 text-center sm:p-10">
           <div className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-40 bg-gradient-to-b from-warn/15 to-transparent" />
-          <div className="duel-win-emblem mx-auto grid size-20 place-items-center rounded-3xl bg-warn-soft text-warn">{winner ? <Crown className="size-10" /> : <Shield className="size-10" />}</div>
-          <p className="duel-victory-kicker mt-4 text-[10px] font-black tracking-[0.2em] text-warn">OYUN BAŞA ÇATDI</p>
+          {winner?.me && <Confetti />}
+          {winner ? (
+            <div className="duel-champion mx-auto w-fit">
+              <Crown className="mx-auto size-10 text-warn" aria-hidden />
+              <div className="grid size-24 place-items-center rounded-full border-4 border-warn bg-warn-soft text-5xl" aria-hidden="true">{winner.avatar ?? playerAvatar(winner.name)}</div>
+            </div>
+          ) : <div className="duel-win-emblem mx-auto grid size-20 place-items-center rounded-3xl bg-warn-soft text-warn"><Shield className="size-10" /></div>}
           <h2 className="mt-2 text-3xl font-black text-ink">{winner ? (winner.me ? 'Meydanda sən qaldın!' : `${winner.name} qalib gəldi!`) : 'Bu dəfə qalib yoxdur'}</h2>
-          <p className="mx-auto mt-2 max-w-sm text-sm text-muted">{winner ? (winner.me ? 'Rəqiblərini geridə qoydun. Qələbən hesabına əlavə edildi.' : 'Bu dəfə alınmadı. Yeni oyunda revanş al.') : 'Bütün oyunçular eyni raundda mübarizəni dayandırdı.'}</p>
+          <p className="mx-auto mt-2 max-w-sm text-sm text-muted">{winner ? (winner.me ? 'Rəqiblərini geridə qoydun. Qələbən hesabına əlavə edildi.' : 'Bu dəfə alınmadı. Revanş vaxtıdır.') : 'Bütün oyunçular eyni raundda mübarizəni dayandırdı.'}</p>
           {!guest && winner?.me && state.xp > 0 && <div className="mx-auto mt-5 inline-flex items-center gap-2 rounded-2xl bg-brand-soft px-5 py-3 text-brand"><Sparkles className="size-5" /><span className="text-2xl font-black">+{state.xp} XP</span></div>}
           {!guest && winner?.me && state.xp === 0 && <p className="mt-3 text-xs text-muted">XP yazılmadı: gündəlik limit dolub və ya rəqiblər qonaq idi.</p>}
           {state.bonus > 0 && <p className="mt-3 text-sm font-bold text-brand">🎲 Risk bonusu: +{state.bonus} XP</p>}
-          <div className="mx-auto mt-6 max-w-sm"><Button className="w-full" size="lg" onClick={() => setParams({})}>Yeni oyun yarat</Button></div>
+          <ol className="mx-auto mt-5 max-w-sm space-y-1.5 text-left" aria-label="Bu otaqda qələbələr">
+            {sortedPlayers.map((p) => ({ ...p, total: (p.wins ?? 0) + (p.winner ? 1 : 0) })).sort((x, y) => y.total - x.total).map((p, i) => (
+              <li key={p.seat} className={cx('duel-pop flex items-center gap-3 rounded-xl px-3 py-2', p.me ? 'bg-brand-soft' : 'bg-surface-2')} style={{ animationDelay: `${i * 0.08}s` }}>
+                <span className="text-xl" aria-hidden="true">{p.avatar ?? playerAvatar(p.name)}</span>
+                <span className="min-w-0 flex-1 truncate text-sm font-bold text-ink">{p.name}</span>
+                <span className="text-sm font-black text-ink">🏆 {p.total}</span>
+              </li>
+            ))}
+          </ol>
+          <div className="mx-auto mt-6 max-w-sm space-y-2">
+            {state.host
+              ? <Button className="w-full" size="lg" loading={busy} onClick={() => run(async () => { setAimRound(0); await duel.rematch(code); await refresh(); })}><RotateCcw className="size-4" /> Eyni otaqda yenidən oyna</Button>
+              : <p className="text-sm font-semibold text-muted" role="status"><span className="duel-bob mr-1 inline-block">⏳</span> Otaqda qal. Sahib yeni oyun açanda avtomatik keçəcəksən.</p>}
+            <Button className="w-full" variant="ghost" onClick={leave}>Otaqdan çıx</Button>
+          </div>
         </Card>
       )}
 
