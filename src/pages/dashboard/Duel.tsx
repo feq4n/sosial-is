@@ -8,8 +8,9 @@ import {
 import { Button, Card, cx, ErrorBanner, PageHeader, SelectField, TextField } from '@/components/ui';
 import { useSeo } from '@/hooks/useSeo';
 import { letterOf } from '@/lib/quiz';
-import { duel, type DuelState, type DuelPlayer, type DuelPower } from '@/services/duel';
+import { AVATARS, duelClient, stored, type DuelState, type DuelPlayer, type DuelPower } from '@/services/duel';
 import { listBanks, type Bank } from '@/services/quiz';
+import { useAuth } from '@/context/AuthContext';
 import './duel-mobile.css';
 
 const message = (e: unknown) => (e as { message?: string })?.message ?? 'Xəta baş verdi';
@@ -22,12 +23,11 @@ const POWERS: { id: DuelPower; icon: string; label: string; info: string }[] = [
   { id: 'aim', icon: '🎯', label: 'Nişan', info: 'Rəqib səhv etsə: ona +1 zərər. Düz tapsa: sənə -1 can. Hamı görür' },
 ];
 
-// Ad əsasında sabit avatar: oyunçunun siyahıdakı yeri dəyişəndə görünüşü dəyişmir.
-const PLAYER_AVATARS = ['🦊', '🐺', '🐻', '🦉', '🐯', '🐸', '🐙', '🦈'];
+// Seçim edilməyibsə, ada görə sabit avatar.
 function playerAvatar(name: string) {
   let hash = 0;
   for (let i = 0; i < name.length; i += 1) hash = (hash * 31 + name.charCodeAt(i)) | 0;
-  return PLAYER_AVATARS[Math.abs(hash) % PLAYER_AVATARS.length];
+  return AVATARS[Math.abs(hash) % AVATARS.length];
 }
 
 function Lives({ lives, max, small = false }: { lives: number; max: number; small?: boolean }) {
@@ -52,7 +52,7 @@ function PlayerTile({ player, maxLives, index, reveal }: { player: DuelPlayer; m
       {player.winner && <Crown className="absolute right-2 top-2 size-4 text-warn" aria-label="Qalib" />}
       <div className="flex items-center gap-2">
         <div className={cx('duel-player-avatar grid size-9 shrink-0 place-items-center rounded-xl text-lg', player.me ? 'is-me' : 'bg-surface-2')} aria-hidden="true">
-          {playerAvatar(player.name || String(index + 1))}
+          {player.avatar ?? playerAvatar(player.name || String(index + 1))}
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs font-bold text-ink">{player.name}{player.me ? ' · siz' : ''}</p>
@@ -66,11 +66,33 @@ function PlayerTile({ player, maxLives, index, reveal }: { player: DuelPlayer; m
   );
 }
 
+function AvatarPicker({ value, onPick }: { value: string; onPick: (a: string) => void }) {
+  return (
+    <div className="grid grid-cols-5 gap-2 sm:grid-cols-10" role="group" aria-label="Avatar seç">
+      {AVATARS.map((a) => (
+        <button key={a} type="button" aria-pressed={a === value} onClick={() => onPick(a)}
+          className={cx('grid aspect-square min-h-11 place-items-center rounded-2xl border text-2xl active:scale-95', a === value ? 'border-brand bg-brand-soft ring-2 ring-brand' : 'border-line bg-surface')}>{a}</button>
+      ))}
+    </div>
+  );
+}
+
 export default function Duel() {
   useSeo('Bilik ruleti');
   const reduceMotion = useReducedMotion();
   const [params, setParams] = useSearchParams();
   const code = params.get('c')?.toUpperCase() ?? '';
+  const { user, loading } = useAuth();
+  const guest = !user;
+  const duel = useMemo(() => duelClient(guest), [guest]);
+  const [name, setName] = useState(() => stored.get('duel-guest-name'));
+  const [ready, setReady] = useState(false);
+  const [avatar, setAvatar] = useState(() => stored.get('duel-avatar'));
+  const pickAvatar = (a: string) => {
+    setAvatar(a);
+    stored.set('duel-avatar', a);
+    if (code && (!guest || ready)) void duel.avatar(code, a).catch((e) => setError(message(e)));
+  };
   const [state, setState] = useState<DuelState | null>(null);
   const [banks, setBanks] = useState<Bank[]>([]);
   const [bank, setBank] = useState('');
@@ -83,8 +105,9 @@ export default function Duel() {
   const [aimRound, setAimRound] = useState(0);
 
   useEffect(() => {
+    if (guest) return;
     listBanks().then((list) => { setBanks(list); setBank((b) => b || (list[0]?.id ?? '')); }).catch((e) => setError(message(e)));
-  }, []);
+  }, [guest]);
 
   const refresh = useCallback(async () => {
     if (!code) return null;
@@ -97,14 +120,14 @@ export default function Duel() {
       setSyncError(message(e));
       return null;
     }
-  }, [code]);
+  }, [code, duel]);
 
   // Oyun bitəndə sorğuları saxla; aktiv raundda sayğacı sinxron saxlamaq üçün 1 saniyəlik yenilə.
   useEffect(() => {
     setState(null);
     setError('');
     setSyncError('');
-    if (!code) return;
+    if (!code || loading || (guest && !ready)) return;
     let live = true;
     let timer: number | undefined;
     let joining = true;
@@ -126,13 +149,16 @@ export default function Duel() {
       }
     };
     document.addEventListener('visibilitychange', onVisible);
-    duel.join(code).then(() => { joining = false; if (live) void loop(); }).catch((e) => { joining = false; if (live) setError(message(e)); });
+    duel.join(code).then(async () => {
+      const saved = stored.get('duel-avatar');
+      if (saved) await duel.avatar(code, saved).catch(() => {});
+      joining = false; if (live) void loop(); }).catch((e) => { joining = false; if (live) setError(message(e)); });
     return () => {
       live = false;
       if (timer) clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [code, refresh]);
+  }, [code, refresh, duel, loading, guest, ready]);
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true); setError('');
@@ -141,7 +167,7 @@ export default function Duel() {
   const leave = () => run(async () => { await duel.leave(code); setParams({}); });
   const copyLink = async () => {
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      await navigator.clipboard.writeText(`${window.location.origin}/d?c=${code}`);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch { setError('Linki köçürmək mümkün olmadı. Brauzer icazəsini yoxlayın.'); }
@@ -152,6 +178,22 @@ export default function Duel() {
   const winner = sortedPlayers.find((p) => p.winner);
   const aliveCount = sortedPlayers.filter((p) => p.lives > 0).length;
   const answeredAliveCount = sortedPlayers.filter((p) => p.lives > 0 && p.answered).length;
+
+  if (loading) return null;
+
+  if (guest && (!code || !ready)) return (
+    <div className="mx-auto max-w-xl space-y-5 pb-8">
+      <PageHeader title="Bilik ruleti" text="Adını yaz, avatarını seç və oyuna qoşul. Hesab lazım deyil." />
+      <Card className="space-y-4 p-4 sm:p-5">
+        <TextField label="Adın" value={name} maxLength={20} onChange={(e) => setName(e.target.value)} />
+        {!code && <TextField label="Lobbi kodu" value={typed} maxLength={6} autoCapitalize="characters" onChange={(e) => setTyped(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} />}
+        <AvatarPicker value={avatar} onPick={pickAvatar} />
+        <Button className="w-full" size="lg" disabled={name.trim().length < 2 || (!code && typed.length !== 6)}
+          onClick={() => { stored.set('duel-guest-name', name.trim()); setReady(true); if (!code) setParams({ c: typed }); }}>Oyuna qoşul</Button>
+        <p className="text-xs text-muted">Qonaqlar XP qazanmır.</p>
+      </Card>
+    </div>
+  );
 
   if (!code) return (
     <div className="mx-auto max-w-4xl space-y-5 pb-8">
@@ -183,7 +225,7 @@ export default function Duel() {
           <Button className="w-full" size="lg" variant="secondary" disabled={typed.length !== 6} onClick={() => setParams({ c: typed })}>Oyuna qoşul <ChevronRight className="size-4" /></Button>
         </Card>
       </div>
-      <div className="flex items-start gap-3 rounded-2xl bg-surface-2 p-4 text-sm text-muted"><Info className="mt-0.5 size-4 shrink-0" /><p>Oyun yalnız giriş etmiş istifadəçilər üçündür. Cavablar və raund nəticələri serverdə yoxlanılır.</p></div>
+      <div className="flex items-start gap-3 rounded-2xl bg-surface-2 p-4 text-sm text-muted"><Info className="mt-0.5 size-4 shrink-0" /><p>Lobbini hesabı olanlar yaradır, dəvət linki ilə qonaqlar da qoşula bilər. Cavablar və raund nəticələri serverdə yoxlanılır.</p></div>
     </div>
   );
 
@@ -226,6 +268,7 @@ export default function Duel() {
             <div className="mt-4 flex items-center justify-center gap-2 text-sm font-semibold text-muted"><Users className="size-4" /> {sortedPlayers.length}/16 oyunçu</div>
             {state.host ? <Button className="mt-5 w-full sm:w-auto" size="lg" disabled={sortedPlayers.length < 2} loading={busy} onClick={() => run(() => duel.start(code))}> <Zap className="size-4" /> Oyunu başlat</Button> : <p className="mt-5 flex items-center justify-center gap-2 text-sm text-muted"><LockKeyhole className="size-4" /> Oyunu lobbi sahibi başladacaq</p>}
           </Card>
+          <Card className="space-y-3 p-4"><h3 className="font-bold text-ink">Avatarını seç</h3><AvatarPicker value={avatar} onPick={pickAvatar} /></Card>
           <section className="space-y-3"><div className="flex items-center justify-between"><h3 className="font-bold text-ink">Lobbidə olanlar</h3><span className="text-xs text-muted">{sortedPlayers.length} iştirakçı</span></div><div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{sortedPlayers.map((p, i) => <PlayerTile key={`${p.name}-${i}`} player={p} maxLives={state.maxLives} index={i} reveal={false} />)}</div></section>
         </>
       )}
@@ -360,8 +403,8 @@ export default function Duel() {
           <p className="duel-victory-kicker mt-4 text-[10px] font-black tracking-[0.2em] text-warn">OYUN BAŞA ÇATDI</p>
           <h2 className="mt-2 text-3xl font-black text-ink">{winner ? (winner.me ? 'Meydanda sən qaldın!' : `${winner.name} qalib gəldi!`) : 'Bu dəfə qalib yoxdur'}</h2>
           <p className="mx-auto mt-2 max-w-sm text-sm text-muted">{winner ? (winner.me ? 'Rəqiblərini geridə qoydun. Qələbən hesabına əlavə edildi.' : 'Bu dəfə alınmadı. Yeni oyunda revanş al.') : 'Bütün oyunçular eyni raundda mübarizəni dayandırdı.'}</p>
-          {winner?.me && <div className="mx-auto mt-5 inline-flex items-center gap-2 rounded-2xl bg-brand-soft px-5 py-3 text-brand"><Sparkles className="size-5" /><span className="text-2xl font-black">+{state.xp} XP</span></div>}
-          {winner?.me && state.xp === 0 && <p className="mt-3 text-xs text-muted">Gündəlik XP limiti (5 qələbə) dolub.</p>}
+          {!guest && winner?.me && state.xp > 0 && <div className="mx-auto mt-5 inline-flex items-center gap-2 rounded-2xl bg-brand-soft px-5 py-3 text-brand"><Sparkles className="size-5" /><span className="text-2xl font-black">+{state.xp} XP</span></div>}
+          {!guest && winner?.me && state.xp === 0 && <p className="mt-3 text-xs text-muted">XP yazılmadı: gündəlik limit dolub və ya rəqiblər qonaq idi.</p>}
           {state.bonus > 0 && <p className="mt-3 text-sm font-bold text-brand">🎲 Risk bonusu: +{state.bonus} XP</p>}
           <div className="mx-auto mt-6 max-w-sm"><Button className="w-full" size="lg" onClick={() => setParams({})}>Yeni oyun yarat</Button></div>
         </Card>
