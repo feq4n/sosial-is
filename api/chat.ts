@@ -19,6 +19,8 @@
 
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const DEFAULT_MODEL = 'openai/gpt-oss-120b';
+// Groq limiti hər modeldə ayrıdır: əsas model doludursa, eyni açarla kiçik model cavab verir
+const BACKUP_MODEL = 'openai/gpt-oss-20b';
 
 // Limitlər (src/lib/chat.ts-dəki müştəri limitləri ilə uyğun saxlayın)
 const MAX_MESSAGE_CHARS = 2000;
@@ -361,6 +363,13 @@ async function askAny(list: Provider[], system: string, history: ChatMessage[], 
     result = await attempt(p, system, history, false, stream);
     if (result.ok) return result;
     if (Date.now() - started > 20_000) break;
+  }
+  if (!result.ok && result.code === 'busy') {
+    for (const key of new Set(list.filter((p) => p.base_url === GROQ_URL).map((p) => p.api_key))) {
+      if (Date.now() - started > 20_000) break;
+      const backup = await askGroq(key, system, history, GROQ_URL, BACKUP_MODEL, stream);
+      if (backup.ok) return backup;
+    }
   }
   return result;
 }

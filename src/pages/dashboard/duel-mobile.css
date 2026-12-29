@@ -1,0 +1,279 @@
+/* Bilik ruleti: mobile-first effects. Animate only transform/opacity for low-end devices. */
+.duel-page {
+  --duel-glow: color-mix(in srgb, var(--brand, #087a50) 18%, transparent);
+  isolation: isolate;
+}
+.duel-page .duel-arena {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--brand, #087a50) 24%, var(--line, #888));
+  background:
+    radial-gradient(ellipse at 12% 0%, var(--duel-glow), transparent 48%),
+    linear-gradient(145deg, var(--surface, #fff), var(--surface-2, #f5f5f5));
+}
+.duel-page .duel-arena::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: .22;
+  background: repeating-linear-gradient(135deg, transparent 0 22px, rgba(127,127,127,.07) 23px 24px);
+  mask-image: linear-gradient(to bottom right, black, transparent 75%);
+}
+.duel-page .duel-live-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 0 3px rgba(34,197,94,.13);
+}
+.duel-page .duel-question-card {
+  transform: translateZ(0);
+  contain: layout paint;
+}
+.duel-page .duel-question-card .duel-question-title {
+  text-wrap: pretty;
+}
+.duel-page .duel-answer {
+  position: relative;
+  overflow: hidden;
+  min-height: 66px;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: transform 150ms ease, border-color 150ms ease, background-color 150ms ease;
+}
+.duel-page .duel-answer:active:not(:disabled) { transform: scale(.975); }
+.duel-page .duel-answer:disabled { opacity: 1; }
+.duel-page .duel-answer:not(:disabled)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(110deg, transparent 25%, rgba(255,255,255,.13) 48%, transparent 70%);
+  transform: translateX(-120%);
+  transition: transform 500ms ease;
+}
+.duel-page .duel-answer:not(:disabled):active::after { transform: translateX(120%); }
+.duel-page .duel-player-tile {
+  min-height: 90px;
+  transform: translateZ(0);
+  transition: border-color 180ms ease, opacity 180ms ease, transform 180ms ease;
+}
+.duel-page .duel-player-tile[data-me="true"] { box-shadow: inset 0 0 0 1px var(--duel-glow); }
+.duel-page .duel-player-tile[data-eliminated="true"] { opacity: .48; }
+.duel-page .duel-timer-critical { animation: duel-timer-pulse 850ms ease-in-out infinite alternate; }
+.duel-page .duel-reveal { animation: duel-reveal-in 260ms ease-out both; }
+.duel-page .duel-win-emblem { animation: duel-win-pop 420ms cubic-bezier(.2,.8,.2,1) both; }
+.duel-page .duel-lobby-code { letter-spacing: .22em; font-variant-numeric: tabular-nums; }
+@keyframes duel-timer-pulse { from { transform: scale(1); } to { transform: scale(1.055); } }
+@keyframes duel-reveal-in { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes duel-win-pop { 0% { opacity: 0; transform: scale(.72) rotate(-8deg); } 70% { opacity: 1; transform: scale(1.08) rotate(2deg); } 100% { transform: scale(1) rotate(0); } }
+@media (max-width: 420px) {
+  .duel-page { padding-bottom: max(1.25rem, env(safe-area-inset-bottom)); }
+  .duel-page .duel-answer { min-height: 68px; padding-block: .85rem; }
+  .duel-page .duel-player-tile { padding: .65rem; min-height: 84px; }
+  .duel-page .duel-question-title { font-size: clamp(1.08rem, 5vw, 1.35rem); line-height: 1.38; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .duel-page *, .duel-page *::before, .duel-page *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+}
+
+.duel-page .duel-question-glow { position:absolute; right:-3rem; top:-3rem; width:12rem; height:12rem; pointer-events:none; background:radial-gradient(circle, var(--duel-glow), transparent 68%); }
+
+
+/* Mobile polish pass: richer atmosphere with CSS-only effects (no canvas/WebGL). */
+.duel-page .duel-arena,
+.duel-page .duel-question-card {
+  isolation: isolate;
+}
+.duel-page .duel-arena::before {
+  content: "";
+  position: absolute;
+  inset: -45% auto auto -18%;
+  width: 58%;
+  aspect-ratio: 1;
+  border: 1px solid color-mix(in srgb, var(--brand, #087a50) 18%, transparent);
+  border-radius: 999px;
+  box-shadow:
+    0 0 0 18px color-mix(in srgb, var(--brand, #087a50) 4%, transparent),
+    0 0 0 38px color-mix(in srgb, var(--brand, #087a50) 3%, transparent);
+  pointer-events: none;
+  z-index: -1;
+}
+.duel-page .duel-question-card {
+  border-color: color-mix(in srgb, var(--brand, #087a50) 22%, var(--line, #888));
+  box-shadow: 0 12px 34px rgba(0, 0, 0, .055);
+}
+.duel-page .duel-answer {
+  will-change: transform;
+  backface-visibility: hidden;
+}
+.duel-page .duel-answer[aria-pressed="true"]:not(:disabled) {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand, #087a50) 18%, transparent);
+}
+.duel-page .duel-answer:focus-visible,
+.duel-page button:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--brand, #087a50) 68%, white);
+  outline-offset: 3px;
+}
+.duel-page .duel-player-tile[data-me="true"] {
+  position: relative;
+  overflow: hidden;
+}
+.duel-page .duel-player-tile[data-me="true"]::after {
+  content: "SİZ";
+  position: absolute;
+  right: .55rem;
+  bottom: .55rem;
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: .12em;
+  color: var(--brand, #087a50);
+  opacity: .65;
+}
+.duel-page .duel-player-tile[data-eliminated="true"] {
+  filter: grayscale(.72);
+}
+.duel-page .duel-player-tile[data-eliminated="false"]:not([data-me="true"]):hover {
+  transform: translateY(-2px);
+}
+.duel-page .duel-win-emblem {
+  position: relative;
+  box-shadow: 0 0 0 8px color-mix(in srgb, var(--warn, #d99a21) 8%, transparent),
+              0 0 0 18px color-mix(in srgb, var(--warn, #d99a21) 4%, transparent);
+}
+.duel-page .duel-reveal {
+  border: 1px solid color-mix(in srgb, var(--brand, #087a50) 12%, var(--line, #888));
+}
+.duel-page .duel-timer-critical {
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--danger, #dc3545) 10%, transparent);
+}
+@media (max-width: 640px) {
+  .duel-page {
+    padding-inline: 0;
+  }
+  .duel-page .duel-arena {
+    border-radius: 1.15rem;
+  }
+  .duel-page .duel-question-card {
+    border-radius: 1.25rem;
+  }
+  .duel-page .duel-answer {
+    min-height: 72px;
+    border-radius: 1.1rem;
+    padding-inline: .9rem;
+  }
+  .duel-page .duel-player-tile {
+    border-radius: 1rem;
+  }
+}
+@media (hover: none) {
+  .duel-page .duel-player-tile[data-eliminated="false"]:not([data-me="true"]):hover {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .duel-page .duel-arena::before {
+    display: none;
+  }
+  .duel-page .duel-answer {
+    will-change: auto;
+  }
+}
+
+/* Player identity + restrained round/victory feedback. All effects are CSS-only. */
+.duel-page .duel-player-avatar {
+  border: 1px solid color-mix(in srgb, var(--brand, #087a50) 18%, var(--line, #888));
+  background: color-mix(in srgb, var(--brand, #087a50) 8%, var(--surface, #fff));
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .045);
+  line-height: 1;
+}
+.duel-page .duel-player-avatar.is-me {
+  border-color: color-mix(in srgb, var(--brand, #087a50) 42%, transparent);
+  background: var(--brand-soft, #e5f5ed);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand, #087a50) 9%, transparent);
+}
+.duel-page .duel-round-kicker {
+  animation: duel-round-arrive .28s ease-out both;
+}
+.duel-page .duel-victory-kicker {
+  animation: duel-round-arrive .38s ease-out both;
+}
+.duel-page .duel-win-emblem { position: relative; }
+.duel-page .duel-win-emblem::before,
+.duel-page .duel-win-emblem::after {
+  content: "";
+  position: absolute;
+  inset: -1.1rem;
+  border: 1px solid color-mix(in srgb, var(--warn, #d99a21) 28%, transparent);
+  border-radius: 1.5rem;
+  pointer-events: none;
+  transform: rotate(12deg);
+}
+.duel-page .duel-win-emblem::after {
+  inset: -1.55rem;
+  opacity: .5;
+  transform: rotate(-12deg);
+}
+@keyframes duel-round-arrive {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .duel-page .duel-round-kicker,
+  .duel-page .duel-victory-kicker { animation: none; }
+}
+
+/* Round clarity: answer count and calm waiting feedback. */
+.duel-page .duel-waiting-state {
+  border: 1px solid color-mix(in srgb, var(--brand, #087a50) 18%, transparent);
+}
+.duel-page .duel-waiting-icon {
+  animation: duel-waiting-breathe 1.8s ease-in-out infinite;
+}
+.duel-page .duel-waiting-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+}
+.duel-page .duel-waiting-pips i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: .35;
+  animation: duel-waiting-dot 1s ease-in-out infinite;
+}
+.duel-page .duel-waiting-pips i:nth-child(2) { animation-delay: .14s; }
+.duel-page .duel-waiting-pips i:nth-child(3) { animation-delay: .28s; }
+@keyframes duel-waiting-breathe { 50% { transform: scale(1.045); } }
+@keyframes duel-waiting-dot { 50% { opacity: .95; transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) {
+  .duel-page .duel-waiting-icon,
+  .duel-page .duel-waiting-pips i { animation: none; }
+}
+
+/* Final seconds: clear urgency without heavy visual effects. */
+.duel-page .duel-last-seconds {
+  animation: duel-last-seconds-pulse .85s ease-in-out infinite alternate;
+}
+@keyframes duel-last-seconds-pulse {
+  to { opacity: .55; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .duel-page .duel-last-seconds { animation: none; }
+}
+
+/* Reveal phase: make the learning outcome easy to scan on narrow screens. */
+.duel-page .duel-reveal {
+  border: 1px solid color-mix(in srgb, var(--success, #16834a) 20%, transparent);
+}
+.duel-page .duel-reveal > div { min-width: 0; }
+.duel-page .duel-reveal p { overflow-wrap: anywhere; }

@@ -12,4 +12,5 @@ psql -v ON_ERROR_STOP=1 -d "$DB" -f "$HERE/rls_smoke.sql" 2>&1 | grep -E "PASS|F
 psql -v ON_ERROR_STOP=1 -d "$DB" -f "$HERE/exams_smoke.sql" 2>&1 | grep -E "PASS|FAIL|ERROR"
 psql -v ON_ERROR_STOP=1 -d "$DB" -f "$HERE/item_analysis_smoke.sql" 2>&1 | grep -E "PASS|FAIL|ERROR"
 psql -v ON_ERROR_STOP=1 -d "$DB" -f "$HERE/ai_status_smoke.sql" 2>&1 | grep -E "PASS|FAIL|ERROR"
+psql -v ON_ERROR_STOP=1 -d "$DB" -f "$HERE/duel_smoke.sql" 2>&1 | grep -E "PASS|FAIL|ERROR"
 psql -q -d postgres -c "drop database if exists ${DB}"

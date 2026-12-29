@@ -20,7 +20,14 @@ export function QuizTutor({ question: x }: { question: Question }) {
     if (saved) { setReply(saved); setBusy(false); return; }
     try {
       const clean = (t: string) => t.replace(/<br\s*\/?>/gi, ' · ');
-      const answer = clean((await sendQuizHelp({ kind, id: qkey(x), guest: token }, (t) => setReply(clean(t)))).reply);
+      const send = () => sendQuizHelp({ kind, id: qkey(x), guest: token }, (t) => setReply(clean(t)));
+      // Xidmət məşğuldursa, istifadəçini narahat etmədən bir dəfə də yoxlayırıq
+      const result = await send().catch(async (e: unknown) => {
+        if ((e as { code?: string } | null)?.code !== 'busy') throw e;
+        await new Promise((r) => setTimeout(r, 4000));
+        return send();
+      });
+      const answer = clean(result.reply);
       if (kind === 'explain') writeCache(cacheKey, answer);
       setReply(answer);
     }

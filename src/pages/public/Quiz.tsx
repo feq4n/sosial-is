@@ -107,6 +107,23 @@ const letter = (n: number, on: boolean) => (
 const bar = (value: number, total: number) => (
   <div aria-hidden className="h-1.5 overflow-hidden rounded-full bg-line"><div className="h-full rounded-full bg-brand transition-[width]" style={{ width: `${(value / total) * 100}%` }} /></div>
 );
+/** Test rejimi: sayt menyuları gizlənir, ekranda yalnız test qalır. */
+function FocusScreen({ big, children }: { big: boolean; children: React.ReactNode }) {
+  useEffect(() => {
+    const root = document.getElementById('root');
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    root?.setAttribute('inert', '');
+    return () => { document.body.style.overflow = overflow; root?.removeAttribute('inert'); };
+  }, []);
+  return createPortal(
+    <div id="qz-focus" role="dialog" aria-modal="true" aria-label="Test" className="fixed inset-0 z-[60] overflow-y-auto overscroll-contain bg-bg text-ink">
+      <div className="mx-auto grid w-full max-w-3xl gap-3 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(.75rem,env(safe-area-inset-top))]" style={{ zoom: big ? 1.2 : 1 }}>{children}</div>
+    </div>, document.body);
+}
+/** Yeni suala keçəndə ekran yuxarıdan başlayır. */
+const toTop = () => document.getElementById('qz-focus')?.scrollTo?.(0, 0);
+
 interface Props { mode: Mode; list: Question[]; stats: Stats; update: (fn: (s: Stats) => Stats) => void; onRetry: (list: Question[]) => void }
 
 interface SavedSession { mode: Mode; queue: Question[]; i: number; score: number; mistakes: Question[] }
@@ -126,6 +143,7 @@ function Session({ mode, list, stats, update, onRetry, store, saved }: Props & {
   const [end] = useState(() => Date.now() + limit * 1000);
   const [left, setLeft] = useState(limit);
   const x = queue[i];
+  useEffect(toTop, [i]);
   const card = mode === 'cards';
   const over = !x || left === 0 || (mode === 'lives' && mistakes.length >= 3);
   // Vaxtlı rejimdən başqa gedişat saxlanılır
@@ -200,7 +218,7 @@ function Session({ mode, list, stats, update, onRetry, store, saved }: Props & {
       {card && pick === undefined && <Button onClick={() => setPick(0)}>Cavabı göstər</Button>}
       {pick !== undefined && <QuizTutor key={i} question={x} />}
       {pick !== undefined && <QuizReport key={`r${i}`} id={qkey(x)} question={x.q} />}
-      {pick !== undefined && !card && <Button onClick={next}>Növbəti</Button>}
+      {pick !== undefined && !card && <div className="qz-moves"><Button className="w-full" onClick={next}>Növbəti</Button></div>}
       {pick !== undefined && card && (
         <div className="grid grid-cols-2 gap-2">
           <Button variant="secondary" onClick={() => grade(false)}>Bilmədim</Button>
@@ -225,6 +243,7 @@ function Exam({ mode, list, stats, update, onRetry, store, saved }: Props & { st
   const [left, setLeft] = useState(() => Math.max(0, Math.ceil((end - Date.now()) / 1000)));
   const [asking, setAsking] = useState(false);
   const [done, setDone] = useState(false);
+  useEffect(toTop, [i, done]);
   const finish = () => {
     if (done) return;
     setDone(true);
@@ -328,7 +347,7 @@ function Reader({ list: source }: { list: Question[] }) {
   const t = term.trim().toLocaleLowerCase('az');
   const found = list.filter((x) => [x.q, ...x.o].join(' ').toLocaleLowerCase('az').includes(t));
   const pages = Math.max(1, Math.ceil(found.length / PER_PAGE));
-  const go = (n: number) => { setPage(n); window.scrollTo({ top: 0 }); };
+  const go = (n: number) => { setPage(n); toTop(); };
   const pager = pages > 1 && (
     <nav aria-label="Səhifələr" className="flex items-center justify-between gap-2">
       <Button variant="secondary" aria-label="Əvvəlki səhifə" disabled={page === 0} onClick={() => go(page - 1)}>‹</Button>
@@ -390,7 +409,7 @@ function Match({ list, update }: Pick<Props, 'list' | 'update'>) {
           return <Button key={a} variant="secondary" disabled={used || sel === undefined} onClick={() => {
             const x = round.five[sel!]!;
             update((s) => record(s, qkey(x), x.o[x.c] === a, a));
-            if (x.o[x.c] === a) { setDone([...done, sel!]); setSel(undefined); } else setMiss(true);
+            if (x.o[x.c] === a) { setDone([...done, sel!]); setSel(undefined); setMiss(false); } else setMiss(true);
           }}>{a}</Button>;
         })}
       </div>
@@ -485,16 +504,14 @@ function Subject({ bank, userId, guest }: { bank: Bank; userId?: string; guest?:
   // Açıq sualda variantlı ekran olmur: köhnə yarımçıq gedişat da kart kimi açılır
   const mode: Mode | undefined = run && (open && run.mode !== 'ticket' && run.mode !== 'read' ? 'cards' : run.mode);
   if (run && mode) return (
-    <div style={{ zoom: big ? 1.2 : 1 }}>
-    <div className="grid gap-3">
+    <FocusScreen big={big}>
       <Button variant="secondary" onClick={() => setRun(undefined)}>Rejimlərə qayıt ({MODES[mode][0]})</Button>
       {mode === 'match' ? <Match key={run.n} list={run.list} update={setStats} />
         : mode === 'ticket' ? <QuizTicket key={run.n} list={run.list} update={setStats} store={`ticket:${key}`} />
         : mode === 'read' ? <Reader list={run.list} />
         : mode === 'real' || mode === 'exam' ? <Exam key={run.n} mode={mode} list={run.list} stats={stats} update={setStats} onRetry={retry} store={store} saved={run.saved} />
         : <Session key={run.n} mode={mode === 'star' || mode === 'wrong' ? (open ? 'cards' : 'learn') : mode} list={run.list} stats={stats} update={setStats} onRetry={retry} store={`session:${key}`} saved={run.session} />}
-    </div>
-    </div>
+    </FocusScreen>
   );
   const results = Object.entries(stats.results ?? {}) as [Mode, number][];
   return (
@@ -603,8 +620,8 @@ function Subject({ bank, userId, guest }: { bank: Bank; userId?: string; guest?:
       </section>
       ))}
       {createPortal(
-        <nav aria-label="Test bölmələri" className="qz-nav fixed inset-x-2 bottom-[max(.5rem,env(safe-area-inset-bottom))] z-40 grid grid-cols-5 rounded-3xl border border-line bg-surface p-1 shadow-lg md:hidden">
-          {TABS.map(([id, label, Icon]) => <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => { setTab(id); window.scrollTo?.(0, 0); }} className={cx('grid min-h-14 min-w-0 place-items-center rounded-2xl text-[10px] font-bold', tab === id ? 'bg-brand-dark text-white' : 'text-muted')}><Icon aria-hidden className="size-5" />{label}</button>)}
+        <nav aria-label="Test bölmələri" className="qz-nav fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 rounded-t-2xl border-t border-line bg-surface px-1 pt-1.5 pb-[max(.375rem,env(safe-area-inset-bottom))] shadow-lg md:hidden">
+          {TABS.map(([id, label, Icon]) => <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => { setTab(id); window.scrollTo?.(0, 0); }} className={cx('flex min-h-12 min-w-0 flex-col items-center gap-0.5 text-[11px] font-semibold', tab === id ? 'text-brand' : 'text-muted')}><span aria-hidden className={cx('grid h-7 w-12 place-items-center rounded-full transition-colors', tab === id && 'bg-brand-soft')}><Icon className="size-5" /></span><span className="max-w-full truncate">{label}</span></button>)}
         </nav>, document.body)}
     </div>
   );

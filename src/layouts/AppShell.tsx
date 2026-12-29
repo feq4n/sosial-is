@@ -30,7 +30,8 @@ function useMediaQuery(query: string) {
   );
 }
 
-const circle = 'relative grid size-11 shrink-0 place-items-center rounded-full border transition active:scale-95';
+const tabCls = 'flex min-h-12 w-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold transition active:scale-95 sm:w-20';
+const pill = (on: boolean) => cx('relative grid h-7 w-12 place-items-center rounded-full transition-colors', on && 'bg-brand-soft');
 
 export default function AppShell({ items, title, extra }: { items: NavItem[]; title: string; extra?: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -89,24 +90,30 @@ export default function AppShell({ items, title, extra }: { items: NavItem[]; ti
         </AnimatePresence>
       </main>
 
-      {/* Supabase tipli üzən dock: yuvarlaq düymələrdən ibarət kapsul */}
-      <nav aria-label={title} className="studio-bottom-nav pointer-events-none fixed inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 flex justify-center px-4">
-        <ul className="pointer-events-auto flex items-center gap-2 rounded-full border border-line bg-surface/90 p-2.5 shadow-pop backdrop-blur-md">
+      {/* Alt naviqasiya: telefonda tam en, geniş ekranda ortada panel */}
+      <nav aria-label={title} className="studio-bottom-nav pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center sm:bottom-4 sm:px-4">
+        <ul className="pointer-events-auto flex w-full items-stretch rounded-t-2xl border-t border-line bg-surface/95 px-1 pt-1.5 pb-[max(.375rem,env(safe-area-inset-bottom))] shadow-pop backdrop-blur-md sm:w-auto sm:gap-1 sm:rounded-2xl sm:border sm:p-1.5">
           {dockItems.map((i) => (
-            <li key={i.to} className="group/tip relative">
-              <NavLink to={i.to} end={i.end} aria-label={i.label}
-                className={({ isActive }) => cx(circle, isActive ? 'border-brand/50 bg-brand-soft text-brand' : 'border-line text-muted hover:bg-surface-2 hover:text-ink')}>
-                <span aria-hidden className="grid place-items-center">{i.icon}</span>
-                {!!i.badge && <span className="absolute -right-0.5 -top-0.5 grid min-w-4 place-items-center rounded-full bg-accent px-1 text-[0.6rem] font-bold leading-4 text-brand-ink ring-2 ring-surface">{i.badge}</span>}
+            <li key={i.to} className="min-w-0 flex-1 sm:flex-none">
+              <NavLink to={i.to} end={i.end} aria-label={i.label} className={({ isActive }) => cx(tabCls, isActive ? 'text-brand' : 'text-muted hover:text-ink')}>
+                {({ isActive }) => (<>
+                  <span aria-hidden className={pill(isActive)}>
+                    {i.icon}
+                    {!!i.badge && <span className="absolute -top-1 right-0 grid min-w-4 place-items-center rounded-full bg-accent px-1 text-[0.6rem] font-bold leading-4 text-brand-ink ring-2 ring-surface">{i.badge}</span>}
+                  </span>
+                  <span aria-hidden className="max-w-full truncate px-0.5">{i.label}</span>
+                </>)}
               </NavLink>
-              <span role="presentation" className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-3 hidden -translate-x-1/2 whitespace-nowrap rounded-md border border-line bg-surface px-2 py-1 text-xs font-semibold text-ink opacity-0 shadow-pop transition-opacity duration-150 group-hover/tip:opacity-100 lg:block">{i.label}</span>
             </li>
           ))}
-          <li className="relative">
+          <li className="min-w-0 flex-1 sm:flex-none">
             <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="dialog" aria-expanded={open} aria-label={t('shell.menu')}
-              className={cx(circle, open || moreActive ? 'border-brand/50 bg-brand-soft text-brand' : 'border-line text-muted hover:bg-surface-2 hover:text-ink')}>
-              <Ellipsis className="size-5" aria-hidden />
-              {moreBadge > 0 && <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-accent ring-2 ring-surface" />}
+              className={cx(tabCls, open || moreActive ? 'text-brand' : 'text-muted hover:text-ink')}>
+              <span aria-hidden className={pill(open || moreActive)}>
+                <Ellipsis className="size-5" />
+                {moreBadge > 0 && <span className="absolute -top-0.5 right-2 size-2.5 rounded-full bg-accent ring-2 ring-surface" />}
+              </span>
+              <span aria-hidden>Daha çox</span>
             </button>
           </li>
         </ul>

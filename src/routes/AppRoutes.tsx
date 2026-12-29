@@ -41,6 +41,7 @@ const Colloquium = lazy(() => import('@/pages/dashboard/Colloquium'));
 const SentMessages = lazy(() => import('@/pages/dashboard/SentMessages'));
 const Quiz = lazy(() => import('@/pages/public/Quiz'));
 const Quizzes = lazy(() => import('@/pages/dashboard/Quizzes'));
+const Duel = lazy(() => import('@/pages/dashboard/Duel'));
 const GuestExams = lazy(() => import('@/pages/public/GuestExams'));
 const AdminQuizzes = lazy(() => import('@/pages/admin/Quizzes'));
 const Exams = lazy(() => import('@/pages/dashboard/Exams'));
@@ -130,6 +131,7 @@ export default function AppRoutes() {
             <Route path="colloquium" element={<Colloquium />} />
             <Route path="exams" element={<Exams />} />
             <Route path="quizzes" element={<Quizzes />} />
+            <Route path="duel" element={<Duel />} />
             <Route path="forms" element={<StudentForms />} />
             <Route path="forms/:formId" element={<FormSubmission />} />
             <Route path="messages" element={<SentMessages />} />
