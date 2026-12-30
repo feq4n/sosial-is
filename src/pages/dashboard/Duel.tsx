@@ -3,26 +3,19 @@ import { useSearchParams } from 'react-router-dom';
 import { AnimatePresence, m, useReducedMotion } from 'motion/react';
 import {
   ArrowLeft, Check, CheckCircle2, ChevronRight, Clipboard, Crown, Heart,
-  Info, LockKeyhole, RotateCcw, Shield, Skull, Sparkles, Swords, Users, Volume2, VolumeX, X, Zap,
+  Info, Lock, LockKeyhole, RotateCcw, Shield, Skull, Sparkles, Swords, Users, Volume2, VolumeX, X, Zap,
 } from 'lucide-react';
 import { Button, Card, cx, ErrorBanner, PageHeader, SelectField, TextField } from '@/components/ui';
 import { useSeo } from '@/hooks/useSeo';
 import { letterOf } from '@/lib/quiz';
-import { AVATARS, duelClient, stored, type DuelState, type DuelPlayer, type DuelPower } from '@/services/duel';
+import { AVATARS, duelClient, stored, type DuelState, type DuelPlayer } from '@/services/duel';
 import { listBanks, type Bank } from '@/services/quiz';
 import { useAuth } from '@/context/AuthContext';
 import './duel-mobile.css';
-import { AvatarPicker, Confetti, playSound, ResultBurst, RoundIntro, Tutorial, unlockSound, Wheel } from './DuelFx';
+import { AvatarPicker, Confetti, playSound, ResultBurst, Countdown, RoundWheel, Danger, useDrop, Farewell, PowerFx, POWERS, Podium, PowerGuide, Tutorial, unlockSound, Wheel } from './DuelFx';
+import { podium, useDuelShow } from './duelShow';
 
 const message = (e: unknown) => (e as { message?: string })?.message ?? 'Xəta baş verdi';
-
-const POWERS: { id: DuelPower; icon: string; label: string; info: string }[] = [
-  { id: 'hint', icon: '🔍', label: 'İpucu', info: 'Rəqiblərin seçimini göstərir' },
-  { id: 'time', icon: '⏱️', label: '+10 san', info: 'Yalnız sənə əlavə vaxt' },
-  { id: 'risk', icon: '🎲', label: 'Risk', info: 'Düz: +10 XP, səhv: -2 can. Hamı görür' },
-  { id: 'shield', icon: '🛡️', label: 'Qorunma', info: 'Səhv cavab can aparmır. Gizlidir' },
-  { id: 'aim', icon: '🎯', label: 'Nişan', info: 'Rəqib səhv etsə: ona +1 zərər. Düz tapsa: sənə -1 can. Hamı görür' },
-];
 
 // Seçim edilməyibsə, ada görə sabit avatar.
 function playerAvatar(name: string) {
@@ -32,10 +25,14 @@ function playerAvatar(name: string) {
 }
 
 function Lives({ lives, max, small = false }: { lives: number; max: number; small?: boolean }) {
+  const from = useDrop(lives);
   return (
     <span className="flex items-center gap-0.5" aria-label={`${lives}/${max} can`}>
       {Array.from({ length: max }, (_, i) => (
-        <Heart key={i} aria-hidden className={cx(small ? 'size-3.5' : 'size-4', i < lives ? 'fill-danger text-danger' : 'text-muted/30')} />
+        <span key={i} className="relative inline-flex">
+          <Heart aria-hidden className={cx(small ? 'size-3.5' : 'size-4', i < lives ? 'fill-danger text-danger' : 'text-muted/30')} />
+          {i >= lives && i < from && ['is-left', 'is-right'].map((side) => <Heart key={side} aria-hidden className={cx('duel-shard absolute inset-0 fill-danger text-danger', side, small ? 'size-3.5' : 'size-4')} />)}
+        </span>
       ))}
     </span>
   );
@@ -43,17 +40,20 @@ function Lives({ lives, max, small = false }: { lives: number; max: number; smal
 
 function PlayerTile({ player, maxLives, index, reveal }: { player: DuelPlayer; maxLives: number; index: number; reveal: boolean }) {
   const eliminated = player.lives <= 0;
+  const justOut = useDrop(player.lives) > 0 && eliminated;
   return (
     <div className={cx(
       'duel-player-tile duel-pop relative min-w-0 rounded-2xl border p-3 transition-all',
       player.me ? 'border-brand/60 bg-brand-soft/70' : 'border-line bg-surface',
       player.hit && reveal && 'border-danger bg-danger-soft',
-      eliminated && 'opacity-45 grayscale',
+      eliminated && 'grayscale',
     )} data-me={player.me ? 'true' : 'false'} data-eliminated={eliminated ? 'true' : 'false'}>
       {player.winner && <Crown className="absolute right-2 top-2 size-4 text-warn" aria-label="Qalib" />}
       <div className="flex items-center gap-2">
         <div className={cx('duel-player-avatar grid size-9 shrink-0 place-items-center rounded-xl text-lg', player.me ? 'is-me' : 'bg-surface-2')} aria-hidden="true">
-          {player.avatar ?? playerAvatar(player.name || String(index + 1))}
+          {eliminated
+            ? <span className={cx('duel-ghost', justOut && 'is-new')}>👻<i>{player.avatar ?? playerAvatar(player.name || String(index + 1))}</i></span>
+            : player.avatar ?? playerAvatar(player.name || String(index + 1))}
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs font-bold text-ink">{player.name}{player.me ? ' · siz' : ''}{player.wins ? ` 🏆${player.wins}` : ''}</p>
@@ -102,6 +102,8 @@ function DuelGame() {
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [aimRound, setAimRound] = useState(0);
+  // Toxunan kimi kilid görünsün: serverin cavabını gözləmədən seçimi yadda saxlayırıq.
+  const [pending, setPending] = useState<{ round: number; i: number } | null>(null);
   const [sound, setSound] = useState(() => stored.get('duel-sound') !== 'off');
 
   useEffect(() => {
@@ -179,6 +181,8 @@ function DuelGame() {
   const aliveCount = sortedPlayers.filter((p) => p.lives > 0).length;
   const answeredAliveCount = sortedPlayers.filter((p) => p.lives > 0 && p.answered).length;
 
+  const show = useDuelShow(state);
+
   const phase = state ? `${state.status}-${state.round}` : '';
   useEffect(() => {
     if (state?.status === 'reveal' && me && (me.lives > 0 || me.hit)) playSound(me.hit ? 'bad' : 'good');
@@ -188,6 +192,8 @@ function DuelGame() {
   }, [phase]);
   const ticking = state?.status === 'question' && state.left > 0 && state.left <= 5 && !me?.answered ? state.left : 0;
   useEffect(() => { if (ticking) playSound('tick'); }, [ticking]);
+
+  const places = state?.status === 'done' ? podium(state, show.outs) : [];
 
   if (loading) return null;
 
@@ -200,7 +206,6 @@ function DuelGame() {
         <AvatarPicker value={avatar} onPick={pickAvatar} />
         <Button className="w-full" size="lg" disabled={name.trim().length < 2 || (!code && typed.length !== 6)}
           onClick={() => { stored.set('duel-guest-name', name.trim()); setReady(true); if (!code) setParams({ c: typed }); }}>Oyuna qoşul</Button>
-        <p className="text-xs text-muted">Qonaqlar XP qazanmır.</p>
       </Card>
     </div>
   );
@@ -236,7 +241,7 @@ function DuelGame() {
           <Button className="w-full" size="lg" variant="secondary" disabled={typed.length !== 6} onClick={() => setParams({ c: typed })}>Oyuna qoşul <ChevronRight className="size-4" /></Button>
         </Card>
       </div>
-      <div className="flex items-start gap-3 rounded-2xl bg-surface-2 p-4 text-sm text-muted"><Info className="mt-0.5 size-4 shrink-0" /><p>Lobbini hesabı olanlar yaradır, dəvət linki ilə qonaqlar da qoşula bilər. Cavablar və raund nəticələri serverdə yoxlanılır.</p></div>
+      <div className="flex items-start gap-3 rounded-2xl bg-surface-2 p-4 text-sm text-muted"><Info className="mt-0.5 size-4 shrink-0" /><p>Lobbini hesabı olanlar yaradır, dəvət linki ilə istənilən adam qoşula bilər. Cavablar və raund nəticələri serverdə yoxlanılır.</p></div>
     </div>
   );
 
@@ -251,7 +256,8 @@ function DuelGame() {
   const { status, question } = state;
   const targets = sortedPlayers.filter((p) => !p.me && p.lives > 0 && !p.answered);
   const aimers = sortedPlayers.filter((p) => me && p.aim === me.seat);
-  const answered = !!me?.answered;
+  const locked = pending?.round === state.round ? pending.i : null;
+  const answered = !!me?.answered || locked !== null;
   const isReveal = status === 'reveal';
   const progress = status === 'question' ? Math.max(0, Math.min(100, (state.left / (me?.power === 'time' ? 30 : 20)) * 100)) : 100;
 
@@ -267,6 +273,9 @@ function DuelGame() {
       </header>
 
       {(error || syncError) && <ErrorBanner>{error || syncError}</ErrorBanner>}
+      {(status === 'question' || isReveal) && me?.lives === 1 && <Danger />}
+      {show.ghosts.length > 0 && <Farewell ghosts={show.ghosts} />}
+      {show.intro && <Countdown avatars={sortedPlayers.map((p) => p.avatar ?? playerAvatar(p.name))} />}
 
       {status === 'lobby' && (
         <>
@@ -283,16 +292,19 @@ function DuelGame() {
             {state.host ? <Button className="mt-5 w-full sm:w-auto" size="lg" disabled={sortedPlayers.length < 2} loading={busy} onClick={() => run(() => duel.start(code))}> <Zap className="size-4" /> Oyunu başlat</Button> : <p className="mt-5 flex items-center justify-center gap-2 text-sm text-muted"><LockKeyhole className="size-4" /> Oyunu lobbi sahibi başladacaq</p>}
             <div className="mt-4"><AvatarPicker value={me?.avatar ?? avatar} onPick={pickAvatar} /></div>
           </Card>
+          <PowerGuide />
           <section className="space-y-3"><div className="flex items-center justify-between"><h3 className="font-bold text-ink">Lobbidə olanlar</h3><span className="text-xs text-muted">{sortedPlayers.length} iştirakçı</span></div><div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{sortedPlayers.map((p, i) => <PlayerTile key={`${p.name}-${i}`} player={p} maxLives={state.maxLives} index={i} reveal={false} />)}</div></section>
         </>
       )}
 
       {(status === 'question' || isReveal) && question && (
         <>
-          <section className="duel-arena grid grid-cols-[1fr_auto] items-center gap-3 rounded-2xl p-3 sm:p-4">
+          <section className="duel-arena grid grid-cols-[auto_1fr_auto] items-center gap-3 rounded-2xl p-3 sm:p-4">
+            <RoundWheel key={state.round} round={state.round} delay={show.intro && state.round === 1 ? 1.8 : 0} />
             <div className="min-w-0">
               <p className="duel-round-kicker text-[10px] font-bold tracking-[0.15em] text-muted">RAUND {state.round}</p>
               <p className="mt-1 text-sm font-bold text-ink">{aliveCount} oyunçu mübarizədədir</p>
+              {me && <div className="mt-1"><Lives lives={me.lives} max={state.maxLives} /></div>}
               <p className="mt-1.5 text-[11px] font-semibold text-muted" aria-live="polite">
                 {isReveal ? 'Raundun nəticələri' : `${answeredAliveCount}/${aliveCount} oyunçu cavab verib`}
               </p>
@@ -311,9 +323,9 @@ function DuelGame() {
             </div>
           </section>
 
-          <Card className={cx('duel-question-card relative isolate overflow-hidden p-4 sm:p-7', isReveal && me?.hit && 'duel-shake')} aria-live="polite">
+          <Card className={cx('duel-question-card relative isolate overflow-hidden p-4 sm:p-7', isReveal && me?.hit && me.pick === null && 'duel-shake')} aria-live="polite">
             <div className="duel-question-glow" />
-            {status === 'question' && <RoundIntro key={state.round} round={state.round} />}
+            {show.power && status === 'question' && <PowerFx key={show.power.key} power={show.power.id} />}
             <div className="flex items-center justify-between gap-2"><span className="rounded-full bg-surface-2 px-3 py-1 text-[10px] font-bold tracking-widest text-muted">SUAL {state.round}</span><span className={cx('rounded-full px-3 py-1 text-[10px] font-bold', isReveal ? 'bg-accent-soft text-accent' : 'bg-warn-soft text-warn')}>{isReveal ? 'RAUND NƏTİCƏSİ' : 'CAVABINI SEÇ'}</span></div>
             <h2 className="duel-question-title mt-5 text-xl font-extrabold leading-snug text-ink sm:mt-6 sm:text-2xl">{question.q}</h2>
             {status === 'question' && me && me.lives > 0 && (
@@ -351,7 +363,7 @@ function DuelGame() {
             )}
             <div className="mt-5 grid gap-2.5 sm:mt-6 sm:grid-cols-2">
               {question.o.map((option, i) => {
-                const selected = me?.pick === i;
+                const selected = (me?.pick ?? locked) === i;
                 const correct = isReveal && question.c === i;
                 const wrongPick = isReveal && selected && question.c !== i;
                 return (
@@ -363,9 +375,15 @@ function DuelGame() {
                       if (!reduceMotion && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
                         try { navigator.vibrate(12); } catch { /* vibration is optional */ }
                       }
-                      void run(async () => { await duel.answer(code, state.round, i); await refresh(); });
+                      const round = state.round;
+                      setPending({ round, i });
+                      void run(async () => {
+                        try { await duel.answer(code, round, i); } catch (e) { setPending(null); throw e; }
+                        await refresh();
+                      });
                     }}
                     className={cx(
+                      selected && !isReveal && 'is-locked', correct && 'is-correct', wrongPick && 'is-wrong',
                       'duel-answer group flex min-h-[66px] w-full items-center gap-3 rounded-2xl border-2 px-3.5 py-3 text-left text-sm font-semibold leading-snug sm:min-h-[72px] sm:px-4 sm:text-base',
                       correct ? 'border-success bg-success-soft text-ink' : wrongPick ? 'border-danger bg-danger-soft text-ink' : selected ? 'border-brand bg-brand-soft text-ink' : 'border-line bg-surface-2/70 text-ink',
                       status === 'question' && !answered && me?.lives ? 'active:scale-[0.985] hover:border-brand/60 hover:bg-brand-soft/40' : 'cursor-default',
@@ -376,7 +394,7 @@ function DuelGame() {
                     {state.hint && <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-[11px] text-muted" aria-label={`${state.hint[i]} rəqib seçib`}>👥 {state.hint[i]}</span>}
                     {correct && <CheckCircle2 className="size-5 shrink-0 text-success" />}
                     {wrongPick && <X className="size-5 shrink-0 text-danger" />}
-                    {selected && !isReveal && <Check className="size-5 shrink-0 text-brand" />}
+                    {selected && !isReveal && <Lock className="duel-lock size-5 shrink-0 text-brand" aria-label="Kilidləndi" />}
                     {!selected && !isReveal && <ChevronRight className="size-4 shrink-0 text-muted/50 transition-transform group-hover:translate-x-0.5" />}
                   </m.button>
                 );
@@ -416,17 +434,14 @@ function DuelGame() {
       {status === 'done' && (
         <Card className="relative isolate overflow-hidden p-6 text-center sm:p-10">
           <div className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-40 bg-gradient-to-b from-warn/15 to-transparent" />
-          {winner?.me && <Confetti />}
-          {winner ? (
-            <div className="duel-champion mx-auto w-fit">
-              <Crown className="mx-auto size-10 text-warn" aria-hidden />
-              <div className="grid size-24 place-items-center rounded-full border-4 border-warn bg-warn-soft text-5xl" aria-hidden="true">{winner.avatar ?? playerAvatar(winner.name)}</div>
-            </div>
-          ) : <div className="duel-win-emblem mx-auto grid size-20 place-items-center rounded-3xl bg-warn-soft text-warn"><Shield className="size-10" /></div>}
+          {winner && <Confetti />}
+          {winner
+            ? <Podium entries={places.map(({ player: p, place }) => ({ name: p.name, avatar: p.avatar ?? playerAvatar(p.name), place }))} />
+            : <div className="duel-win-emblem mx-auto grid size-20 place-items-center rounded-3xl bg-warn-soft text-warn"><Shield className="size-10" /></div>}
           <h2 className="mt-2 text-3xl font-black text-ink">{winner ? (winner.me ? 'Meydanda sən qaldın!' : `${winner.name} qalib gəldi!`) : 'Bu dəfə qalib yoxdur'}</h2>
-          <p className="mx-auto mt-2 max-w-sm text-sm text-muted">{winner ? (winner.me ? 'Rəqiblərini geridə qoydun. Qələbən hesabına əlavə edildi.' : 'Bu dəfə alınmadı. Revanş vaxtıdır.') : 'Bütün oyunçular eyni raundda mübarizəni dayandırdı.'}</p>
+          <p className="mx-auto mt-2 max-w-sm text-sm text-muted">{winner ? (winner.me ? `Rəqiblərini geridə qoydun.${guest ? '' : ' Qələbən hesabına əlavə edildi.'}` : 'Bu dəfə alınmadı. Revanş vaxtıdır.') : 'Bütün oyunçular eyni raundda mübarizəni dayandırdı.'}</p>
           {!guest && winner?.me && state.xp > 0 && <div className="mx-auto mt-5 inline-flex items-center gap-2 rounded-2xl bg-brand-soft px-5 py-3 text-brand"><Sparkles className="size-5" /><span className="text-2xl font-black">+{state.xp} XP</span></div>}
-          {!guest && winner?.me && state.xp === 0 && <p className="mt-3 text-xs text-muted">XP yazılmadı: gündəlik limit dolub və ya rəqiblər qonaq idi.</p>}
+          {!guest && winner?.me && state.xp === 0 && <p className="mt-3 text-xs text-muted">XP yazılmadı.</p>}
           {state.bonus > 0 && <p className="mt-3 text-sm font-bold text-brand">🎲 Risk bonusu: +{state.bonus} XP</p>}
           <ol className="mx-auto mt-5 max-w-sm space-y-1.5 text-left" aria-label="Bu otaqda qələbələr">
             {sortedPlayers.map((p) => ({ ...p, total: (p.wins ?? 0) + (p.winner ? 1 : 0) })).sort((x, y) => y.total - x.total).map((p, i) => (

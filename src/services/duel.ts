@@ -15,6 +15,10 @@ async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
   return data as T;
 }
 
+/** Server hesabsız oyunçunun adına nişan əlavə edir; oyunda hamı eyni göstərilir. */
+export const plainNames = (state: DuelState): DuelState =>
+  state?.players ? { ...state, players: state.players.map((p) => ({ ...p, name: p.name.replace(/ \(qonaq\)$/, '') })) } : state;
+
 export const AVATARS = ['🦊', '🐺', '🐻', '🦉', '🐯', '🐸', '🐙', '🦈', '🦁', '🐼', '🐨', '🐵', '🐰', '🐱', '🐶', '🐢', '🐧', '🦄', '🐲', '🦅'];
 
 /** Brauzer yaddaşı bağlı olsa belə işləyir. */
@@ -38,7 +42,7 @@ export function duelClient(guest: boolean) {
     start: (code: string) => rpc<void>('duel_start', { p_code: code }),
     rematch: (code: string) => rpc<void>('duel_rematch', { p_code: code }),
     join: (code: string) => call<string>('join', code, 'duel_join', {}, { name: stored.get('duel-guest-name') }),
-    state: (code: string) => call<DuelState>('state', code, 'duel_state', {}),
+    state: (code: string) => call<DuelState>('state', code, 'duel_state', {}).then(plainNames),
     answer: (code: string, round: number, pick: number) => call<void>('answer', code, 'duel_answer', { p_round: round, p_pick: pick }, { round, pick }),
     use: (code: string, round: number, power: DuelPower, target?: number) => call<void>('use', code, 'duel_use', { p_round: round, p_power: power, p_target: target ?? null }, { round, power, target: target ?? null }),
     avatar: (code: string, avatar: string) => call<void>('avatar', code, 'duel_avatar', { p_avatar: avatar }, { avatar }),

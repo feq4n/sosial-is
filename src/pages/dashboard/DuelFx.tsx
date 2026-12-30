@@ -1,7 +1,8 @@
 import { useEffect, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
 import { Button, cx } from '@/components/ui';
-import { AVATARS, stored } from '@/services/duel';
+import { AVATARS, stored, type DuelPower } from '@/services/duel';
 import './duel-fx.css';
 
 /* ---------- Səs (fayl yoxdur, WebAudio ilə) ---------- */
@@ -47,14 +48,116 @@ export function Wheel({ size = 160, fast = false }: { size?: number; fast?: bool
   );
 }
 
-/** Raund başlayanda ~1 saniyəlik keçid; toxunuşları bloklamır. */
-export function RoundIntro({ round }: { round: number }) {
+/** Raund çarxı: fırlanır, yavaşlayır və oxun altında raund nömrəsində dayanır. Yer tutur, sualı örtmür. */
+export function RoundWheel({ round, delay = 0 }: { round: number; delay?: number }) {
   return (
-    <div className="duel-round-intro" aria-hidden="true">
-      <Wheel size={112} fast />
-      <p className="text-2xl font-black text-ink">Raund {round}</p>
+    <div className="duel-rwheel" aria-hidden="true">
+      <span className="duel-wheel-pointer" />
+      <div className="duel-rwheel-disc" style={{ animationDelay: `${delay}s` }}>
+        {Array.from({ length: 8 }, (_, i) => (
+          <span key={i} style={{ transform: `rotate(${i * 45}deg)` }}><b>{round + i}</b></span>
+        ))}
+      </div>
     </div>
   );
+}
+
+/** 3-2-1 və avatarların səhnəyə düşməsi. Yalnız ekranın yuxarısında görünür, toxunuşu keçirir. */
+export function Countdown({ avatars }: { avatars: string[] }) {
+  return createPortal(
+    <div className="duel-countdown" aria-hidden="true">
+      <div className="duel-count">{[3, 2, 1].map((n, i) => <b key={n} style={{ animationDelay: `${i * 0.6}s` }}>{n}</b>)}</div>
+      <div className="duel-stage">
+        {avatars.map((a, i) => <span key={i} style={{ animationDelay: `${(i * 0.08).toFixed(2)}s` }}>{a}</span>)}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/* ---------- Gücləndiricilər ---------- */
+export const POWERS: { id: DuelPower; icon: string; label: string; info: string }[] = [
+  { id: 'hint', icon: '🔍', label: 'İpucu', info: 'Rəqiblərin seçimini göstərir' },
+  { id: 'time', icon: '⏱️', label: '+10 san', info: 'Yalnız sənə əlavə vaxt' },
+  { id: 'risk', icon: '🎲', label: 'Risk', info: 'Düz: +10 XP, səhv: -2 can. Hamı görür' },
+  { id: 'shield', icon: '🛡️', label: 'Qorunma', info: 'Səhv cavab can aparmır. Gizlidir' },
+  { id: 'aim', icon: '🎯', label: 'Nişan', info: 'Rəqib səhv etsə: ona +1 zərər. Düz tapsa: sənə -1 can. Hamı görür' },
+];
+
+export function PowerList() {
+  return (
+    <ul className="space-y-1.5 text-left text-xs leading-5 text-muted">
+      {POWERS.map((p) => <li key={p.id} className="flex gap-2"><span aria-hidden="true">{p.icon}</span><span><b className="text-ink">{p.label}:</b> {p.info}.</span></li>)}
+    </ul>
+  );
+}
+
+export function PowerGuide() {
+  return (
+    <details className="rounded-2xl border border-line bg-surface px-4">
+      <summary className="flex min-h-11 cursor-pointer items-center text-sm font-bold text-ink">Gücləndiricilər haqqında</summary>
+      <div className="space-y-2 pb-4">
+        <PowerList />
+        <p className="text-xs text-muted">Hər biri oyunda 1 dəfə, raundda ən çox 1 dənə. Cavabdan əvvəl seçilir. Nişan üçün ən azı 9 saniyə qalmalıdır.</p>
+      </div>
+    </details>
+  );
+}
+
+export function PowerFx({ power }: { power: DuelPower }) {
+  return (
+    <div className={`duel-power is-${power}`} aria-hidden="true">
+      {power === 'shield' && <i className="duel-dome">🛡️</i>}
+      {power === 'aim' && <><i className="duel-line" /><i className="duel-line is-v" /><i className="duel-target" /></>}
+      {power === 'risk' && <i className="duel-dice">🎲</i>}
+      {power === 'time' && <><i className="duel-clock"><s /></i><b>+10</b></>}
+      {power === 'hint' && <i className="duel-glass">🔍</i>}
+    </div>
+  );
+}
+
+/** Lobbidən çıxanın avatarı boz xəyal kimi uçub gedir. */
+export function Farewell({ ghosts }: { ghosts: { key: number; avatar: string; name: string }[] }) {
+  return createPortal(
+    <div className="duel-farewell" role="status">
+      {ghosts.map((g) => <p key={g.key}><span aria-hidden="true">👻<i>{g.avatar}</i></span>{g.name} çıxdı</p>)}
+    </div>,
+    document.body,
+  );
+}
+
+/* ---------- Final podiumu ---------- */
+export function Podium({ entries }: { entries: { name: string; avatar: string; place: number }[] }) {
+  // Ekranda sıra: 2-ci, qalib, 3-cü
+  const [first, second, third] = entries;
+  const extra = entries.length - 3;
+  return (
+    <>
+      <ol className="duel-podium" aria-label="Final yerləri">
+        {[second, first, third].map((e, i) => e && (
+          <li key={i} className={`is-place-${e.place}`} style={{ order: i }}>
+            <span className="duel-podium-head" aria-hidden="true">{i === 1 && <span className="duel-crown">👑</span>}{e.avatar}</span>
+            <span className="duel-podium-name">{e.name}</span>
+            <span className="duel-podium-block"><b>{e.place}</b><small>-{e.place === 3 ? 'cü' : 'ci'} yer</small></span>
+          </li>
+        ))}
+      </ol>
+      {extra > 0 && <p className="mt-1 text-xs text-muted">Daha {extra} oyunçu bu yerləri bölüşür.</p>}
+    </>
+  );
+}
+
+/* ---------- Canlar ---------- */
+/** Dəyər azalanda əvvəlkini qaytarır; ilk göstərişdə heç nə oynamır. */
+export function useDrop(value: number) {
+  const [seen, setSeen] = useState({ now: value, from: value });
+  if (seen.now !== value) setSeen({ now: value, from: Math.max(value, seen.now) });
+  return seen.from;
+}
+
+/** Son can: ekran kənarı yüngül qırmızı döyünür. */
+export function Danger() {
+  return createPortal(<div className="duel-danger" aria-hidden="true" />, document.body);
 }
 
 /* ---------- Effektlər ---------- */
@@ -62,7 +165,7 @@ const COLORS = ['#f59e0b', '#22c55e', '#3b82f6', '#ec4899', '#a855f7', '#ef4444'
 export function Confetti() {
   return (
     <div className="duel-confetti" aria-hidden="true">
-      {Array.from({ length: 70 }, (_, i) => (
+      {Array.from({ length: 40 }, (_, i) => (
         <i key={i} style={{ left: `${(i * 37) % 100}%`, background: COLORS[i % COLORS.length], animationDelay: `${(i % 14) * 0.13}s`, animationDuration: `${2.2 + (i % 5) * 0.35}s` }} />
       ))}
     </div>
@@ -74,7 +177,7 @@ export function ResultBurst({ lost }: { lost: number }) {
     <div className={cx('duel-burst', lost > 0 ? 'is-bad' : 'is-good')} aria-hidden="true">
       {lost > 0
         ? <b>💔 −{lost}</b>
-        : <><b>✨</b>{Array.from({ length: 14 }, (_, i) => <i key={i} style={{ '--a': `${i * (360 / 14)}deg` } as CSSProperties} />)}</>}
+        : <><b>✅</b>{Array.from({ length: 14 }, (_, i) => <i key={i} style={{ '--a': `${i * (360 / 14)}deg` } as CSSProperties} />)}</>}
     </div>
   );
 }
@@ -105,8 +208,8 @@ export function AvatarPicker({ value, onPick }: { value: string; onPick: (a: str
 /* ---------- İlk dəfə üçün izah ---------- */
 const STEPS = [
   { art: null, title: 'Sonuncu qalan qalibdir', text: 'Hamıya eyni sual gəlir. Cavab vermək üçün 20 saniyən var.' },
-  { art: '❤️❤️💔', title: 'Canını qoru', text: 'Səhv cavab versən və ya gecikəsən, 1 can itirirsən. Canın bitsə, oyunu izləyirsən.' },
-  { art: '🔍⏱️🎲🛡️🎯', title: 'Gücləndiricilər', text: 'İpucu, əlavə vaxt, risk, qorunma və nişan. Hər biri oyunda 1 dəfə işləyir. Cavabdan əvvəl seç.' },
+  { art: '❤️❤️💔', title: 'Canını qoru', text: 'Səhv cavab versən və ya geciksən, 1 can itirirsən. Canın bitsə, oyunu izləyirsən.' },
+  { art: 'powers', title: 'Gücləndiricilər', text: 'Hər biri oyunda 1 dəfə işləyir. Cavabdan əvvəl seç.' },
   { art: '🤝', title: 'Dostlarını çağır', text: 'Otaq kodunu göndər. Oyun bitəndən sonra eyni otaqda yenidən oynaya bilərsiniz.' },
 ];
 export function Tutorial() {
@@ -124,8 +227,8 @@ export function Tutorial() {
   return (
     <div className="duel-tutorial" role="dialog" aria-modal="true" aria-labelledby="duel-tutorial-title">
       <div className="w-full max-w-sm rounded-3xl border border-line bg-surface p-6 text-center shadow-card">
-        <div key={step} className="duel-tutorial-step">
-          <div className="grid h-40 place-items-center">{s.art ? <span className="text-4xl">{s.art}</span> : <Wheel size={144} />}</div>
+        <div key={step} className="duel-tutorial-step flex flex-col">
+          <div className={cx('grid min-h-40 place-items-center', s.art === 'powers' && 'order-last')}>{s.art === 'powers' ? <PowerList /> : s.art ? <span className="text-4xl">{s.art}</span> : <Wheel size={144} />}</div>
           <h2 id="duel-tutorial-title" className="text-xl font-black text-ink">{s.title}</h2>
           <p className="mt-2 min-h-[72px] text-sm leading-6 text-muted">{s.text}</p>
         </div>
