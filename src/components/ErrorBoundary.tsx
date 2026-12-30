@@ -6,11 +6,11 @@ async function freshReload() {
   location.reload();
 }
 /** Yeni versiyadan sonra köhnə fayl tapılmayanda çıxan xətalar. */
-const STALE = /dynamically imported module|Importing a module script failed|module script|preload CSS|ChunkLoadError/i;
+const STALE = /dynamically imported module|Importing a module script failed|module script|preload CSS|ChunkLoadError|valid JavaScript MIME/i;
 
-export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() { return { failed: true }; }
+export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean; reason: string }> {
+  state = { failed: false, reason: '' };
+  static getDerivedStateFromError(err: Error) { return { failed: true, reason: String(err?.message ?? err).slice(0, 160) }; }
   componentDidCatch(err: Error, info: ErrorInfo) {
     // Production-da da yazılır: Vercel/brauzer monitorinqi və istifadəçi ekran görüntüləri üçün izdir.
     console.error('[ErrorBoundary]', err.message, import.meta.env.DEV ? info.componentStack : '');
@@ -30,6 +30,8 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
           <h1 className="text-2xl font-extrabold">Gözlənilməz xəta baş verdi</h1>
           <p className="mt-2 text-muted">Səhifəni yeniləyib yenidən cəhd edin.</p>
           <button className="mt-5 h-11 rounded-xl bg-brand px-5 font-semibold text-brand-ink" onClick={() => void freshReload()}>Səhifəni yenilə</button>
+          {/* Ekran görüntüsündən səbəbi tapmaq üçün */}
+          <p className="mx-auto mt-4 max-w-xs break-words text-xs text-muted">{this.state.reason}</p>
         </div>
       </div>
     );

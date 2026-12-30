@@ -27,8 +27,8 @@ function playerAvatar(name: string) {
 function Lives({ lives, max, small = false }: { lives: number; max: number; small?: boolean }) {
   const from = useDrop(lives);
   return (
-    <span className="flex items-center gap-0.5" aria-label={`${lives}/${max} can`}>
-      {Array.from({ length: max }, (_, i) => (
+    <span className="flex flex-wrap items-center gap-0.5" aria-label={lives > max ? `${lives} can` : `${lives}/${max} can`}>
+      {Array.from({ length: Math.max(max, lives, from) }, (_, i) => (
         <span key={i} className="relative inline-flex">
           <Heart aria-hidden className={cx(small ? 'size-3.5' : 'size-4', i < lives ? 'fill-danger text-danger' : 'text-muted/30')} />
           {i >= lives && i < from && ['is-left', 'is-right'].map((side) => <Heart key={side} aria-hidden className={cx('duel-shard absolute inset-0 fill-danger text-danger', side, small ? 'size-3.5' : 'size-4')} />)}
@@ -405,10 +405,10 @@ function DuelGame() {
                 <m.div key="reveal" initial={reduceMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="duel-reveal mt-4 flex items-start gap-3 rounded-2xl bg-surface-2 p-3.5">
                   {me?.hit ? <Skull className="mt-0.5 size-5 shrink-0 text-danger" /> : <Shield className="mt-0.5 size-5 shrink-0 text-success" />}
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-bold text-ink">{me?.hit ? `Bu raundda ${me.lost} can itirdin.` : me?.power === 'shield' && me.pick !== question.c ? 'Qorunma səni xilas etdi!' : 'Bu raundu keçdin!'}</p>
+                    <p className="text-sm font-bold text-ink">{me?.hit ? `Bu raundda ${me.lost} can itirdin.` : me?.power === 'shield' && me.pick !== question.c ? 'Qorunma səni xilas etdi!' : me?.power === 'risk' && me.pick === question.c ? 'Risk özünü doğrultdu: +2 can!' : 'Bu raundu keçdin!'}</p>
                     <p className="mt-1 text-xs text-muted">Düzgün cavab</p>
                     <p className="mt-0.5 break-words text-sm font-bold text-success">{question.c === null ? '' : question.o[question.c]}</p>
-                    <p className="mt-1.5 text-xs text-muted">{me && me.lives > 0 ? `${me.lives}/${state.maxLives} canın qalıb.` : 'Canların bitib. Oyunun sonunu izləyə bilərsən.'} Növbəti raund avtomatik başlayacaq.</p>
+                    <p className="mt-1.5 text-xs text-muted">{me && me.lives > 0 ? `${me.lives} canın var.` : 'Canların bitib. Oyunun sonunu izləyə bilərsən.'} Növbəti raund avtomatik başlayacaq.</p>
                   </div>
                 </m.div>
               ) : answered ? (
