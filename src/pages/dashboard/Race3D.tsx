@@ -5,6 +5,8 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { raceFx } from './raceFx';
+import { loadCar } from './raceCar';
+import { engine, stopEngine } from './AudioManager';
 import type { RacePlayer } from '@/services/race';
 
 const LEN = 220; // 10 000 m səhnədə
@@ -22,8 +24,12 @@ export default function Race3D(props: Props) {
     let renderer: THREE.WebGLRenderer;
     try { renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); }
     catch { live.current.onFail(); return; }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
-    renderer.shadowMap.enabled = true;
+    const weak = (navigator.hardwareConcurrency || 8) <= 4 || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 3;
+    renderer.setPixelRatio(weak ? 1 : Math.min(window.devicePixelRatio, 1.6));
+    const lost = (e: Event) => { e.preventDefault(); live.current.onFail(); };
+    renderer.domElement.addEventListener('webglcontextlost', lost);
+    let gone = false;
+    renderer.shadowMap.enabled = !weak;
     el.appendChild(renderer.domElement);
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -50,11 +56,12 @@ export default function Race3D(props: Props) {
     const mid = -LEN / 2;
     box(300, .1, LEN + 200, mat('#1f6b4a'), 0, -.2, mid).receiveShadow = true;
     box(width, .1, LEN + 40, mat('#2c2f3a'), 0, -.1, mid).receiveShadow = true;
+    const flow = new THREE.Group(); scene.add(flow); // hərəkət hissi üçün axan yol nişanları
     const white = mat('#ffffff', .35);
     const red = mat('#ef4444', .4);
     for (let z = 12; z > -LEN - 16; z -= 4) {
-      for (let i = 1; i < count; i++) box(.1, .02, 1.8, white, (i - count / 2) * LANE, -.03, z);
-      for (const s of [-1, 1]) box(.5, .2, 4, (z / 4) % 2 ? red : white, s * (width / 2 + .25), 0, z);
+      for (let i = 1; i < count; i++) box(.1, .02, 1.8, white, (i - count / 2) * LANE, -.03, z, flow);
+      for (const s of [-1, 1]) box(.5, .2, 4, (z / 4) % 2 ? red : white, s * (width / 2 + .25), 0, z, flow);
     }
     // Ağaclar, işıq dirəkləri, dağlar, günəş
     const leaf = mat('#22a06b'), trunk = mat('#7c4a2d'), lamp = mat('#ffe9a3', 2), pole = mat('#4b5563');
@@ -74,7 +81,7 @@ export default function Race3D(props: Props) {
       m.position.set((i % 2 ? 1 : -1) * (45 + (i % 4) * 9), h / 2 - 1, 10 - i * 18); scene.add(m);
     }
     const sunBall = new THREE.Mesh(new THREE.CircleGeometry(26, 32), new THREE.MeshBasicMaterial({ color: '#ffb457', fog: false }));
-    sunBall.position.set(0, 10, -LEN - 120); scene.add(sunBall);
+    sunBall.name = 'sun'; sunBall.position.set(0, 10, -LEN - 120); scene.add(sunBall);
     // Finiş tağı və damalı xətt
     const black = mat('#111111');
     for (let i = 0; i < Math.round(width); i++) for (let j = 0; j < 2; j++) {
@@ -85,8 +92,8 @@ export default function Race3D(props: Props) {
     for (const s of [-1, 1]) box(.5, 6, .5, white, s * (width / 2 + .3), 3, -LEN);
 
     const label = (text: string, color: string) => {
-      const c = document.createElement('canvas'); c.width = 256; c.height = 64;
-      const g = c.getContext('2d')!;
+      const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+      const g = c.getContext('2d')!; g.scale(2, 2);
       g.fillStyle = '#000a'; g.fillRect(0, 0, 256, 64);
       g.fillStyle = color; g.fillRect(0, 56, 256, 8);
       g.fillStyle = '#fff'; g.font = 'bold 30px sans-serif'; g.textAlign = 'center'; g.fillText(text, 128, 40, 240);
@@ -109,7 +116,7 @@ export default function Race3D(props: Props) {
       };
       shell([[-1.25, .4], [1.3, .4], [1.3, .55], [.55, .8], [-1.2, .85]], 1.15, paint);
       shell([[-.8, .82], [.5, .82], [0, 1.22], [-.5, 1.22]], .85, glass);
-      box(1.5, .08, .35, paint, 0, 1.12, 1.15, body);
+      box(1.45, .06, .25, paint, 0, 1.02, 1.2, body);
       box(1.1, .03, 1.9, mat(color, 2.2), 0, .26, 0, body); // alt neon
       for (const s of [-1, 1]) {
         box(.1, .3, .15, paint, s * .5, .85, 1.15, body);
@@ -124,15 +131,21 @@ export default function Race3D(props: Props) {
       const flame = new THREE.Mesh(new THREE.ConeGeometry(.3, 1.6, 8).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: .85 }));
       flame.position.set(0, .55, 2.1); flame.visible = false;
       const tag = label(p.me ? 'SİZ' : p.name, color); tag.position.y = 2.1;
-      g.add(body, flame, tag); scene.add(g);
+      body.scale.setScalar(1.12); g.add(body, flame, tag); scene.add(g);
       const x = (lane - (count - 1) / 2) * LANE;
-      return { g, body, wheels, flame, x, z: -Math.min(1, p.distance / 10000) * LEN };
+      const car: Car = { g, body, wheels, flame, x, z: -Math.min(1, p.distance / 10000) * LEN };
+      void loadCar(color).then((m) => {
+        if (gone) return;
+        body.clear(); body.add(m.model); g.remove(...car.wheels); car.wheels = m.wheels;
+      }).catch(() => { /* model yüklənmədi: sadə maşın qalır */ });
+      return car;
     };
 
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     const composer = new EffectComposer(renderer);
     const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .55, .4, 1.1);
     composer.addPass(new RenderPass(scene, camera)); composer.addPass(bloom); composer.addPass(new OutputPass());
+    bloom.enabled = !weak;
     const fx = raceFx(scene, width, LEN, calm);
     const resize = () => {
       const w = el.clientWidth, h = el.clientHeight;
@@ -163,19 +176,20 @@ export default function Race3D(props: Props) {
         const speed = Math.min(1, Math.abs(gap) / 6);
         for (const w of c.wheels) w.rotation.x -= dt * (3 + speed * 30);
         c.body.position.y = calm ? 0 : Math.sin(t * 14 + c.x) * (.015 + speed * .03);
-        c.body.rotation.x = speed * .07;
+        c.body.rotation.x = speed * .03;
+        c.body.rotation.y = calm ? 0 : Math.sin(t * 5 + c.x) * speed * .12; // sükan hərəkəti
         c.flame.visible = p.nitroArmed || speed > .25;
         c.flame.scale.z = .8 + Math.random() * .6;
         if (!calm && speed > .08) fx.smoke(c.g.position.x, c.g.position.z + 1.5, p.nitroArmed);
-        if (p.me) focus = c;
+        if (p.me) { focus = c; if (done) stopEngine(); else engine(.12 + (p.distance / 10000) * .2 + speed * .6 + (p.nitroArmed ? .15 : 0)); }
         if (p.distance > best) { best = p.distance; leader = c; }
       }
       const target = (done ? leader : focus)?.g.position;
       if (target) {
         if (done && !calm) want.set(target.x + Math.sin(t * .6) * 7, 3.5, target.z + Math.cos(t * .6) * 7);
         else if (view === 1) want.set(target.x * .3, 22, target.z + 8);
-        else if (view === 2) want.set(width / 2 + 9, 4, target.z - 2);
-        else want.set(target.x * .7, 4.6, target.z + 8.5);
+        else if (view === 2) want.set(width / 2 + 2, 2.6, target.z - 1.5);
+        else want.set(target.x * .75, 3.4, target.z + 6.4);
         if (first) camera.position.set(want.x + 10, 12, want.z + 14); // giriş uçuşu
         first = false;
         camera.position.lerp(want, 1 - Math.exp(-dt * 2.5));
@@ -188,6 +202,7 @@ export default function Race3D(props: Props) {
       const fov = (camera.aspect < 1.2 ? 72 : 58) + rush;
       if (Math.abs(camera.fov - fov) > .05) { camera.fov += (fov - camera.fov) * (1 - Math.exp(-dt * 4)); camera.updateProjectionMatrix(); }
       fx.weather(theme, dt, camera.position.z);
+      if (!done && !calm) flow.position.z = (t * 14) % 8;
       fx.update(dt, t, done);
       composer.render();
       // Zəif telefonda kadr sürəti düşərsə, parıltı söndürülür
@@ -196,6 +211,7 @@ export default function Race3D(props: Props) {
     });
 
     return () => {
+      gone = true; stopEngine(); renderer.domElement.removeEventListener('webglcontextlost', lost);
       renderer.setAnimationLoop(null); watch.disconnect();
       scene.traverse((o) => {
         const m = o as THREE.Mesh;

@@ -72,9 +72,16 @@ export function raceFx(scene: THREE.Scene, width: number, len: number, calm: boo
   }
   city.frustumCulled = false; scene.add(city);
 
-  const rain = points(700, .12);
-  const drop = new THREE.Color('#bfdbfe');
-  for (let i = 0; i < 700; i++) { rain.col.setXYZ(i, drop.r, drop.g, drop.b); rain.pos.setXYZ(i, (Math.random() - .5) * 40, Math.random() * 16, -Math.random() * 30); }
+  const drops = new Float32Array(400 * 6);
+  const place = (k: number, y: number, near: number) => {
+    const px = (Math.random() - .5) * 30, pz = near - 3 - Math.random() * 28;
+    drops.set([px, y, pz, px + .08, y + .9, pz], k * 6);
+  };
+  for (let k = 0; k < 400; k++) place(k, Math.random() * 14, 0);
+  const rainGeo = new THREE.BufferGeometry();
+  rainGeo.setAttribute('position', new THREE.BufferAttribute(drops, 3));
+  const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: '#9ec5ff', transparent: true, opacity: .45 }));
+  rain.frustumCulled = false; scene.add(rain);
 
   const themes = [
     { low: [.42, .09, .18], fog: '#7a3b6b', city: false, rain: false },
@@ -88,17 +95,20 @@ export function raceFx(scene: THREE.Scene, width: number, len: number, calm: boo
       if (theme !== current) {
         current = theme; const v = themes[theme] ?? themes[0];
         tone.low.value.setRGB(v.low[0], v.low[1], v.low[2]); scene.fog?.color.set(v.fog);
-        city.visible = v.city; rain.geo.setDrawRange(0, v.rain ? 700 : 0);
+        city.visible = v.city; rain.visible = v.rain;
+        const sun = scene.getObjectByName('sun') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | undefined;
+        if (sun) { // gecə temalarında günəşin yerinə ay
+          sun.visible = !v.rain; sun.material.color.set(v.city ? '#dbe4ff' : '#ffb457');
+          sun.scale.setScalar(v.city ? .3 : 1); sun.position.y = v.city ? 58 : 10;
+        }
       }
-      if (current !== 2 || calm) return;
-      // Yağış kameranın qarşısında dövr edir
-      rain.pos.array.forEach((_, i) => {
-        if (i % 3 !== 1) return;
-        const k = (i - 1) / 3; let y = rain.pos.getY(k) - 22 * dt;
-        if (y < 0) { y += 16; rain.pos.setZ(k, near - Math.random() * 30); }
-        rain.pos.setY(k, y);
-      });
-      rain.pos.needsUpdate = true;
+      if (!rain.visible || calm) return;
+      for (let k = 0; k < 400; k++) {
+        const y = drops[k * 6 + 1]! - 24 * dt;
+        if (y < 0) place(k, 14, near);
+        else { drops[k * 6 + 1] = y; drops[k * 6 + 4] = y + .9; }
+      }
+      rainGeo.attributes.position!.needsUpdate = true;
     },
     smoke(x: number, z: number, nitro: boolean) {
       color.set(nitro ? '#38bdf8' : '#9ca3af');
