@@ -10,11 +10,18 @@ export function raceFx(scene: THREE.Scene, width: number, len: number, calm: boo
   }));
   sky.position.z = -len / 2; scene.add(sky);
 
+  // Hissəciklər kvadrat yox, yumşaq dairə kimi görünsün.
+  const dot = document.createElement('canvas'); dot.width = dot.height = 64;
+  const ctx = dot.getContext('2d')!;
+  const glow = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  glow.addColorStop(0, '#fff'); glow.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = glow; ctx.fillRect(0, 0, 64, 64);
+  const round = new THREE.CanvasTexture(dot);
   const points = (n: number, size: number, fog = true) => {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3).fill(-999), 3));
     geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
-    const p = new THREE.Points(geo, new THREE.PointsMaterial({ size, vertexColors: true, transparent: true, opacity: .85, depthWrite: false, fog }));
+    const p = new THREE.Points(geo, new THREE.PointsMaterial({ map: round, size, vertexColors: true, transparent: true, opacity: .85, depthWrite: false, fog }));
     p.frustumCulled = false; scene.add(p);
     return { geo, pos: geo.attributes.position as THREE.BufferAttribute, col: geo.attributes.color as THREE.BufferAttribute, vel: new Float32Array(n * 3), life: new Float32Array(n), next: 0, n };
   };

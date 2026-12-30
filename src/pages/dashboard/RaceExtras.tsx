@@ -18,10 +18,10 @@ export function RaceSetup({ extra, watch, onSave }: { extra: RaceExtra; watch: b
 }
 
 const POWERS = [['shield', '🛡️ Qalxan'], ['oil', '🛢️ Liderə yağ'], ['half', '✂️ 50/50']] as const;
-export function RacePowers({ used, disabled, onUse }: { used: string[]; disabled: boolean; onUse: (kind: string) => void }) {
+export function RacePowers({ used, disabled, onUse, solo }: { solo: boolean; used: string[]; disabled: boolean; onUse: (kind: string) => void }) {
   return (
     <div className="my-3 grid grid-cols-3 gap-2">
-      {POWERS.map(([kind, label]) => <Button key={kind} size="sm" variant="secondary" disabled={disabled || used.includes(kind)} onClick={() => onUse(kind)}>{label}</Button>)}
+      {POWERS.map(([kind, label]) => <Button key={kind} size="sm" variant="secondary" disabled={disabled || used.includes(kind) || (kind === 'oil' && solo)} onClick={() => onUse(kind)}>{label}</Button>)}
     </div>
   );
 }

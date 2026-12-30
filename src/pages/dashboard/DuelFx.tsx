@@ -49,13 +49,13 @@ export function Wheel({ size = 160, fast = false, slices = SLICES, hub = '?' }: 
 }
 
 /** Raund çarxı: fırlanır, yavaşlayır və oxun altında raund nömrəsində dayanır. Yer tutur, sualı örtmür. */
-export function RoundWheel({ round, delay = 0 }: { round: number; delay?: number }) {
+export function RoundWheel({ round, delay = 0, max = Infinity }: { round: number; delay?: number; max?: number }) {
   return (
     <div className="duel-rwheel" aria-hidden="true">
       <span className="duel-wheel-pointer" />
       <div className="duel-rwheel-disc" style={{ animationDelay: `${delay}s` }}>
         {Array.from({ length: 8 }, (_, i) => (
-          <span key={i} style={{ transform: `rotate(${i * 45}deg)` }}><b>{round + i}</b></span>
+          <span key={i} style={{ transform: `rotate(${i * 45}deg)` }}><b>{round + i > max ? '🏁' : round + i}</b></span>
         ))}
       </div>
     </div>

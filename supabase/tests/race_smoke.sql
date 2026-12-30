@@ -33,3 +33,10 @@ do $$ declare c text; s jsonb; begin
   if public.race_extra(c)->'players'->'00000000-0000-0000-0000-000000000001'->>'neon'<>'1' then raise exception 'neon'; end if;
 end $$;
 \echo OK
+do $$ declare c text; begin
+  select code into c from public.race_rooms limit 1;
+  perform public.race_start(c);
+  perform public.race_leave(c);
+  if exists(select 1 from public.race_players where user_id='00000000-0000-0000-0000-000000000001') then raise exception 'çıxış işləmədi'; end if;
+end $$;
+\echo LEAVE_OK

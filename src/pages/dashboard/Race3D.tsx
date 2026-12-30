@@ -121,7 +121,7 @@ export default function Race3D(props: Props) {
       shell([[-1.25, .4], [1.3, .4], [1.3, .55], [.55, .8], [-1.2, .85]], 1.15, paint);
       shell([[-.8, .82], [.5, .82], [0, 1.22], [-.5, 1.22]], .85, glass);
       box(1.45, .06, .25, paint, 0, 1.02, 1.2, body);
-      box(1.5, .03, 2.4, mat(NEONS[p.neon ?? 0]![1] || color, 2.2), 0, .05, 0, g); // alt neon
+      if (p.neon) box(1.2, .02, 2, new THREE.MeshBasicMaterial({ color: NEONS[p.neon]![1], transparent: true, opacity: .45, depthWrite: false }), 0, .04, 0, g); // alt neon
       for (const s of [-1, 1]) {
         box(.1, .3, .15, paint, s * .5, .85, 1.15, body);
         box(.3, .14, .06, lights, s * .42, .6, -1.27, body);
@@ -193,7 +193,7 @@ export default function Race3D(props: Props) {
         if (p.me) { focus = c; if (done) stopEngine(); else engine(.12 + (p.distance / 10000) * .2 + speed * .6 + (p.nitroArmed ? .15 : 0)); }
         if (p.distance > best) { best = p.distance; leader = c; }
       }
-      const target = (done ? leader : focus)?.g.position;
+      const target = (done ? leader : focus ?? leader)?.g.position;
       if (target) {
         if (done && !calm) want.set(target.x + Math.sin(t * .6) * 7, 3.5, target.z + Math.cos(t * .6) * 7);
         else if (view === 1) want.set(target.x * .3, 22, target.z + 8);

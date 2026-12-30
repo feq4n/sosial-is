@@ -5,7 +5,13 @@ export interface RacePlayer { id: string; name: string; avatar: string; color: s
 export interface RaceState { code: string; status: 'lobby'|'question'|'reveal'|'done'; round: number; left: number; host: boolean; bankTitle: string; question: { q: string; o: string[]; level: number } | null; players: RacePlayer[]; last: { q: string; answer: string; ok: boolean } | null; result: { correct: number; distance: number; pick: number | null } | null }
 let guest: { name: string } | null = null;
 export function setRaceGuest(value: { name: string } | null) { guest = value; }
-function guestKey() { let k = localStorage.getItem('race-guest-key'); if (!k) { k = crypto.randomUUID(); localStorage.setItem('race-guest-key', k); } return k; }
+let memoryKey = '';
+function guestKey() {
+  try { memoryKey ||= localStorage.getItem('race-guest-key') ?? ''; } catch { /* yaddaş bağlıdır */ }
+  memoryKey ||= crypto.randomUUID();
+  try { localStorage.setItem('race-guest-key', memoryKey); } catch { /* yaddaş bağlıdır */ }
+  return memoryKey;
+}
 async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> { need(); const {data,error}=await (guest ? supabase.rpc('race_guest',{p_key:guestKey(),p_fn:name,p_args:{...args,name:guest.name}}) : supabase.rpc(name,args)); if(error) throw error; return data as T; }
 export interface RaceExtra { total: number; secs: number; players: Record<string, { neon?: number; watch: boolean; shield: boolean; slowed: boolean; used: string[]; react: string | null }> }
 export function subscribeRace(code: string, onChange: () => void) {
