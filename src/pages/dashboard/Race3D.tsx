@@ -7,6 +7,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { raceFx } from './raceFx';
 import { CARS, loadCar } from './raceCar';
+import { carOf, NEONS } from './RaceLobby';
 import { engine, stopEngine } from './AudioManager';
 import type { RacePlayer } from '@/services/race';
 
@@ -107,7 +108,8 @@ export default function Race3D(props: Props) {
     const tyre = new THREE.CylinderGeometry(.34, .34, .3, 12).rotateZ(Math.PI / 2);
     const cars = new Map<string, Car>();
     const makeCar = (p: RacePlayer, lane: number): Car => {
-      const color = CARS[lane % CARS.length]!.color;
+      const pick = carOf(p, live.current.players);
+      const color = CARS[pick]!.color;
       const g = new THREE.Group(), body = new THREE.Group(), paint = mat(color, p.me ? .25 : 0);
       // Yan profildən çəkilmiş aerodinamik kuzov və şüşə kabin
       const shell = (pts: [number, number][], w: number, m: THREE.Material) => {
@@ -119,7 +121,7 @@ export default function Race3D(props: Props) {
       shell([[-1.25, .4], [1.3, .4], [1.3, .55], [.55, .8], [-1.2, .85]], 1.15, paint);
       shell([[-.8, .82], [.5, .82], [0, 1.22], [-.5, 1.22]], .85, glass);
       box(1.45, .06, .25, paint, 0, 1.02, 1.2, body);
-      box(1.1, .03, 1.9, mat(color, 2.2), 0, .26, 0, body); // alt neon
+      box(1.5, .03, 2.4, mat(NEONS[p.neon ?? 0]![1] || color, 2.2), 0, .05, 0, g); // alt neon
       for (const s of [-1, 1]) {
         box(.1, .3, .15, paint, s * .5, .85, 1.15, body);
         box(.3, .14, .06, lights, s * .42, .6, -1.27, body);
@@ -136,7 +138,7 @@ export default function Race3D(props: Props) {
       body.scale.setScalar(1.12); g.add(body, flame, tag); scene.add(g);
       const x = (lane - (count - 1) / 2) * LANE;
       const car: Car = { g, body, wheels, flame, x, z: -Math.min(1, p.distance / 10000) * LEN };
-      void loadCar(lane).then(({ model, wheels }) => {
+      void loadCar(pick).then(({ model, wheels }) => {
         if (gone) return;
         model.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m) m.envMap = env; });
         body.clear(); body.scale.setScalar(1); body.add(model); g.remove(...car.wheels); car.wheels = wheels;

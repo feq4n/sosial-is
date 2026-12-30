@@ -120,6 +120,7 @@ export default function AppRoutes() {
         {/* Formun paylaşım linki: giriş tələb etmir. Qonaq ad, soyad və e-poçt yazıb davam edir; məhdud auditoriyalı formlar yenə də giriş istəyir. */}
         <Route element={<PublicLayout />}><Route path="f/:slug" element={<FormEntry />} /></Route>
         {/* Bilik ruleti dəvət linki: qonaqlar da qoşula bilər */}
+        <Route element={<PublicLayout />}><Route path="y" element={<div className="mx-auto w-full max-w-5xl px-4 py-8"><Race /></div>} /></Route>
         <Route element={<PublicLayout />}><Route path="d" element={<div className="mx-auto w-full max-w-5xl px-4 py-8"><Duel /></div>} /></Route>
         <Route element={<PublicLayout />}><Route path="t/:token" element={<Quiz />} /></Route>
         <Route element={<PublicLayout />}><Route path="i/:token" element={<GuestExams />} /></Route>

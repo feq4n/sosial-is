@@ -36,14 +36,14 @@ export function playSound(kind: keyof typeof TUNES) {
 
 /* ---------- Rulet çarxı ---------- */
 const SLICES = ['❓', '❤️', '🎯', '⏱️', '🛡️', '🎲', '🔍', '👑'];
-export function Wheel({ size = 160, fast = false }: { size?: number; fast?: boolean }) {
+export function Wheel({ size = 160, fast = false, slices = SLICES, hub = '?' }: { size?: number; fast?: boolean; slices?: string[]; hub?: string }) {
   return (
     <div className="duel-wheel-wrap" style={{ '--wheel': `${size}px` } as CSSProperties} aria-hidden="true">
       <span className="duel-wheel-pointer" />
       <div className={cx('duel-wheel', fast && 'is-fast')}>
-        {SLICES.map((s, i) => <span key={s} style={{ transform: `rotate(${i * 45 + 22.5}deg)` }}><b>{s}</b></span>)}
+        {slices.map((s, i) => <span key={i} style={{ transform: `rotate(${i * 45 + 22.5}deg)` }}><b>{s}</b></span>)}
       </div>
-      <span className="duel-wheel-hub">?</span>
+      <span className="duel-wheel-hub">{hub}</span>
     </div>
   );
 }
