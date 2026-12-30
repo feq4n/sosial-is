@@ -79,7 +79,7 @@ export function Countdown({ avatars }: { avatars: string[] }) {
 export const POWERS: { id: DuelPower; icon: string; label: string; info: string }[] = [
   { id: 'hint', icon: '🔍', label: 'İpucu', info: 'Rəqiblərin seçimini göstərir' },
   { id: 'time', icon: '⏱️', label: '+10 san', info: 'Yalnız sənə əlavə vaxt' },
-  { id: 'risk', icon: '🎲', label: 'Risk', info: 'Düz: +2 can, səhv: -2 can. Hamı görür' },
+  { id: 'risk', icon: '🎲', label: 'Risk', info: 'Düz: +10 XP, səhv: -2 can. Hamı görür' },
   { id: 'shield', icon: '🛡️', label: 'Qorunma', info: 'Səhv cavab can aparmır. Gizlidir' },
   { id: 'aim', icon: '🎯', label: 'Nişan', info: 'Rəqib səhv etsə: ona +1 zərər. Düz tapsa: sənə -1 can. Hamı görür' },
 ];

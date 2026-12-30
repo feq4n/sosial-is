@@ -37,7 +37,7 @@ self.addEventListener('notificationclick', (event) => {
 });
 
 /* Offline rejim: yalnız öz saytımızın səhifəsi və statik faylları. API cavabları keşlənmir. */
-const CACHE = 'sosial-is-offline-v3';
+const CACHE = 'sosial-is-offline-v2';
 self.addEventListener('message', (event) => {
   if (!event.data || event.data.type !== 'offline') return;
   const files = ['/', ...event.data.files.filter((f) => new URL(f).origin === self.location.origin)];
@@ -61,8 +61,6 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
-  // Bilik ruleti yalnız internetlə işləyir: ona heç vaxt saxlanmış köhnə səhifə verilmir.
-  if (req.mode === 'navigate' && (url.pathname === '/d' || url.pathname === '/dashboard/duel')) return;
   if (req.mode === 'navigate') {
     event.respondWith(page(req));
   } else if (url.pathname.startsWith('/assets/')) {
