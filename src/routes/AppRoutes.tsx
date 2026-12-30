@@ -42,6 +42,7 @@ const SentMessages = lazy(() => import('@/pages/dashboard/SentMessages'));
 const Quiz = lazy(() => import('@/pages/public/Quiz'));
 const Quizzes = lazy(() => import('@/pages/dashboard/Quizzes'));
 const Duel = lazy(() => import('@/pages/dashboard/Duel'));
+const Race = lazy(() => import('@/pages/dashboard/Race'));
 const GuestExams = lazy(() => import('@/pages/public/GuestExams'));
 const AdminQuizzes = lazy(() => import('@/pages/admin/Quizzes'));
 const Exams = lazy(() => import('@/pages/dashboard/Exams'));
@@ -134,6 +135,7 @@ export default function AppRoutes() {
             <Route path="exams" element={<Exams />} />
             <Route path="quizzes" element={<Quizzes />} />
             <Route path="duel" element={<Duel />} />
+            <Route path="race" element={<Race />} />
             <Route path="forms" element={<StudentForms />} />
             <Route path="forms/:formId" element={<FormSubmission />} />
             <Route path="messages" element={<SentMessages />} />

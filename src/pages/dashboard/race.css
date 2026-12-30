@@ -21,3 +21,5 @@
 @media(max-width:420px){.race-car{left:calc(52px + var(--p) * (100% - 100px))}.race-lane{height:42px}.race-road{padding-block:.35rem}.race-rank{display:none}.race-distance{right:1.8rem}}
 @keyframes race-in{from{opacity:0;transform:translateY(12px)}}@keyframes race-hop{40%{translate:0 -7px}}@keyframes race-blink{to{opacity:.45}}@keyframes race-pop{from{opacity:0;transform:scale(.6)}}@keyframes race-fall{0%{opacity:1}100%{opacity:0;transform:translateY(200px) rotate(540deg)}}
 @media(prefers-reduced-motion:reduce){.race-page *,.race-page *:after{animation:none!important}}
+
+.race-3d{width:100%;height:clamp(240px,42svh,440px);overflow:hidden}.race-3d canvas{display:block;width:100%;height:100%}.race-3d-load{display:grid;place-items:center;font-size:.8rem}

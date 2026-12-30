@@ -127,3 +127,25 @@ begin
   if not (st->>'host')::boolean then raise exception 'FAIL: sahiblik keçmədi %', st; end if;
   raise notice 'PASS: revanş';
 end $$;
+do $$
+declare u uuid[]; c text; bank uuid; st jsonb; ok int;
+begin
+  select array_agg(id order by email) into u from auth.users where email like 'duel%@test.az';
+  select id into bank from public.quiz_banks where title = 'duel';
+  perform set_config('request.jwt.claim.sub', u[1]::text, true);
+  c := public.duel_create(bank, 3);
+  perform set_config('request.jwt.claim.sub', u[2]::text, true);
+  perform public.duel_join(c);
+  perform set_config('request.jwt.claim.sub', u[1]::text, true);
+  perform public.duel_start(c);
+  select (questions->0->>'c')::int into ok from public.duel_rooms where code = c;
+  perform public.duel_use(c, 1, 'risk');
+  perform public.duel_answer(c, 1, ok);
+  perform set_config('request.jwt.claim.sub', u[2]::text, true);
+  perform public.duel_answer(c, 1, ok);
+  st := public.duel_state(c);
+  if st->>'status' <> 'reveal' or (st->'players'->0->>'lives')::int <> 5 or (st->'players'->1->>'lives')::int <> 3 then
+    raise exception 'FAIL: risk +2 can %', st;
+  end if;
+  raise notice 'PASS: risk +2 can';
+end $$;
