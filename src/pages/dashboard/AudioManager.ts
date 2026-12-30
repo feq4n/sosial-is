@@ -61,7 +61,7 @@ export function play(name: Name) {
 function startEngine() {
   const c = ctx!, gain = c.createGain(); gain.gain.value = 0; gain.connect(master);
   if (buffers.has('engine')) {
-    const s = c.createBufferSource(); s.buffer = buffers.get('engine')!; s.loop = true; s.connect(gain); s.start();
+    const s = c.createBufferSource(); s.buffer = buffers.get('engine')!; s.loop = true; s.loopStart = .05; s.loopEnd = s.buffer.duration - .05; s.connect(gain); s.start();
     return { gain, set: (r: number) => s.playbackRate.setTargetAtTime(.7 + r, c.currentTime, .12), stop: () => s.stop() };
   }
   const f = c.createBiquadFilter(); f.type = 'lowpass'; f.connect(gain);
@@ -77,7 +77,7 @@ export function engine(rpm: number) {
   if (!ctx || ctx.state !== 'running') return;
   engineNode ??= startEngine();
   engineNode.set(Math.min(1, rpm));
-  engineNode.gain.gain.setTargetAtTime(.025 + Math.min(1, rpm) * .11, ctx.currentTime, .15);
+  engineNode.gain.gain.setTargetAtTime((.025 + Math.min(1, rpm) * .11) * (buffers.has('engine') ? 2.5 : 1), ctx.currentTime, .15);
   if (!ambient && buffers.has('ambient')) ambient = source('ambient', .2, true).s;
 }
 export function stopEngine() {

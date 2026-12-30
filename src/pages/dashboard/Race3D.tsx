@@ -5,7 +5,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { raceFx } from './raceFx';
-import { loadCar } from './raceCar';
+import { CARS, loadCar } from './raceCar';
 import { engine, stopEngine } from './AudioManager';
 import type { RacePlayer } from '@/services/race';
 
@@ -105,7 +105,7 @@ export default function Race3D(props: Props) {
     const tyre = new THREE.CylinderGeometry(.34, .34, .3, 12).rotateZ(Math.PI / 2);
     const cars = new Map<string, Car>();
     const makeCar = (p: RacePlayer, lane: number): Car => {
-      const color = live.current.colors[lane % live.current.colors.length]!;
+      const color = CARS[lane % CARS.length]!.color;
       const g = new THREE.Group(), body = new THREE.Group(), paint = mat(color, p.me ? .25 : 0);
       // Yan profildən çəkilmiş aerodinamik kuzov və şüşə kabin
       const shell = (pts: [number, number][], w: number, m: THREE.Material) => {
@@ -134,9 +134,9 @@ export default function Race3D(props: Props) {
       body.scale.setScalar(1.12); g.add(body, flame, tag); scene.add(g);
       const x = (lane - (count - 1) / 2) * LANE;
       const car: Car = { g, body, wheels, flame, x, z: -Math.min(1, p.distance / 10000) * LEN };
-      void loadCar(color).then((m) => {
+      void loadCar(lane).then(({ model, wheels }) => {
         if (gone) return;
-        body.clear(); body.add(m.model); g.remove(...car.wheels); car.wheels = m.wheels;
+        body.clear(); body.scale.setScalar(1); body.add(model); g.remove(...car.wheels); car.wheels = wheels;
       }).catch(() => { /* model yüklənmədi: sadə maşın qalır */ });
       return car;
     };
@@ -174,7 +174,7 @@ export default function Race3D(props: Props) {
         const gap = c.z - c.g.position.z;
         c.g.position.z += gap * (1 - Math.exp(-dt * 1.8));
         const speed = Math.min(1, Math.abs(gap) / 6);
-        for (const w of c.wheels) w.rotation.x -= dt * (3 + speed * 30);
+        for (const w of c.wheels) w.rotation.x -= (w.userData.dir ?? 1) * dt * (done || calm ? speed * 20 : 14 + speed * 16);
         c.body.position.y = calm ? 0 : Math.sin(t * 14 + c.x) * (.015 + speed * .03);
         c.body.rotation.x = speed * .03;
         c.body.rotation.y = calm ? 0 : Math.sin(t * 5 + c.x) * speed * .12; // sükan hərəkəti

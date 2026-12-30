@@ -1,29 +1,35 @@
-/** Maşın modeli: manuelhintermayr/three-js-car-example (MIT), bax public/assets/models/car.LICENSE.txt */
+/** Maşın modelləri: public/assets/models. Teksturalar ayrıca fayldır (CSP blob: ünvanlarını bloklayır). */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
-let cache: Promise<[THREE.Group, HTMLImageElement]> | null = null;
-const load = () => cache ??= Promise.all([
-  new GLTFLoader().loadAsync('/assets/models/car.glb').then((g) => g.scene),
-  new THREE.ImageLoader().loadAsync('/assets/models/car.png'),
-]).catch((e) => { cache = null; throw e; });
+export const CARS = [
+  { file: 'blue-sports-car', color: '#3b82f6' }, { file: 'red-sports-car', color: '#ef4444' },
+  { file: 'supercar', color: '#f97316' }, { file: 'gt-race-car', color: '#e5e7eb' },
+  { file: 'black-sports-car', color: '#a78bfa' },
+] as const;
+const cache = new Map<string, Promise<[THREE.Group, THREE.Texture]>>();
 
-export async function loadCar(color: string) {
-  const [scene, image] = await load();
-  const canvas = document.createElement('canvas'); canvas.width = canvas.height = 512;
-  const g = canvas.getContext('2d')!; g.drawImage(image, 0, 0);
-  g.fillStyle = color; g.fillRect(189, 53, 44, 44); g.fillRect(277, 97, 44, 44); // kuzov və dam
-  const map = new THREE.CanvasTexture(canvas); map.flipY = false; map.colorSpace = THREE.SRGBColorSpace;
-  const paint = new THREE.MeshStandardMaterial({ map, roughness: .4, metalness: .25 });
-  const model = scene.clone(true);
-  model.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry = m.geometry.clone(); m.material = paint; m.castShadow = true; } });
-  model.updateMatrixWorld(true);
-  const wheels: THREE.Object3D[] = [];
-  for (const name of ['Cylinder023', 'Cylinder024']) {
-    const axle = model.getObjectByName(name); if (!axle) continue;
-    const pivot = new THREE.Group(); new THREE.Box3().setFromObject(axle).getCenter(pivot.position);
-    model.add(pivot); pivot.attach(axle); wheels.push(pivot);
+export async function loadCar(index: number) {
+  const { file } = CARS[index % CARS.length]!;
+  let job = cache.get(file);
+  if (!job) {
+    job = Promise.all([
+      new GLTFLoader().loadAsync(`/assets/models/${file}.glb`).then((g) => g.scene),
+      new THREE.TextureLoader().loadAsync(`/assets/models/${file}.jpg`),
+    ]);
+    cache.set(file, job);
+    job.catch(() => cache.delete(file));
   }
-  model.rotation.y = Math.PI; model.scale.setScalar(.8);
+  const [scene, map] = await job;
+  map.flipY = false; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+  const paint = new THREE.MeshStandardMaterial({ map, roughness: .42, metalness: .3 });
+  const model = scene.clone(true);
+  model.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.material = paint; m.castShadow = true; } });
+  model.rotation.y = Math.PI; // modellərin önü +z-dir
+  model.scale.setScalar(1.45);
+  model.updateMatrixWorld(true);
+  model.position.y = -new THREE.Box3().setFromObject(model).min.y; // təkərlər yolun üstündə
+  const wheels = [0, 1, 2, 3].flatMap((i) => model.getObjectByName(`wheel${i}`) ?? []);
+  for (const w of wheels) w.userData.dir = -1; // model 180° çevrildiyi üçün ox tərsinədir
   return { model, wheels };
 }
