@@ -1,4 +1,4 @@
-import { Bell, Bookmark, CalendarDays, CalendarClock, ClipboardList, LayoutDashboard, NotebookPen, ListChecks, Heart, Send, Settings2, UserRound } from 'lucide-react';
+import { Bell, Bookmark, CalendarDays, CalendarClock, ClipboardList, LayoutDashboard, NotebookPen, ListChecks, Heart, Send, Settings2, UserRound, Flag } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useNotifications } from '@/hooks/useNotifications';
 import { useStaffUnread } from '@/hooks/useStaffUnread';
@@ -17,6 +17,7 @@ export default function DashboardLayout() {
     { to: '/dashboard/exams', label: t('dash.nav.exams'), icon: <NotebookPen className="size-5" /> },
     { to: '/dashboard/quizzes', label: 'Testlər', icon: <ListChecks className="size-5" /> },
     { to: '/dashboard/duel', label: 'Bilik ruleti', icon: <Heart className="size-5" /> },
+    { to: '/dashboard/race', label: 'Bilik Yarışı', icon: <Flag className="size-5" /> },
     { to: '/dashboard/forms', label: t('dash.nav.forms'), icon: <ClipboardList className="size-5" /> },
     { to: '/dashboard/messages', label: t('dash.nav.messages'), icon: <Send className="size-5" />, badge: unreadReplies },
     { to: '/dashboard/saved', label: t('dash.nav.saved'), icon: <Bookmark className="size-5" /> },
