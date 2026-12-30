@@ -25,4 +25,13 @@ export function play(name: keyof typeof sounds) {
     at += len;
   }
 }
+/** Maşın irəli atılanda motorun dövr səsi. */
+export function rev() {
+  if (muted || !ctx || ctx.state !== 'running') return;
+  const at = ctx.currentTime; const o = ctx.createOscillator(); const f = ctx.createBiquadFilter(); const g = ctx.createGain();
+  o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 600;
+  o.frequency.setValueAtTime(55, at); o.frequency.exponentialRampToValueAtTime(190, at + .7); o.frequency.exponentialRampToValueAtTime(70, at + 1.5);
+  g.gain.setValueAtTime(.001, at); g.gain.exponentialRampToValueAtTime(.18, at + .15); g.gain.exponentialRampToValueAtTime(.001, at + 1.5);
+  o.connect(f).connect(g).connect(ctx.destination); o.start(at); o.stop(at + 1.5);
+}
 export const buzz = (p: number | number[]) => { if (!muted) navigator.vibrate?.(p); };

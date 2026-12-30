@@ -2,7 +2,7 @@ import { supabase } from '@/lib/supabase';
 import { need } from './db';
 
 export interface RacePlayer { id: string; name: string; avatar: string; color: string | null; distance: number; correct: number; answered: boolean; me: boolean; finishedAt: string | null; streak: number; nitro: number; nitroArmed: boolean }
-export interface RaceState { code: string; status: 'lobby'|'question'|'reveal'|'done'; round: number; left: number; host: boolean; bankTitle: string; question: { q: string; o: string[]; level: number } | null; players: RacePlayer[]; result: { correct: number; distance: number; pick: number | null } | null }
+export interface RaceState { code: string; status: 'lobby'|'question'|'reveal'|'done'; round: number; left: number; host: boolean; bankTitle: string; question: { q: string; o: string[]; level: number } | null; players: RacePlayer[]; last: { q: string; answer: string; ok: boolean } | null; result: { correct: number; distance: number; pick: number | null } | null }
 async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> { need(); const {data,error}=await supabase.rpc(name,args); if(error) throw error; return data as T; }
 export function subscribeRace(code: string, onChange: () => void) {
  const channel = supabase.channel(`race:${code.toUpperCase()}`, { config: { private: false, broadcast: { self: false } } });
@@ -18,5 +18,6 @@ export const raceClient = {
  state: (code: string) => rpc<RaceState>('race_state',{p_code:code}),
  answer: (code: string, round: number, pick: number) => rpc<void>('race_answer',{p_code:code,p_round:round,p_pick:pick}),
  leave: (code: string) => rpc<void>('race_leave',{p_code:code}),
+ rematch: (code: string) => rpc<void>('race_rematch',{p_code:code}),
  nitro: (code: string) => rpc<void>('race_nitro',{p_code:code}),
 };

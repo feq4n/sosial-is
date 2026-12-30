@@ -1,11 +1,16 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { raceFx } from './raceFx';
 import type { RacePlayer } from '@/services/race';
 
 const LEN = 220; // 10 000 m səhnədə
 const LANE = 2.4;
 type Car = { g: THREE.Group; body: THREE.Group; wheels: THREE.Object3D[]; flame: THREE.Mesh; x: number; z: number };
-type Props = { players: RacePlayer[]; colors: string[]; done: boolean; onFail: () => void };
+type Props = { players: RacePlayer[]; colors: string[]; done: boolean; view: number; theme: number; onFail: () => void };
 
 export default function Race3D(props: Props) {
   const host = useRef<HTMLDivElement>(null);
@@ -95,10 +100,17 @@ export default function Race3D(props: Props) {
     const makeCar = (p: RacePlayer, lane: number): Car => {
       const color = live.current.colors[lane % live.current.colors.length]!;
       const g = new THREE.Group(), body = new THREE.Group(), paint = mat(color, p.me ? .25 : 0);
-      box(1.35, .4, 2.5, paint, 0, .55, 0, body);
-      box(1.05, .42, 1.1, glass, 0, .95, .25, body);
-      box(1.1, .1, .8, paint, 0, 1.2, .3, body);
-      box(1.5, .1, .4, paint, 0, 1.05, 1.15, body);
+      // Yan profildən çəkilmiş aerodinamik kuzov və şüşə kabin
+      const shell = (pts: [number, number][], w: number, m: THREE.Material) => {
+        const shape = new THREE.Shape(pts.map(([u, v]) => new THREE.Vector2(u, v)));
+        const geo = new THREE.ExtrudeGeometry(shape, { depth: w, bevelEnabled: true, bevelSize: .08, bevelThickness: .1, bevelSegments: 2 });
+        geo.translate(0, 0, -w / 2).rotateY(Math.PI / 2); // +u = irəli (-z)
+        body.add(new THREE.Mesh(geo, m));
+      };
+      shell([[-1.25, .4], [1.3, .4], [1.3, .55], [.55, .8], [-1.2, .85]], 1.15, paint);
+      shell([[-.8, .82], [.5, .82], [0, 1.22], [-.5, 1.22]], .85, glass);
+      box(1.5, .08, .35, paint, 0, 1.12, 1.15, body);
+      box(1.1, .03, 1.9, mat(color, 2.2), 0, .26, 0, body); // alt neon
       for (const s of [-1, 1]) {
         box(.1, .3, .15, paint, s * .5, .85, 1.15, body);
         box(.3, .14, .06, lights, s * .42, .6, -1.27, body);
@@ -117,21 +129,29 @@ export default function Race3D(props: Props) {
       return { g, body, wheels, flame, x, z: -Math.min(1, p.distance / 10000) * LEN };
     };
 
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    const composer = new EffectComposer(renderer);
+    const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .55, .4, 1.1);
+    composer.addPass(new RenderPass(scene, camera)); composer.addPass(bloom); composer.addPass(new OutputPass());
+    const fx = raceFx(scene, width, LEN, calm);
     const resize = () => {
       const w = el.clientWidth, h = el.clientHeight;
       renderer.setSize(w, h, false);
+      composer.setSize(w, h);
       camera.aspect = w / Math.max(1, h);
       camera.fov = camera.aspect < 1.2 ? 72 : 58; // dar telefon ekranı
       camera.updateProjectionMatrix();
     };
     const watch = new ResizeObserver(resize); watch.observe(el); resize();
 
+    let frames = 0, spent = 0;
+
     const look = new THREE.Vector3(), want = new THREE.Vector3();
     const clock = new THREE.Clock();
     let first = true;
     renderer.setAnimationLoop(() => {
-      const dt = Math.min(clock.getDelta(), .05), t = clock.elapsedTime;
-      const { players, done } = live.current;
+      const raw = clock.getDelta(), dt = Math.min(raw, .05), t = clock.elapsedTime;
+      const { players, done, view, theme } = live.current;
       const ids = players.map((p) => p.id).sort(); // zolaq sıralama dəyişəndə sabit qalır
       let focus: Car | undefined, leader: Car | undefined, best = -1;
       for (const p of players) {
@@ -146,12 +166,15 @@ export default function Race3D(props: Props) {
         c.body.rotation.x = speed * .07;
         c.flame.visible = p.nitroArmed || speed > .25;
         c.flame.scale.z = .8 + Math.random() * .6;
+        if (!calm && speed > .08) fx.smoke(c.g.position.x, c.g.position.z + 1.5, p.nitroArmed);
         if (p.me) focus = c;
         if (p.distance > best) { best = p.distance; leader = c; }
       }
       const target = (done ? leader : focus)?.g.position;
       if (target) {
         if (done && !calm) want.set(target.x + Math.sin(t * .6) * 7, 3.5, target.z + Math.cos(t * .6) * 7);
+        else if (view === 1) want.set(target.x * .3, 22, target.z + 8);
+        else if (view === 2) want.set(width / 2 + 9, 4, target.z - 2);
         else want.set(target.x * .7, 4.6, target.z + 8.5);
         if (first) camera.position.set(want.x + 10, 12, want.z + 14); // giriş uçuşu
         first = false;
@@ -160,7 +183,16 @@ export default function Race3D(props: Props) {
         camera.lookAt(look);
         sun.position.set(target.x + 10, 18, target.z + 8); sun.target.position.copy(target);
       }
-      renderer.render(scene, camera);
+      // Sürət hissi: hərəkət zamanı görüş bucağı genişlənir
+      const rush = !calm && focus ? Math.min(12, Math.abs(focus.z - focus.g.position.z)) : 0;
+      const fov = (camera.aspect < 1.2 ? 72 : 58) + rush;
+      if (Math.abs(camera.fov - fov) > .05) { camera.fov += (fov - camera.fov) * (1 - Math.exp(-dt * 4)); camera.updateProjectionMatrix(); }
+      fx.weather(theme, dt, camera.position.z);
+      fx.update(dt, t, done);
+      composer.render();
+      // Zəif telefonda kadr sürəti düşərsə, parıltı söndürülür
+      spent += Math.min(raw, .1); frames++;
+      if (frames === 90) { if (spent / frames > .024) { bloom.enabled = false; renderer.setPixelRatio(1); resize(); } }
     });
 
     return () => {
@@ -170,7 +202,7 @@ export default function Race3D(props: Props) {
         m.geometry?.dispose();
         for (const x of [m.material].flat()) if (x) { (x as THREE.SpriteMaterial).map?.dispose(); x.dispose(); }
       });
-      renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove();
+      bloom.dispose(); composer.dispose(); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove();
     };
   }, [props.players.length]);
 
