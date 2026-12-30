@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -25,7 +26,8 @@ export default function Race3D(props: Props) {
     try { renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); }
     catch { live.current.onFail(); return; }
     const weak = (navigator.hardwareConcurrency || 8) <= 4 || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 3;
-    renderer.setPixelRatio(weak ? 1 : Math.min(window.devicePixelRatio, 1.6));
+    const ratio = Math.min(window.devicePixelRatio, weak ? 2 : 2.5); // aydın görüntü üçün
+    renderer.setPixelRatio(ratio);
     const lost = (e: Event) => { e.preventDefault(); live.current.onFail(); };
     renderer.domElement.addEventListener('webglcontextlost', lost);
     let gone = false;
@@ -136,13 +138,18 @@ export default function Race3D(props: Props) {
       const car: Car = { g, body, wheels, flame, x, z: -Math.min(1, p.distance / 10000) * LEN };
       void loadCar(lane).then(({ model, wheels }) => {
         if (gone) return;
+        model.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m) m.envMap = env; });
         body.clear(); body.scale.setScalar(1); body.add(model); g.remove(...car.wheels); car.wheels = wheels;
       }).catch(() => { /* model yüklənmədi: sadə maşın qalır */ });
       return car;
     };
 
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    const composer = new EffectComposer(renderer);
+    // EffectComposer-də kənar hamarlaması (MSAA) ayrıca verilməlidir
+    const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+    composer.setPixelRatio(ratio);
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const env = pmrem.fromScene(new RoomEnvironment(), .04).texture; // maşın boyasında əkslər
     const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .55, .4, 1.1);
     composer.addPass(new RenderPass(scene, camera)); composer.addPass(bloom); composer.addPass(new OutputPass());
     bloom.enabled = !weak;
@@ -206,8 +213,8 @@ export default function Race3D(props: Props) {
       fx.update(dt, t, done);
       composer.render();
       // Zəif telefonda kadr sürəti düşərsə, parıltı söndürülür
-      spent += Math.min(raw, .1); frames++;
-      if (frames === 90) { if (spent / frames > .024) { bloom.enabled = false; renderer.setPixelRatio(1); resize(); } }
+      frames++; if (frames > 120) spent += Math.min(raw, .1); // yüklənmə kadrları sayılmır
+      if (frames === 300 && spent / 180 > .03) { bloom.enabled = false; renderer.setPixelRatio(Math.min(ratio, 1.6)); composer.setPixelRatio(Math.min(ratio, 1.6)); resize(); }
     });
 
     return () => {
@@ -218,7 +225,7 @@ export default function Race3D(props: Props) {
         m.geometry?.dispose();
         for (const x of [m.material].flat()) if (x) { (x as THREE.SpriteMaterial).map?.dispose(); x.dispose(); }
       });
-      bloom.dispose(); composer.dispose(); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove();
+      env.dispose(); pmrem.dispose(); bloom.dispose(); composer.dispose(); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove();
     };
   }, [props.players.length]);
 

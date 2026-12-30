@@ -1,4 +1,4 @@
-/** Yarış səsləri: /assets/audio/<ad>.mp3 varsa onu, yoxdursa sintez olunmuş ehtiyat səsi çalır. */
+/** Yarış səsləri: /race/audio/<ad>.mp3 varsa onu, yoxdursa sintez olunmuş ehtiyat səsi çalır. */
 const synth = {
   tap: [[520, .05]], tick: [[880, .08]], go: [[440, .1], [660, .18]],
   good: [[523, .09], [659, .09], [784, .18]], bad: [[220, .14], [165, .22]],
@@ -31,11 +31,15 @@ export function unlockAudio() {
     if (ctx.state !== 'running' && !document.hidden) void ctx.resume();
   } catch { /* səs dəstəklənmir */ }
 }
+// Fayllar səhifə açılan kimi endirilir; toxunuşdan sonra yalnız dekod olunur.
+const raw = new Map(FILES.map((n) => [n, typeof fetch === 'function' && typeof window !== 'undefined' ? fetch(`/race/audio/${n}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null]));
 async function preload(c: AudioContext) {
   await Promise.all(FILES.map(async (n) => {
     try {
-      const r = await fetch(`/assets/audio/${n}.mp3`);
-      if (r.ok) buffers.set(n, await c.decodeAudioData(await r.arrayBuffer()));
+      const data = await raw.get(n);
+      if (!data) return;
+      buffers.set(n, await c.decodeAudioData(data.slice(0)));
+      if (n === 'engine') stopEngine(); // sintez mühərrik real faylla əvəz olunsun
     } catch { /* fayl yoxdur: ehtiyat səs */ }
   }));
 }
@@ -47,7 +51,8 @@ function source(name: string, gain: number, loop = false) {
 }
 export function play(name: Name) {
   if (muted || !ctx || ctx.state !== 'running') return;
-  if (buffers.has(name)) { source(name, .7); return; }
+  const file = buffers.has(name) ? name : name === 'go' || name === 'good' ? 'nitro' : name === 'bad' ? 'skid' : null;
+  if (file && buffers.has(file)) { source(file, .7); return; }
   let at = ctx.currentTime;
   for (const [freq, len] of synth[name]) {
     const o = ctx.createOscillator(), g = ctx.createGain();
