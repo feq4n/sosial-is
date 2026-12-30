@@ -59,7 +59,7 @@ const isRed = (v?: string | null) => /^(FF0000|C00000|EE0000)$/i.test(v ?? '');
 
 const SUPER: Record<string, string> = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', '+': '⁺', '-': '⁻', '−': '⁻', n: 'ⁿ', T: 'ᵀ' };
 const SUB: Record<string, string> = { '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄', '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉', '+': '₊', '-': '₋', '−': '₋' };
-const group = (s: string) => (/^([\p{L}\p{N}.²³√]+|\([^()]*\)|\|[^|]*\|)$/u.test(s) ? s : `(${s})`);
+const group = (s: string) => (/^\u0001*([\p{L}\p{N}.²³√]+|\([^()]*\)|\|[^|]*\|)$/u.test(s) ? s : `(${s})`);
 const script = (s: string, map: Record<string, string>, mark: string) => {
   if (!s) return '';
   const chars = Array.from(s);
@@ -71,6 +71,16 @@ const prop = (el: Element, name: string) => tags(el, `m:${name}`).find((x) => x.
 function docxText(el: Element): string {
   const part = (name: string) => kids(el, `m:${name}`).map(docxText).join('');
   switch (el.nodeName) {
+    case 'w:tab':
+      return ' ';
+    case 'w:br':
+    case 'w:cr':
+      return '\n';
+    case 'w:r': {
+      const out = Array.from(el.children).map(docxText).join('');
+      // \u0001: qırmızı hissə. Bir abzasda bir neçə sətir olanda rəng sətirə görə tapılır
+      return isRed(tags(el, 'w:color')[0]?.getAttribute('w:val')) && out.trim() ? out.replace(/[^\n]+/g, '\u0001$&') : out;
+    }
     case 'w:t':
     case 'm:t':
       return el.textContent ?? '';
@@ -115,12 +125,17 @@ async function docxLines(buf: Uint8Array): Promise<Line[]> {
     const abs = tags(num, 'w:abstractNum').find((n) => n.getAttribute('w:abstractNumId') === ref);
     return val(abs && tags(abs, 'w:lvl').find((l) => l.getAttribute('w:ilvl') === lvl), 'numFmt');
   };
-  return tags(xmlDoc(body), 'w:p').map((p) => {
-    let text = docxText(p).replace(/\s+/g, ' ').replace(/ (?=[,.?!])/g, '').trim();
-    const red = [...tags(p, 'w:r'), ...tags(p, 'm:r')].some((r) => isRed(val(r, 'color')) && tags(r, r.nodeName === 'm:r' ? 'm:t' : 'w:t').some((t) => t.textContent?.trim()));
-    const f = text && !Q.test(text) && !O.test(text) ? format(p) : undefined;
-    if (f === 'decimal') text = `1. ${text}`; else if (f && /letter/i.test(f)) text = `A) ${text}`;
-    return { text, red };
+  return tags(xmlDoc(body), 'w:p').flatMap((p) => {
+    // Shift+Enter (w:br) ayrı sətirdir, yoxsa sual və variantlar bir-birinə yapışır
+    const rows = docxText(p).split('\n');
+    const mathRed = tags(p, 'm:r').some((r) => isRed(val(r, 'color')) && tags(r, 'm:t').some((t) => t.textContent?.trim()));
+    return rows.map((row, i) => {
+      const red = row.includes('\u0001') || (rows.length === 1 && mathRed);
+      let text = row.replace(/\u0001/g, '').replace(/\s+/g, ' ').replace(/ (?=[,.?!])/g, '').trim();
+      const f = i === 0 && text && !Q.test(text) && !O.test(text) ? format(p) : undefined;
+      if (f === 'decimal') text = `1. ${text}`; else if (f && /letter/i.test(f)) text = `A) ${text}`;
+      return { text, red };
+    });
   });
 }
 

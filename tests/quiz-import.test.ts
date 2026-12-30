@@ -26,4 +26,16 @@ describe('test idxalı', () => {
     expect(q.o).toEqual(['1/6', '[[1, 2]]', 'x²']);
     expect(q.c).toBe(2);
   });
+
+  it('Word-də Shift+Enter və Tab ilə yazılmış variantlar ayrılır, yalnız qırmızı sətir düzgündür', async () => {
+    const r = (s: string, red = false) => `<w:r>${red ? '<w:rPr><w:color w:val="FF0000"/></w:rPr>' : ''}<w:t>${s}</w:t></w:r>`;
+    const br = '<w:r><w:br/></w:r>';
+    const tab = '<w:r><w:tab/></w:r>';
+    const [a, b] = await importQuiz(buildDocx(
+      `<w:p>${r('1. Hansı?')}${br}${r('A) bir')}${br}${r('B) iki', true)}${br}${r('C) üç')}</w:p>` +
+      `<w:p>${r('2. Neçə?')}</w:p><w:p>${r('A) dörd', true)}${tab}${r('B) beş')}</w:p>`,
+    ));
+    expect([a.q, a.o, a.c]).toEqual(['Hansı?', ['bir', 'iki', 'üç'], 1]);
+    expect(b.o).toEqual(['dörd', 'beş']);
+  });
 });

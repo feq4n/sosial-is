@@ -122,7 +122,8 @@ function FocusScreen({ big, children }: { big: boolean; children: React.ReactNod
     </div>, document.body);
 }
 /** Yeni suala keçəndə ekran yuxarıdan başlayır. */
-const toTop = () => document.getElementById('qz-focus')?.scrollTo?.(0, 0);
+// Mötərizə vacibdir: yeni Chrome-da scrollTo Promise qaytarır, effektdən qaytarılsa "w is not a function" olur
+const toTop = () => { document.getElementById('qz-focus')?.scrollTo?.(0, 0); };
 
 interface Props { mode: Mode; list: Question[]; stats: Stats; update: (fn: (s: Stats) => Stats) => void; onRetry: (list: Question[]) => void }
 
