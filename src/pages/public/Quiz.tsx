@@ -1,5 +1,6 @@
 import { setEyeMode, useEyeMode } from '@/lib/eyeMode';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { fsElement, fsSet } from '../../lib/fullscreen';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { BarChart3, Home, Info, Settings, Award } from 'lucide-react';
@@ -109,7 +110,51 @@ const bar = (value: number, total: number) => (
   <div aria-hidden className="h-1.5 overflow-hidden rounded-full bg-line"><div className="h-full rounded-full bg-brand transition-[width]" style={{ width: `${(value / total) * 100}%` }} /></div>
 );
 /** Test rejimi: sayt menyuları gizlənir, ekranda yalnız test qalır. */
-function FocusScreen({ big, children }: { big: boolean; children: React.ReactNode }) {
+function FocusScreen({ big, onClose, children }: { big: boolean; onClose: () => boolean; children: React.ReactNode }) {
+  const close = useRef(onClose);
+  useEffect(() => { close.current = onClose; });
+  // Telefonun "geri" düyməsi səhifədən çıxmır, yalnız testi bağlayır
+  useEffect(() => {
+    const push = () => { if (!history.state?.qz) history.pushState({ ...history.state, qz: true }, ''); };
+    const back = () => { if (!history.state?.qz && !close.current()) push(); };
+    push();
+    window.addEventListener('popstate', back);
+    return () => {
+      window.removeEventListener('popstate', back);
+      // Düymə ilə bağlananda əlavə tarixçə qeydi silinir
+      setTimeout(() => { if (!document.getElementById('qz-focus') && history.state?.qz) history.back(); });
+    };
+  }, []);
+  const [full, setFull] = useState(() => !!fsElement());
+  const canFull = 'requestFullscreen' in document.documentElement || 'webkitRequestFullscreen' in document.documentElement;
+  useEffect(() => {
+    const sync = () => setFull(!!fsElement());
+    const events = ['fullscreenchange', 'webkitfullscreenchange'];
+    events.forEach((e) => document.addEventListener(e, sync));
+    fsSet(true);
+    // İmtahan vaxtı ekran sönməsin; tətbiqə qayıdanda yenidən istənilir
+    let lock: WakeLockSentinel | undefined, closed = false;
+    const wake = () => { if (document.visibilityState === 'visible') navigator.wakeLock?.request('screen').then((l) => { if (closed) void l.release(); else lock = l; }, () => {}); };
+    wake();
+    document.addEventListener('visibilitychange', wake);
+    return () => {
+      closed = true;
+      void lock?.release();
+      document.removeEventListener('visibilitychange', wake);
+      events.forEach((e) => document.removeEventListener(e, sync));
+      fsSet(false);
+    };
+  }, []);
+  // Klaviatura: 1–6 variant seçir, ← → suallar arasında keçir
+  useEffect(() => {
+    const press = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (e.target as Element).closest?.('input, textarea, select')) return;
+      const hit = /^([1-6]|ArrowLeft|ArrowRight)$/.test(e.key) && document.querySelector<HTMLButtonElement>(`#qz-focus [data-k="${e.key}"]`);
+      if (hit) { e.preventDefault(); hit.click(); }
+    };
+    document.addEventListener('keydown', press);
+    return () => document.removeEventListener('keydown', press);
+  }, []);
   useEffect(() => {
     const root = document.getElementById('root');
     const overflow = document.body.style.overflow;
@@ -119,7 +164,10 @@ function FocusScreen({ big, children }: { big: boolean; children: React.ReactNod
   }, []);
   return createPortal(
     <div id="qz-focus" role="dialog" aria-modal="true" aria-label="Test" className="fixed inset-0 z-[60] overflow-y-auto overscroll-contain bg-bg text-ink">
-      <div className="mx-auto grid w-full max-w-3xl gap-3 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(.75rem,env(safe-area-inset-top))]" style={{ zoom: big ? 1.2 : 1 }}>{children}</div>
+      <div className="mx-auto grid w-full max-w-3xl gap-3 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(.75rem,env(safe-area-inset-top))]" style={{ zoom: big ? 1.2 : 1 }}>
+        {canFull && <button type="button" className="min-h-11 justify-self-end px-2 text-sm font-bold text-brand" onClick={() => fsSet(!full)}>{full ? 'Tam ekrandan çıx' : 'Tam ekran'}</button>}
+        {children}
+      </div>
     </div>, document.body);
 }
 /** Yeni suala keçəndə ekran yuxarıdan başlayır. */
@@ -211,7 +259,7 @@ function Session({ mode, list, stats, update, onRetry, store, saved }: Props & {
       {mode === 'truth' && <p>Cavab: <b>{x.o[offered]}</b></p>}
       {card && pick !== undefined && <p className="whitespace-pre-line rounded-xl border border-brand bg-brand-soft p-3">{x.o[x.c]}</p>}
       {options.map((o, n) => (
-        <button key={n} type="button" disabled={pick !== undefined} onClick={() => (confirmFirst ? setChosen(n) : answer(n))} aria-pressed={confirmFirst ? chosen === n : undefined}
+        <button key={n} data-k={n + 1} type="button" disabled={pick !== undefined} onClick={() => (confirmFirst ? setChosen(n) : answer(n))} aria-pressed={confirmFirst ? chosen === n : undefined}
           className={cx('flex min-h-14 items-center gap-3 rounded-2xl border-2 p-3 text-left transition-colors', pick !== undefined && n === correct ? 'qz-right border-brand bg-brand-soft font-bold' : pick === n ? 'qz-wrong border-danger bg-danger-soft' : chosen === n && pick === undefined ? 'border-brand bg-brand-soft' : 'border-line enabled:hover:border-brand')}>
           {mode !== 'truth' && letter(n, pick !== undefined && n === correct)}{o}
         </button>
@@ -220,7 +268,7 @@ function Session({ mode, list, stats, update, onRetry, store, saved }: Props & {
       {card && pick === undefined && <Button onClick={() => setPick(0)}>Cavabı göstər</Button>}
       {pick !== undefined && <QuizTutor key={i} question={x} />}
       {pick !== undefined && <QuizReport key={`r${i}`} id={qkey(x)} question={x.q} />}
-      {pick !== undefined && !card && <div className="qz-moves"><Button className="w-full" onClick={next}>Növbəti</Button></div>}
+      {pick !== undefined && !card && <div className="qz-moves"><Button data-k="ArrowRight" className="w-full" onClick={next}>Növbəti</Button></div>}
       {pick !== undefined && card && (
         <div className="grid grid-cols-2 gap-2">
           <Button variant="secondary" onClick={() => grade(false)}>Bilmədim</Button>
@@ -306,15 +354,15 @@ function Exam({ mode, list, stats, update, onRetry, store, saved }: Props & { st
       {bar(picks.filter((p) => p !== undefined).length, queue.length)}
       <h2 className="qz-q text-lg font-bold leading-snug">{x.q}</h2>
       {x.o.map((o, n) => (
-        <button key={`${i}-${n}`} type="button" aria-pressed={picks[i] === n}
+        <button key={`${i}-${n}`} data-k={n + 1} type="button" aria-pressed={picks[i] === n}
           onClick={() => { const next = [...picks]; next[i] = n; setPicks(next); }}
           className={cx('flex min-h-14 items-center gap-3 rounded-2xl border-2 p-3 text-left transition-colors', picks[i] === n ? 'border-brand bg-brand-soft font-bold' : 'border-line hover:border-brand')}>
           {letter(n, picks[i] === n)}{o}
         </button>
       ))}
       <div className="qz-moves grid grid-cols-2 gap-2">
-        <Button variant="secondary" disabled={i === 0} onClick={() => setI(i - 1)}>Əvvəlki</Button>
-        <Button disabled={i === queue.length - 1} onClick={() => setI(i + 1)}>Növbəti</Button>
+        <Button data-k="ArrowLeft" variant="secondary" disabled={i === 0} onClick={() => setI(i - 1)}>Əvvəlki</Button>
+        <Button data-k="ArrowRight" disabled={i === queue.length - 1} onClick={() => setI(i + 1)}>Növbəti</Button>
       </div>
       <Button variant="secondary" aria-pressed={flags.includes(i)} onClick={() => setFlags(flags.includes(i) ? flags.filter((n) => n !== i) : [...flags, i])}>{flags.includes(i) ? '⚑ Sonra baxacam (seçilib)' : '⚐ Sonra baxacam'}</Button>
       <div className="flex flex-wrap gap-1.5" aria-label="Suallar">
@@ -506,9 +554,15 @@ function Subject({ bank, userId, guest }: { bank: Bank; userId?: string; guest?:
 
   // Açıq sualda variantlı ekran olmur: köhnə yarımçıq gedişat da kart kimi açılır
   const mode: Mode | undefined = run && (open && run.mode !== 'ticket' && run.mode !== 'read' ? 'cards' : run.mode);
+  const close = () => {
+    // Bitməmiş imtahandan təsadüfən çıxmasın: vaxt arxada işləməyə davam edir
+    if ((mode === 'real' || mode === 'exam') && readCache(store) && !window.confirm('İmtahan bitməyib, vaxt işləməyə davam edəcək. Çıxılsın?')) return false;
+    setRun(undefined);
+    return true;
+  };
   if (run && mode) return (
-    <FocusScreen big={big}>
-      <Button variant="secondary" onClick={() => setRun(undefined)}>Rejimlərə qayıt ({MODES[mode][0]})</Button>
+    <FocusScreen big={big} onClose={close}>
+      <Button variant="secondary" onClick={close}>Rejimlərə qayıt ({MODES[mode][0]})</Button>
       {mode === 'match' ? <Match key={run.n} list={run.list} update={setStats} />
         : mode === 'ticket' ? <QuizTicket key={run.n} list={run.list} update={setStats} store={`ticket:${key}`} />
         : mode === 'read' ? <Reader list={run.list} />
@@ -535,7 +589,7 @@ function Subject({ bank, userId, guest }: { bank: Bank; userId?: string; guest?:
           </div>
         </div>
         <div className={cx('grid grid-cols-2 gap-2 sm:grid-cols-4', tab === 'home' && 'max-md:hidden')}>
-          {([[Target, 'Bugünkü hədəf', `${today} / 30`], [Flame, 'Ardıcıl gün', streakOf(stats)], [Zap, 'Sürət rekordu', stats.speed], [Heart, '3 can rekordu', stats.lives]] as const).map(([Icon, label, value]) => (
+          {([[Target, 'Bugünkü hədəf', `${today} / 20`], [Flame, 'Ardıcıl gün', streakOf(stats)], [Zap, 'Sürət rekordu', stats.speed], [Heart, '3 can rekordu', stats.lives]] as const).map(([Icon, label, value]) => (
             <div key={label} className="rounded-2xl bg-surface p-3 text-brand">
               <Icon aria-hidden className="size-5" />
               <p className="text-xl font-black">{value}</p>

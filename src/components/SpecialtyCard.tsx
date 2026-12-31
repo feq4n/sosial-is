@@ -58,7 +58,7 @@ export function SpecialtyCard({ s }: { s: SpecialtyInfo }) {
           )}
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
             <span className="flex flex-wrap gap-1.5"><Badge tone="brand">Ödənişli</Badge><Badge tone="success">Dövlət sifarişi</Badge><Badge tone="accent">Əyani</Badge></span>
-            <a href={s.sourceUrl ?? ADPK_SPECIALTIES_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline">Rəsmi səhifə<ExternalLink className="size-3.5" aria-hidden /></a>
+            <a href={s.sourceUrl ?? ADPK_SPECIALTIES_URL} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-brand hover:underline">Rəsmi səhifə<ExternalLink className="size-3.5" aria-hidden /></a>
           </div>
         </div>
       </div>

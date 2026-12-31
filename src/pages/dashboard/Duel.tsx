@@ -1,3 +1,4 @@
+import GameFullscreen from '../../components/GameFullscreen';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AnimatePresence, m, useReducedMotion } from 'motion/react';
@@ -134,12 +135,16 @@ function DuelGame() {
     let live = true;
     let timer: number | undefined;
     let joining = true;
+    let polling = false; // eyni anda yalnız bir sorğu dövrü olsun
     const loop = async () => {
       if (!live || document.visibilityState === 'hidden') {
         if (live) timer = window.setTimeout(loop, 1800);
         return;
       }
+      if (polling) return;
+      polling = true;
       const next = await refresh();
+      polling = false;
       if (!live) return;
       const delay = next?.status === 'done' ? 2500 : next?.status === 'lobby' ? 1800 : 1000;
       timer = window.setTimeout(loop, delay);
@@ -273,6 +278,7 @@ function DuelGame() {
       </header>
 
       {(error || syncError) && <ErrorBanner>{error || syncError}</ErrorBanner>}
+      {(status === 'question' || isReveal) && <GameFullscreen />}
       {(status === 'question' || isReveal) && me?.lives === 1 && <Danger />}
       {show.ghosts.length > 0 && <Farewell ghosts={show.ghosts} />}
       {show.intro && <Countdown avatars={sortedPlayers.map((p) => p.avatar ?? playerAvatar(p.name))} />}

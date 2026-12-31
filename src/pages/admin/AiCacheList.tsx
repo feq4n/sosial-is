@@ -28,7 +28,7 @@ export function AiCacheList() {
         <details key={r.key} className="rounded-xl border border-line p-2">
           <summary>{r.question || r.response.reply.slice(0, 80)}</summary>
           <p className="my-2 whitespace-pre-wrap">{r.response.reply}</p>
-          <Button variant="danger" onClick={() => void remove(r.key)}>Sil</Button>
+          <Button variant="danger" onClick={() => { if (window.confirm('Bu yadda saxlanmış AI cavabı silinsin?')) void remove(r.key); }}>Sil</Button>
         </details>
       ))}
       {!rows.length && <p className="text-muted">İzah tapılmadı.</p>}

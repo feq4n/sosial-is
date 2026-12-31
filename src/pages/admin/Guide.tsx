@@ -26,7 +26,7 @@ export default function AdminGuide() {
       <PageHeader
         title="Admin bələdçisi"
         text="Panelin bütün bölmələrinin qısa izahı. Hər bölməni oxuyub “Oxudum” düyməsini basın. Hamısı oxunduqdan sonra bələdçi ana ekrandan yığılır, amma menyuda qalır."
-        actions={progress.done > 0 && <Button variant="ghost" size="sm" onClick={reset}><RotateCcw className="size-4" aria-hidden />Yenidən başla</Button>}
+        actions={progress.done > 0 && <Button variant="ghost" size="sm" onClick={() => { if (window.confirm('Bələdçidəki irəliləyiş sıfırlansın?')) reset(); }}><RotateCcw className="size-4" aria-hidden />Yenidən başla</Button>}
       />
 
       <Card className="mb-6 p-5">

@@ -59,7 +59,7 @@ function TodayPanel() {
           );
         })}
       </div>
-      <Link to="/schedule" className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:underline">{t('home.today.link')} <ArrowRight className="size-4" aria-hidden /></Link>
+      <Link to="/schedule" className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-brand hover:underline">{t('home.today.link')} <ArrowRight className="size-4" aria-hidden /></Link>
     </Card>
   );
 }

@@ -32,7 +32,7 @@ export default function Login() {
       <form onSubmit={onSubmit} noValidate className="grid gap-5">
         <TextField label="E-poçt ünvanı" type="email" autoComplete="email" error={errors.email?.message} {...register('email', { required: 'E-poçt ünvanını yazın', pattern: { value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, message: 'E-poçt ünvanı düzgün deyil' } })} />
         <TextField label="Şifrə" type="password" autoComplete="current-password" error={errors.password?.message} {...register('password', { required: 'Şifrəni yazın' })} />
-        <Link to="/forgot-password" className="-mt-2 text-sm font-semibold text-brand hover:underline">Şifrəni unutmusunuz?</Link>
+        <Link to="/forgot-password" className="-my-2 inline-flex min-h-11 items-center text-sm font-semibold text-brand hover:underline">Şifrəni unutmusunuz?</Link>
         <Turnstile onToken={cap.setToken} resetSignal={cap.resetSignal} />
         {err && <ErrorBanner>{err}</ErrorBanner>}
         <Button type="submit" size="lg" loading={isSubmitting}>{t('auth.login.title')}</Button>

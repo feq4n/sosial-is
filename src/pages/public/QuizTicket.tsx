@@ -25,6 +25,8 @@ export function QuizTicket({ list, update, store }: { list: Question[]; update: 
   const [error, setError] = useState('');
   const item = items[i];
   useEffect(() => { if (item) writeCache(store, { items, i }); else dropCache(store); }, [store, items, i, item]);
+  // Uzun AI rəyindən sonra növbəti sual ekranın yuxarısından başlasın (mötərizə vacibdir: scrollTo Promise qaytara bilər)
+  useEffect(() => { document.getElementById('qz-focus')?.scrollTo?.(0, 0); }, [i]);
   const set = (patch: Partial<Item>) => setItems((all) => all.map((v, n) => (n === i ? { ...v, ...patch } : v)));
 
   if (!item) {

@@ -108,6 +108,7 @@ describe('bələdçi səhifəsi', () => {
   });
 
   it('“Yenidən başla” irəliləyişi sıfırlayır və kart geri qayıdır', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
     const user = userEvent.setup();
     wrap(<><GuideCard /><AdminGuide /></>);
     await user.click(await screen.findByRole('button', { name: 'Oxudum' }));

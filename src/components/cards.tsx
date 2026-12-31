@@ -75,7 +75,7 @@ export function MaterialCard({ m, saved, onToggle, signedIn }: { m: Material; sa
         <span>{m.author}</span><span aria-hidden>·</span><time dateTime={m.createdAt}>{formatDate(m.createdAt)}</time>
       </div>
       {action && (
-        <a href={action.href} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:underline">
+        <a href={action.href} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-brand hover:underline">
           {action.download ? <Download className="size-4" aria-hidden /> : <ExternalLink className="size-4" aria-hidden />}{action.download ? `Endir${m.fileSize ? ` (${formatBytes(m.fileSize)})` : ''}` : 'Aç'}
         </a>
       )}
