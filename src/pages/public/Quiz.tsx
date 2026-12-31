@@ -1,3 +1,4 @@
+import { setEyeMode, useEyeMode } from '@/lib/eyeMode';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
@@ -458,6 +459,7 @@ function Subject({ bank, userId, guest }: { bank: Bank; userId?: string; guest?:
   const [from, setFrom] = useState(-1);
   const [run, setRun] = useState<{ mode: Mode; list: Question[]; n: number; saved?: SavedExam; session?: SavedSession }>();
   const [big, setBig] = useState(() => readCache<boolean>('bigtext') ?? false);
+  const eye = useEyeMode();
   const store = `exam:${key}`;
   useEffect(() => saveStats(key, stats), [key, stats]);
   useEffect(() => {
@@ -564,6 +566,7 @@ function Subject({ bank, userId, guest }: { bank: Bank; userId?: string; guest?:
         <Button className="mb-3 w-full" onClick={() => { const saved = readCache<SavedExam>(store)!; setRun({ mode: saved.mode, list: saved.queue, n: 1, saved }); }}>Yarımçıq imtahana davam et</Button>
       )}
       <Button variant="secondary" className={cx('mb-3 w-full', only('settings'))} aria-pressed={big} onClick={() => { setBig(!big); writeCache('bigtext', !big); }}>{big ? 'Normal yazı' : 'Böyük yazı'}</Button>
+      <Button variant="secondary" className={cx('mb-3 w-full', only('settings'))} aria-pressed={eye} onClick={() => setEyeMode(!eye)}>{eye ? 'Göz rahatlığı: açıq' : 'Göz rahatlığı rejimi'}</Button>
       {userId && <div className={only('info')}><ExamCountdown userId={userId} title={bank.title} rest={all.filter((q) => !stats.box[qkey(q)]).length} /></div>}
       <Card className={cx('mb-3 grid gap-2 p-4 md:hidden', only('info'))}><h2 className="font-black">{bank.title}</h2><p className="text-sm">{all.length} sual. Cavablar cihazda saxlanılır və internet olanda sinxronlaşır.</p></Card>
       {!me && tab === 'awards' && <p className="mb-3 text-muted md:hidden">Nailiyyət qazanmaq üçün sual həll edin.</p>}

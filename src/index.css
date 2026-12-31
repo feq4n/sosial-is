@@ -220,3 +220,18 @@ h1, h2, h3, .font-display { font-family: var(--user-font-display, var(--font-dis
 @keyframes confetti {
   to { transform: translateY(420px) rotate(540deg); opacity: 0; }
 }
+
+/* Göz rahatlığı rejimi: ağ əvəzinə isti kağız rəngi, tünddə isti və daha sakit səthlər, animasiyasız.
+   Seçicilər admin mövzusundan (themeCss) bir pillə güclüdür. */
+html.eye:not(.dark), html.eye:not(.dark) .studio {
+  --bg: #f3ebd9; --surface: #f8f2e4; --surface-2: #ece3cf; --field: #f8f2e4; --line: #ddd2bb;
+  --ink: #3b342a; --muted: #5d5444;
+}
+html.eye.dark, html.eye.dark .studio {
+  --bg: #1a1714; --surface: #221e19; --surface-2: #2a251f; --field: #1e1a16; --line: #373027;
+  --ink: #d8cdb9; --muted: #a89d8a;
+}
+html.eye body { line-height: 1.65; }
+html.eye body:has(.studio) { background: var(--bg); }
+html.eye :is(.studio) { background-color: var(--bg); }
+html.eye *, html.eye *::before, html.eye *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }

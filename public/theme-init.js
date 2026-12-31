@@ -17,3 +17,5 @@ try {
     window.__siteSheet = s;
   }
 } catch (e) {}
+
+try { if (localStorage.getItem("eye") === "1") document.documentElement.classList.add("eye"); } catch (e) {}
