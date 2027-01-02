@@ -262,7 +262,7 @@ function Session({ mode, list, stats, update, onRetry, store, saved }: Props & {
       {options.map((o, n) => (
         <button key={n} data-k={n + 1} type="button" disabled={pick !== undefined} onClick={() => (confirmFirst ? setChosen(n) : answer(n))} aria-pressed={confirmFirst ? chosen === n : undefined}
           className={cx('flex min-h-14 items-center gap-3 rounded-2xl border-2 p-3 text-left transition-colors', pick !== undefined && n === correct ? 'qz-right border-brand bg-brand-soft font-bold' : pick === n ? 'qz-wrong border-danger bg-danger-soft' : chosen === n && pick === undefined ? 'border-brand bg-brand-soft' : 'border-line enabled:hover:border-brand')}>
-          {mode !== 'truth' && letter(n, pick !== undefined && n === correct)}<MathText text={o} />
+          {mode !== 'truth' && letter(n, pick !== undefined && n === correct)}<span className="min-w-0 flex-1"><MathText text={o} /></span>
         </button>
       ))}
       {confirmFirst && !card && pick === undefined && <div className="qz-moves"><Button className="w-full" disabled={chosen === undefined} onClick={() => answer(chosen!)}>Cavabı yoxla</Button></div>}
@@ -358,7 +358,7 @@ function Exam({ mode, list, stats, update, onRetry, store, saved }: Props & { st
         <button key={`${i}-${n}`} data-k={n + 1} type="button" aria-pressed={picks[i] === n}
           onClick={() => { const next = [...picks]; next[i] = n; setPicks(next); }}
           className={cx('flex min-h-14 items-center gap-3 rounded-2xl border-2 p-3 text-left transition-colors', picks[i] === n ? 'border-brand bg-brand-soft font-bold' : 'border-line hover:border-brand')}>
-          {letter(n, picks[i] === n)}<MathText text={o} />
+          {letter(n, picks[i] === n)}<span className="min-w-0 flex-1"><MathText text={o} /></span>
         </button>
       ))}
       <div className="qz-moves grid grid-cols-2 gap-2">
@@ -391,10 +391,6 @@ function Reader({ list: source }: { list: Question[] }) {
   const [page, setPage] = useState(0);
   const [hide, setHide] = useState(false);
   const [open, setOpen] = useState<string[]>([]);
-  const mark = (text: string) => {
-    const at = t ? text.toLocaleLowerCase('az').indexOf(t) : -1;
-    return at < 0 ? text : <>{text.slice(0, at)}<mark>{text.slice(at, at + t.length)}</mark>{text.slice(at + t.length)}</>;
-  };
   const t = term.trim().toLocaleLowerCase('az');
   const found = list.filter((x) => [x.q, ...x.o].join(' ').toLocaleLowerCase('az').includes(t));
   const pages = Math.max(1, Math.ceil(found.length / PER_PAGE));
@@ -420,11 +416,11 @@ function Reader({ list: source }: { list: Question[] }) {
       {pager}
       {found.slice(page * PER_PAGE, (page + 1) * PER_PAGE).map((x, i) => (
         <Card key={`${qkey(x)}-${page * PER_PAGE + i}`} className="grid gap-2 p-3">
-          <p className="font-bold">{page * PER_PAGE + i + 1}. {/[|{[_^]/.test(x.q) ? <MathText text={x.q} /> : mark(x.q)}</p>
+          <p className="font-bold">{page * PER_PAGE + i + 1}. <MathText text={x.q} mark={term} /></p>
           <ul className="grid gap-1">
             {x.o.map((option, n) => { const right = (m: number) => m === x.c && (!hide || open.includes(qkey(x))); return (
               <li key={n} className={cx('rounded-xl border px-3 py-2', right(n) ? 'border-brand bg-brand-soft font-bold' : 'border-line')}>
-                <span className="whitespace-pre-line">{x.o.length > 1 && `${letterOf(n)}) `}{/[|{[_^]/.test(option) ? <MathText text={option} /> : mark(option)}</span>{right(n) && <span className="sr-only"> (düzgün cavab)</span>}{right(n) && <span aria-hidden> ✓</span>}
+                <span className="whitespace-pre-line">{x.o.length > 1 && `${letterOf(n)}) `}<MathText text={option} mark={term} /></span>{right(n) && <span className="sr-only"> (düzgün cavab)</span>}{right(n) && <span aria-hidden> ✓</span>}
               </li>
             ); })}
           </ul>
@@ -461,7 +457,7 @@ function Match({ list, update }: Pick<Props, 'list' | 'update'>) {
             const x = round.five[sel!]!;
             update((s) => record(s, qkey(x), x.o[x.c] === a, a));
             if (x.o[x.c] === a) { setDone([...done, sel!]); setSel(undefined); setMiss(false); } else setMiss(true);
-          }}><MathText text={a} /></Button>;
+          }}><span className="min-w-0"><MathText text={a} /></span></Button>;
         })}
       </div>
       {done.length === round.five.length && <Button onClick={() => { setRound(deal()); setDone([]); }}>Yeni 5 sual</Button>}

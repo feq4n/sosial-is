@@ -1,3 +1,4 @@
+import MathText from '@/components/MathText';
 import { useEffect, useState } from 'react';
 import { Button, Card } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
@@ -26,7 +27,7 @@ export function AiCacheList() {
       <input aria-label="İzah axtar" placeholder="Sualın mətni ilə axtar" className="rounded-xl border border-line bg-surface p-2" value={term} onChange={(e) => setTerm(e.target.value)} />
       {rows.map((r) => (
         <details key={r.key} className="rounded-xl border border-line p-2">
-          <summary>{r.question || r.response.reply.slice(0, 80)}</summary>
+          <summary><MathText text={r.question || r.response.reply.slice(0, 80)} /></summary>
           <p className="my-2 whitespace-pre-wrap">{r.response.reply}</p>
           <Button variant="danger" onClick={() => { if (window.confirm('Bu yadda saxlanmış AI cavabı silinsin?')) void remove(r.key); }}>Sil</Button>
         </details>

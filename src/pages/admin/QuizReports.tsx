@@ -1,3 +1,4 @@
+import MathText from '@/components/MathText';
 import { useEffect, useState } from 'react';
 import { Button, Card } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
@@ -25,7 +26,7 @@ export function QuizReports() {
       <p className="text-sm text-muted">Sualı bankın redaktorunda axtarışla tapıb düzəldin.</p>
       {rows.map((r) => (
         <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line p-2 text-sm">
-          <span>{r.question}{r.note && <em className="block text-muted">{r.note}</em>}</span>
+          <span className="min-w-0 flex-1"><MathText text={r.question} />{r.note && <em className="block text-muted">{r.note}</em>}</span>
           <Button variant="secondary" onClick={() => void done(r.id)}>Həll edildi</Button>
         </div>
       ))}

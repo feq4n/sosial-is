@@ -9,7 +9,7 @@ import { useState } from 'react';
 import { Button, Card, ConfirmDialog, ErrorState, ListSkeleton, PageHeader } from '@/components/ui';
 import { useToast } from '@/components/Toast';
 import { useAsync } from '@/hooks/useAsync';
-import { LEVELS, realReady, type Question } from '@/lib/quiz';
+import { LEVELS, letterOf, realReady, type Question } from '@/lib/quiz';
 import { bankStats, type BankStats } from '@/services/quizProgress';
 import { ACCEPT, importQuiz, parseLines } from '@/lib/quizImport';
 import { addBank, deleteBank, listBanks, updateBank, type Bank } from '@/services/quiz';
@@ -29,6 +29,12 @@ function Editor({ start, onSave, onCancel, onRemove }: { start: string; onSave: 
     <div className="grid gap-2 rounded-xl border border-brand/50 p-3">
       <p className="text-sm text-muted">1-ci sətirdə sual, sonrakı hər sətirdə bir variant. Düzgün variantın əvvəlinə * qoyun.</p>
       <textarea autoFocus aria-label="Sual və variantlar" rows={7} className={field} value={text} onChange={(e) => setText(e.target.value)} />
+      {first && (
+        <div role="region" aria-label="Önbaxış" className="grid min-w-0 gap-1 rounded-xl bg-brand-soft p-3">
+          <p className="font-bold"><MathText text={value.q} /></p>
+          {value.o.map((o, i) => <p key={i} className={i === value.c ? 'font-bold text-brand' : undefined}>{letterOf(i)}) <MathText text={o} />{i === value.c ? ' ✓' : ''}</p>)}
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button disabled={!ok} onClick={() => onSave(value)}>Yadda saxla</Button>
         <Button variant="secondary" onClick={onCancel}>Bağla</Button>
@@ -185,7 +191,7 @@ export default function AdminQuizzes() {
               <div role="status" className="w-full text-sm">
                 <p>{stats.data.students} tələbə · {stats.data.answers} cavab · {stats.data.answers ? Math.round((100 * stats.data.correct) / stats.data.answers) : 0}% düzgün</p>
                 {stats.data.hardest.length > 0 && <p className="font-bold">Ən çox səhv edilən suallar:</p>}
-                {stats.data.hardest.map((h) => <p key={h.id}>{b.questions.find((q) => q.id === h.id)?.q ?? 'Silinmiş sual'} ({h.wrong})</p>)}
+                {stats.data.hardest.map((h) => <p key={h.id}><MathText text={b.questions.find((q) => q.id === h.id)?.q ?? 'Silinmiş sual'} /> ({h.wrong})</p>)}
                 <QuizAnalysis bankId={b.id} questions={b.questions} />
               </div>
             )}
