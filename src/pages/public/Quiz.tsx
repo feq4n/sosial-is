@@ -1,6 +1,6 @@
 import MathText from '@/components/MathText';
 import { setEyeMode, useEyeMode } from '@/lib/eyeMode';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { fsElement, fsSet } from '../../lib/fullscreen';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
@@ -386,20 +386,19 @@ function Exam({ mode, list, stats, update, onRetry, store, saved }: Props & { st
 }
 
 const PER_PAGE = 20;
-/** Riyaziyyat Word faylındakı kimi nömrələnir: hər səviyyə 1-dən başlayır. */
+/** Riyaziyyat 1-dən sona qədər ardıcıl nömrələnir: Asan, Orta, Çətin. */
 const wordKey = (x: Question) => x.id ?? `${x.q}|${[...x.o].sort().join('|')}`;
 function wordNumbers(bank: Bank) {
-  const out = new Map<string, number>();
-  if (bank.id !== BUILTIN_BANK_ID && !/riyaziyyat/i.test(bank.title)) return out;
-  const count: Record<number, number> = {};
-  for (const x of bank.questions) if (x.level) out.set(wordKey(x), (count[x.level] = (count[x.level] ?? 0) + 1));
-  return out;
+  if (bank.id !== BUILTIN_BANK_ID && !/riyaziyyat/i.test(bank.title)) return new Map<string, number>();
+  return new Map(bank.questions.map((x, i) => [wordKey(x), i + 1]));
 }
 
 function Reader({ list: source, bank }: { list: Question[]; bank: Bank }) {
   const [numbers] = useState(() => wordNumbers(bank));
-  // Variantlar qarışdırılır: bankda düzgün cavab hamısında A ola bilər
-  const [list, setList] = useState(() => source.map(mix));
+  // Variantlar qarışdırılır: bankda düzgün cavab hamısında A ola bilər.
+  // Riyaziyyatda isə A–E sırası Word faylındakı kimi qalır
+  const arrange = (all: Question[]) => (numbers.size ? all : all.map(mix));
+  const [list, setList] = useState(() => arrange(source));
   const [term, setTerm] = useState('');
   const [page, setPage] = useState(0);
   const [hide, setHide] = useState(false);
@@ -424,12 +423,14 @@ function Reader({ list: source, bank }: { list: Question[]; bank: Bank }) {
   return (
     <div className="grid gap-2">
       <input aria-label="Sual axtar" placeholder="Sual və ya cavab axtar" className="rounded-xl border border-line bg-surface p-3" value={term} onChange={(e) => { setTerm(e.target.value); setPage(0); }} />
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={hide} onChange={(e) => { setHide(e.target.checked); setOpen([]); if (e.target.checked) setList(source.map(mix)); }} />Cavabları gizlət</label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={hide} onChange={(e) => { setHide(e.target.checked); setOpen([]); if (e.target.checked) setList(arrange(source)); }} />Cavabları gizlət</label>
       <p className="text-sm text-muted" aria-live="polite">{found.length} sual</p>
       {pager}
       {found.slice(page * PER_PAGE, (page + 1) * PER_PAGE).map((x, i) => (
-        <Card key={`${qkey(x)}-${page * PER_PAGE + i}`} className="grid gap-2 p-3">
-          <p className="font-bold">{numbers.get(wordKey(x)) ?? x.n ?? page * PER_PAGE + i + 1}. <MathText text={x.q} mark={term} /></p>
+        <Fragment key={`${qkey(x)}-${page * PER_PAGE + i}`}>
+        {numbers.size > 0 && x.level && (i === 0 || found[page * PER_PAGE + i - 1]?.level !== x.level) && <h2 className="text-lg font-black">{LEVELS[x.level]} suallar</h2>}
+        <Card className="grid gap-2 p-3">
+          <p className="font-bold">{numbers.get(wordKey(x)) ?? page * PER_PAGE + i + 1}. <MathText text={x.q} mark={term} /></p>
           <ul className="grid gap-1">
             {x.o.map((option, n) => { const right = (m: number) => m === x.c && (!hide || open.includes(qkey(x))); return (
               <li key={n} className={cx('rounded-xl border px-3 py-2', right(n) ? 'border-brand bg-brand-soft font-bold' : 'border-line')}>
@@ -440,6 +441,7 @@ function Reader({ list: source, bank }: { list: Question[]; bank: Bank }) {
           {hide && !open.includes(qkey(x)) && <Button variant="secondary" onClick={() => setOpen([...open, qkey(x)])}>Cavabı göstər</Button>}
           {(!hide || open.includes(qkey(x))) && <QuizTutor question={x} />}
         </Card>
+        </Fragment>
       ))}
       {pager}
     </div>
