@@ -416,7 +416,7 @@ function Reader({ list: source }: { list: Question[] }) {
       {pager}
       {found.slice(page * PER_PAGE, (page + 1) * PER_PAGE).map((x, i) => (
         <Card key={`${qkey(x)}-${page * PER_PAGE + i}`} className="grid gap-2 p-3">
-          <p className="font-bold">{page * PER_PAGE + i + 1}. <MathText text={x.q} mark={term} /></p>
+          <p className="font-bold">{x.level ? `${LEVELS[x.level]} · ` : ''}{x.n ?? page * PER_PAGE + i + 1}. <MathText text={x.q} mark={term} /></p>
           <ul className="grid gap-1">
             {x.o.map((option, n) => { const right = (m: number) => m === x.c && (!hide || open.includes(qkey(x))); return (
               <li key={n} className={cx('rounded-xl border px-3 py-2', right(n) ? 'border-brand bg-brand-soft font-bold' : 'border-line')}>
