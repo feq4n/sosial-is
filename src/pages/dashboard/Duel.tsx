@@ -1,3 +1,4 @@
+import MathText from '@/components/MathText';
 import GameFullscreen from '../../components/GameFullscreen';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -333,7 +334,7 @@ function DuelGame() {
             <div className="duel-question-glow" />
             {show.power && status === 'question' && <PowerFx key={show.power.key} power={show.power.id} />}
             <div className="flex items-center justify-between gap-2"><span className="rounded-full bg-surface-2 px-3 py-1 text-[10px] font-bold tracking-widest text-muted">SUAL {state.round}</span><span className={cx('rounded-full px-3 py-1 text-[10px] font-bold', isReveal ? 'bg-accent-soft text-accent' : 'bg-warn-soft text-warn')}>{isReveal ? 'RAUND NƏTİCƏSİ' : 'CAVABINI SEÇ'}</span></div>
-            <h2 className="duel-question-title mt-5 text-xl font-extrabold leading-snug text-ink sm:mt-6 sm:text-2xl">{question.q}</h2>
+            <h2 className="duel-question-title mt-5 text-xl font-extrabold leading-snug text-ink sm:mt-6 sm:text-2xl"><MathText text={question.q} /></h2>
             {status === 'question' && me && me.lives > 0 && (
               <div className="mt-4">
                 <div className="grid grid-cols-5 gap-1.5">
@@ -396,7 +397,7 @@ function DuelGame() {
                       status === 'question' && (answered || !me?.lives) && !selected && 'opacity-65',
                     )}>
                     <span className={cx('grid size-9 shrink-0 place-items-center rounded-xl text-xs font-black', correct ? 'bg-success text-white' : wrongPick ? 'bg-danger text-white' : selected ? 'bg-brand text-brand-ink' : 'bg-surface text-muted')}>{letterOf(i)}</span>
-                    <span className="min-w-0 flex-1">{option}</span>
+                    <span className="min-w-0 flex-1"><MathText text={option} /></span>
                     {state.hint && <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-[11px] text-muted" aria-label={`${state.hint[i]} rəqib seçib`}>👥 {state.hint[i]}</span>}
                     {correct && <CheckCircle2 className="size-5 shrink-0 text-success" />}
                     {wrongPick && <X className="size-5 shrink-0 text-danger" />}
@@ -413,7 +414,7 @@ function DuelGame() {
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-bold text-ink">{me?.hit ? `Bu raundda ${me.lost} can itirdin.` : me?.power === 'shield' && me.pick !== question.c ? 'Qorunma səni xilas etdi!' : me?.power === 'risk' && me.pick === question.c ? 'Risk özünü doğrultdu: +2 can!' : 'Bu raundu keçdin!'}</p>
                     <p className="mt-1 text-xs text-muted">Düzgün cavab</p>
-                    <p className="mt-0.5 break-words text-sm font-bold text-success">{question.c === null ? '' : question.o[question.c]}</p>
+                    <p className="mt-0.5 break-words text-sm font-bold text-success"><MathText text={question.c === null ? '' : question.o[question.c] ?? ''} /></p>
                     <p className="mt-1.5 text-xs text-muted">{me && me.lives > 0 ? `${me.lives} canın var.` : 'Canların bitib. Oyunun sonunu izləyə bilərsən.'} Növbəti raund avtomatik başlayacaq.</p>
                   </div>
                 </m.div>

@@ -1,3 +1,4 @@
+import MathText from '@/components/MathText';
 import { setEyeMode, useEyeMode } from '@/lib/eyeMode';
 import { useEffect, useRef, useState } from 'react';
 import { fsElement, fsSet } from '../../lib/fullscreen';
@@ -218,7 +219,7 @@ function Session({ mode, list, stats, update, onRetry, store, saved }: Props & {
     <Card className="grid gap-3 p-5">
       <p className="text-center text-2xl font-bold">{card ? 'Bitdi' : `${score} düzgün cavab`}</p>
       <Summary right={score} wrong={mistakes.length} blank={0} since={since} before={before} retry={mistakes.length ? () => onRetry(unique(mistakes)) : undefined} />
-      {mistakes.map((m, n) => <div key={n} className="rounded-xl border border-line p-3 text-sm"><p>{m.q}</p><p className="whitespace-pre-line font-bold text-brand">{m.o[m.c]}</p></div>)}
+      {mistakes.map((m, n) => <div key={n} className="rounded-xl border border-line p-3 text-sm"><p><MathText text={m.q} /></p><p className="whitespace-pre-line font-bold text-brand"><MathText text={m.o[m.c] ?? ''} /></p></div>)}
     </Card>
   );
 
@@ -255,13 +256,13 @@ function Session({ mode, list, stats, update, onRetry, store, saved }: Props & {
         <button type="button" aria-pressed={starred} className="min-h-11 px-2 font-bold" onClick={() => update((s) => ({ ...s, star: starred ? s.star.filter((q) => q !== qkey(x)) : [...s.star, qkey(x)] }))}>{starred ? '★ Seçilib' : '☆ Seç'}</button>
       </div>
       {bar(i + 1, queue.length)}
-      <h2 className="qz-q text-lg font-bold leading-snug">{x.q}</h2>
-      {mode === 'truth' && <p>Cavab: <b>{x.o[offered]}</b></p>}
-      {card && pick !== undefined && <p className="whitespace-pre-line rounded-xl border border-brand bg-brand-soft p-3">{x.o[x.c]}</p>}
+      <h2 className="qz-q text-lg font-bold leading-snug"><MathText text={x.q} /></h2>
+      {mode === 'truth' && <p>Cavab: <b><MathText text={x.o[offered] ?? ''} /></b></p>}
+      {card && pick !== undefined && <p className="whitespace-pre-line rounded-xl border border-brand bg-brand-soft p-3"><MathText text={x.o[x.c] ?? ''} /></p>}
       {options.map((o, n) => (
         <button key={n} data-k={n + 1} type="button" disabled={pick !== undefined} onClick={() => (confirmFirst ? setChosen(n) : answer(n))} aria-pressed={confirmFirst ? chosen === n : undefined}
           className={cx('flex min-h-14 items-center gap-3 rounded-2xl border-2 p-3 text-left transition-colors', pick !== undefined && n === correct ? 'qz-right border-brand bg-brand-soft font-bold' : pick === n ? 'qz-wrong border-danger bg-danger-soft' : chosen === n && pick === undefined ? 'border-brand bg-brand-soft' : 'border-line enabled:hover:border-brand')}>
-          {mode !== 'truth' && letter(n, pick !== undefined && n === correct)}{o}
+          {mode !== 'truth' && letter(n, pick !== undefined && n === correct)}<MathText text={o} />
         </button>
       ))}
       {confirmFirst && !card && pick === undefined && <div className="qz-moves"><Button className="w-full" disabled={chosen === undefined} onClick={() => answer(chosen!)}>Cavabı yoxla</Button></div>}
@@ -327,9 +328,9 @@ function Exam({ mode, list, stats, update, onRetry, store, saved }: Props & { st
       {mode === 'real' && REAL.map(([l, n]) => <p key={l} className="text-center">{LEVELS[l]}: {right(l)} / {n}</p>)}
       {queue.map((q, n) => picks[n] === q.c ? null : (
         <div key={n} className="rounded-xl border border-line p-3 text-sm">
-          <p>{n + 1}. {q.q}</p>
-          <p className="text-muted">Sizin cavab: {picks[n] === undefined ? 'cavabsız' : q.o[picks[n]]}</p>
-          <p className="font-bold text-brand">Düzgün: {q.o[q.c]}</p>
+          <p>{n + 1}. <MathText text={q.q} /></p>
+          <p className="text-muted">Sizin cavab: <MathText text={picks[n] === undefined ? 'cavabsız' : q.o[picks[n]!] ?? ''} /></p>
+          <p className="font-bold text-brand">Düzgün: <MathText text={q.o[q.c] ?? ''} /></p>
           <QuizTutor question={q} />
           <QuizReport id={qkey(q)} question={q.q} />
         </div>
@@ -352,12 +353,12 @@ function Exam({ mode, list, stats, update, onRetry, store, saved }: Props & { st
         <span className="font-bold">{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</span>
       </div>
       {bar(picks.filter((p) => p !== undefined).length, queue.length)}
-      <h2 className="qz-q text-lg font-bold leading-snug">{x.q}</h2>
+      <h2 className="qz-q text-lg font-bold leading-snug"><MathText text={x.q} /></h2>
       {x.o.map((o, n) => (
         <button key={`${i}-${n}`} data-k={n + 1} type="button" aria-pressed={picks[i] === n}
           onClick={() => { const next = [...picks]; next[i] = n; setPicks(next); }}
           className={cx('flex min-h-14 items-center gap-3 rounded-2xl border-2 p-3 text-left transition-colors', picks[i] === n ? 'border-brand bg-brand-soft font-bold' : 'border-line hover:border-brand')}>
-          {letter(n, picks[i] === n)}{o}
+          {letter(n, picks[i] === n)}<MathText text={o} />
         </button>
       ))}
       <div className="qz-moves grid grid-cols-2 gap-2">
@@ -419,11 +420,11 @@ function Reader({ list: source }: { list: Question[] }) {
       {pager}
       {found.slice(page * PER_PAGE, (page + 1) * PER_PAGE).map((x, i) => (
         <Card key={`${qkey(x)}-${page * PER_PAGE + i}`} className="grid gap-2 p-3">
-          <p className="font-bold">{page * PER_PAGE + i + 1}. {mark(x.q)}</p>
+          <p className="font-bold">{page * PER_PAGE + i + 1}. {/[|{[_^]/.test(x.q) ? <MathText text={x.q} /> : mark(x.q)}</p>
           <ul className="grid gap-1">
             {x.o.map((option, n) => { const right = (m: number) => m === x.c && (!hide || open.includes(qkey(x))); return (
               <li key={n} className={cx('rounded-xl border px-3 py-2', right(n) ? 'border-brand bg-brand-soft font-bold' : 'border-line')}>
-                <span className="whitespace-pre-line">{x.o.length > 1 && `${letterOf(n)}) `}{mark(option)}</span>{right(n) && <span className="sr-only"> (düzgün cavab)</span>}{right(n) && <span aria-hidden> ✓</span>}
+                <span className="whitespace-pre-line">{x.o.length > 1 && `${letterOf(n)}) `}{/[|{[_^]/.test(option) ? <MathText text={option} /> : mark(option)}</span>{right(n) && <span className="sr-only"> (düzgün cavab)</span>}{right(n) && <span aria-hidden> ✓</span>}
               </li>
             ); })}
           </ul>
@@ -451,7 +452,7 @@ function Match({ list, update }: Pick<Props, 'list' | 'update'>) {
       <p className="text-sm text-muted" aria-live="polite">{miss ? 'Uyğun deyil, yenidən yoxlayın.' : 'Əvvəl sualı, sonra cavabını seçin.'}</p>
       {round.five.map((x, n) => (
         <button key={qkey(x)} type="button" disabled={done.includes(n)} onClick={() => { setSel(n); setMiss(false); }}
-          className={cx('rounded-xl border p-3 text-left', sel === n ? 'border-brand bg-brand-soft' : 'border-line', done.includes(n) && 'opacity-40')}>{x.q}</button>
+          className={cx('rounded-xl border p-3 text-left', sel === n ? 'border-brand bg-brand-soft' : 'border-line', done.includes(n) && 'opacity-40')}><MathText text={x.q} /></button>
       ))}
       <div className="flex flex-wrap gap-2">
         {round.answers.map((a) => {
@@ -460,7 +461,7 @@ function Match({ list, update }: Pick<Props, 'list' | 'update'>) {
             const x = round.five[sel!]!;
             update((s) => record(s, qkey(x), x.o[x.c] === a, a));
             if (x.o[x.c] === a) { setDone([...done, sel!]); setSel(undefined); setMiss(false); } else setMiss(true);
-          }}>{a}</Button>;
+          }}><MathText text={a} /></Button>;
         })}
       </div>
       {done.length === round.five.length && <Button onClick={() => { setRound(deal()); setDone([]); }}>Yeni 5 sual</Button>}

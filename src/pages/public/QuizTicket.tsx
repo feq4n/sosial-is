@@ -1,3 +1,4 @@
+import MathText from '@/components/MathText';
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Markdown } from '@/components/chat/Markdown';
@@ -34,7 +35,7 @@ export function QuizTicket({ list, update, store }: { list: Question[]; update: 
     return (
       <Card className="grid gap-3 p-5">
         <p className="text-center text-4xl font-black">Bal: {total} / 50</p>
-        {items.map((v, n) => <p key={n} className="rounded-xl border border-line p-3 text-sm">{n + 1}. {v.x.q} <b>{v.points} / 10</b></p>)}
+        {items.map((v, n) => <p key={n} className="rounded-xl border border-line p-3 text-sm">{n + 1}. <MathText text={v.x.q} /> <b>{v.points} / 10</b></p>)}
       </Card>
     );
   }
@@ -56,7 +57,7 @@ export function QuizTicket({ list, update, store }: { list: Question[]; update: 
   return (
     <Card className="grid gap-3 p-4 sm:p-6">
       <p className="text-sm text-muted">{i + 1} / {items.length}</p>
-      <h2 className="qz-q text-lg font-bold leading-snug">{item.x.q}</h2>
+      <h2 className="qz-q text-lg font-bold leading-snug"><MathText text={item.x.q} /></h2>
       <textarea aria-label="Sizin cavabınız" placeholder="Cavabınızı öz sözlərinizlə yazın" rows={8} maxLength={3000} className="rounded-xl border border-line bg-surface p-3" value={item.text} readOnly={busy || item.open} onChange={(e) => set({ text: e.target.value })} />
       {!item.open && (
         <div className="grid grid-cols-2 gap-2">
@@ -68,7 +69,7 @@ export function QuizTicket({ list, update, store }: { list: Question[]; update: 
       {item.open && (
         <>
           {item.note && <div className="min-w-0 break-words rounded-xl border border-line p-3 text-sm"><Markdown text={item.note} /><p className="mt-2 text-muted">AI səhv edə bilər, balı dəyişə bilərsiniz.</p></div>}
-          <p className="whitespace-pre-line rounded-xl border border-brand bg-brand-soft p-3">{item.x.o[0]}</p>
+          <p className="whitespace-pre-line rounded-xl border border-brand bg-brand-soft p-3"><MathText text={item.x.o[0] ?? ''} /></p>
           <label className="flex items-center gap-2 font-bold">
             Bal (10-dan)
             <select className="rounded-xl border border-line bg-surface p-2" value={item.points ?? ''} onChange={(e) => set({ points: Number(e.target.value) })}>

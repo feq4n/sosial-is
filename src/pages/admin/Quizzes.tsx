@@ -1,3 +1,4 @@
+import MathText from '@/components/MathText';
 import { QuizAnalysis } from '@/pages/admin/QuizAnalysis';
 import { AiCacheList } from '@/pages/admin/AiCacheList';
 import { QuizTrash } from '@/pages/admin/QuizTrash';
@@ -154,7 +155,7 @@ export default function AdminQuizzes() {
                 <div key={i} className="flex items-center gap-2">
                   <input type="checkbox" className="size-5 shrink-0" aria-label={`${x.n}-ci sualı seç`} checked={picked.has(x)}
                     onChange={() => { const next = new Set(picked); if (!next.delete(x)) next.add(x); setPicked(next); }} />
-                  <button type="button" onClick={() => setOpen(i)} className={`flex-1 rounded-xl border p-3 text-left ${bad(x) ? 'border-danger bg-danger-soft' : 'border-line'}`}>{x.n}. {x.q}</button>
+                  <button type="button" onClick={() => setOpen(i)} className={`flex-1 rounded-xl border p-3 text-left ${bad(x) ? 'border-danger bg-danger-soft' : 'border-line'}`}>{x.n}. <MathText text={x.q} /></button>
                 </div>
               )))}
             {matches.length > more && <Button variant="secondary" onClick={() => setMore(more + 50)}>Daha çox göstər</Button>}

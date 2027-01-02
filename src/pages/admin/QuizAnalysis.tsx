@@ -1,3 +1,4 @@
+import MathText from '@/components/MathText';
 import { useState } from 'react';
 import { Button, ErrorState, ListSkeleton, cx } from '@/components/ui';
 import { useAsync } from '@/hooks/useAsync';
@@ -26,14 +27,14 @@ function Report({ bankId, questions }: { bankId: string; questions: Question[] }
       {shown.slice(0, more).map((x) => (
         <details key={x.question.id ?? x.question.q} className="min-w-0 rounded-xl border border-line p-3">
           <summary className="min-h-11 cursor-pointer break-words">
-            <span className="font-bold">{x.question.n ? `${x.question.n}. ` : ''}{x.question.q}</span>
+            <span className="font-bold">{x.question.n ? `${x.question.n}. ` : ''}<MathText text={x.question.q} /></span>
             <span className="block text-muted">{x.percent}% düz, {x.students} tələbə</span>
             {x.flags.map((f) => <span key={f} className="block font-bold text-danger">{FLAGS[f]}</span>)}
           </summary>
           <ul className="mt-2 grid gap-2">
             {x.options.map((o, i) => (
               <li key={i} className={cx('grid gap-1', o.right && 'font-bold text-brand')}>
-                <span className="break-words">{letterOf(i)}) {o.text}{o.right ? ' ✓' : ''}: {o.percent}% ({o.count})</span>
+                <span className="break-words">{letterOf(i)}) <MathText text={o.text} />{o.right ? ' ✓' : ''}: {o.percent}% ({o.count})</span>
                 <span aria-hidden className="block h-1.5 overflow-hidden rounded-full bg-line"><span className="block h-full bg-brand" style={{ width: `${o.percent}%` }} /></span>
               </li>
             ))}

@@ -112,6 +112,23 @@ function docxText(el: Element): string {
   }
 }
 
+const closest = (el: Element, name: string) => {
+  let x = el.parentElement;
+  while (x && x.nodeName !== name) x = x.parentElement;
+  return x;
+};
+const barred = (tbl: Element, side: 'left' | 'right') => tags(tbl, 'w:tcBorders').some((b) => kids(b, `w:${side}`)[0]?.getAttribute('w:val') === 'single');
+const isMathTable = (tbl: Element) => barred(tbl, 'left') && !tags(tbl, 'w:p').some((p) => {
+  const text = docxText(p).replace(/\u0001/g, '').trim();
+  return Q.test(text) || O.test(text);
+});
+function tableText(tbl: Element): string {
+  const rows = kids(tbl, 'w:tr').map((row) => kids(row, 'w:tc').map((cell) => tags(cell, 'w:p').map(docxText).join(' ').replace(/\u0001/g, '').replace(/\s+/g, ' ').trim()));
+  return barred(tbl, 'right') ? `|${rows.map((r) => `[${r.join(', ')}]`).join(', ')}|` : `{${rows.map((r) => r.join(' ')).join('; ')}}`;
+}
+
+const lastText = (lines: Line[]) => [...lines].reverse().find((l) => l.text);
+
 async function docxLines(buf: Uint8Array): Promise<Line[]> {
   const zip = readZip(buf);
   const body = await zip.text('word/document.xml');
@@ -125,18 +142,40 @@ async function docxLines(buf: Uint8Array): Promise<Line[]> {
     const abs = tags(num, 'w:abstractNum').find((n) => n.getAttribute('w:abstractNumId') === ref);
     return val(abs && tags(abs, 'w:lvl').find((l) => l.getAttribute('w:ilvl') === lvl), 'numFmt');
   };
-  return tags(xmlDoc(body), 'w:p').flatMap((p) => {
+  const out: Line[] = [];
+  const done = new Set<Element>();
+  let open = false;
+  for (const p of tags(xmlDoc(body), 'w:p')) {
+    const tbl = closest(p, 'w:tbl');
+    if (tbl && (done.has(tbl) || isMathTable(tbl))) {
+      const last = lastText(out);
+      if (!done.has(tbl) && last) {
+        last.text += ` ${tableText(tbl)}`;
+        open = true;
+      }
+      done.add(tbl);
+      continue;
+    }
     // Shift+Enter (w:br) ayrı sətirdir, yoxsa sual və variantlar bir-birinə yapışır
     const rows = docxText(p).split('\n');
     const mathRed = tags(p, 'm:r').some((r) => isRed(val(r, 'color')) && tags(r, 'm:t').some((t) => t.textContent?.trim()));
-    return rows.map((row, i) => {
+    rows.forEach((row, i) => {
       const red = row.includes('\u0001') || (rows.length === 1 && mathRed);
       let text = row.replace(/\u0001/g, '').replace(/\s+/g, ' ').replace(/ (?=[,.?!])/g, '').trim();
       const f = i === 0 && text && !Q.test(text) && !O.test(text) ? format(p) : undefined;
       if (f === 'decimal') text = `1. ${text}`; else if (f && /letter/i.test(f)) text = `A) ${text}`;
-      return { text, red };
+      if (open && text) {
+        const last = lastText(out);
+        if (last && !Q.test(text) && !O.test(text) && !ANSWER.test(text) && !/suallar/i.test(text)) {
+          last.text += ` ${text}`;
+          return;
+        }
+        open = false;
+      }
+      out.push({ text, red });
     });
-  });
+  }
+  return out;
 }
 
 async function pptxLines(buf: Uint8Array): Promise<Line[]> {
