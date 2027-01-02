@@ -160,10 +160,10 @@ function render(text: string, term: string) {
     const edge = 'pointer-events-none absolute inset-y-0 w-1.5 border-current';
     const sides = system || det ? 'border-l-2' : 'border-l-2 rounded-l-[100%]';
     return (
-      <span key={from} className="mx-1 my-1 inline-block max-w-full overflow-x-auto whitespace-nowrap align-middle tabular-nums">
-        <span className="relative inline-block px-2.5 py-0.5">
+      <span key={from} className="mx-0.5 inline-block max-w-full overflow-x-auto whitespace-nowrap align-middle tabular-nums">
+        <span className="relative inline-block px-2">
           <span aria-hidden className={`${edge} left-0 ${sides}`} />
-          <span className={`inline-grid items-center gap-x-4 gap-y-1 ${system ? 'text-left' : 'text-center'}`} style={{ gridTemplateColumns: `repeat(${rows[0]!.length}, auto)` }}>
+          <span className={`inline-grid items-center gap-x-2.5 leading-tight ${system ? 'text-left' : 'text-center'}`} style={{ gridTemplateColumns: `repeat(${rows[0]!.length}, auto)` }}>
             {rows.flat().map(([a, b], i) => <span key={i}>{layout(a, b)}</span>)}
           </span>
           {!system && <span aria-hidden className={`${edge} right-0 ${det ? 'border-r-2' : 'border-r-2 rounded-r-[100%]'}`} />}
