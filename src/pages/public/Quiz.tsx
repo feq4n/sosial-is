@@ -22,7 +22,7 @@ import { useOfflineSync } from '@/hooks/useOfflineSync';
 import { InstallApp } from '@/pages/public/InstallApp';
 import { guestQuizzes } from '@/services/guest';
 import { withMath } from '@/data/mathBank';
-import { BUILTIN_BANK_ID, isBuiltinQuestion } from '@/lib/builtinBank';
+import { BUILTIN_BANK_ID } from '@/lib/builtinBank';
 import { QuizReport } from '@/pages/public/QuizReport';
 import { ExamCountdown } from '@/pages/public/ExamCountdown';
 import { QuizTicket } from '@/pages/public/QuizTicket';
@@ -386,7 +386,18 @@ function Exam({ mode, list, stats, update, onRetry, store, saved }: Props & { st
 }
 
 const PER_PAGE = 20;
-function Reader({ list: source }: { list: Question[] }) {
+/** Riyaziyyat Word faylındakı kimi nömrələnir: hər səviyyə 1-dən başlayır. */
+const wordKey = (x: Question) => x.id ?? `${x.q}|${[...x.o].sort().join('|')}`;
+function wordNumbers(bank: Bank) {
+  const out = new Map<string, number>();
+  if (bank.id !== BUILTIN_BANK_ID && !/riyaziyyat/i.test(bank.title)) return out;
+  const count: Record<number, number> = {};
+  for (const x of bank.questions) if (x.level) out.set(wordKey(x), (count[x.level] = (count[x.level] ?? 0) + 1));
+  return out;
+}
+
+function Reader({ list: source, bank }: { list: Question[]; bank: Bank }) {
+  const [numbers] = useState(() => wordNumbers(bank));
   // Variantlar qarışdırılır: bankda düzgün cavab hamısında A ola bilər
   const [list, setList] = useState(() => source.map(mix));
   const [term, setTerm] = useState('');
@@ -418,7 +429,7 @@ function Reader({ list: source }: { list: Question[] }) {
       {pager}
       {found.slice(page * PER_PAGE, (page + 1) * PER_PAGE).map((x, i) => (
         <Card key={`${qkey(x)}-${page * PER_PAGE + i}`} className="grid gap-2 p-3">
-          <p className="font-bold">{isBuiltinQuestion(qkey(x)) ? `${LEVELS[x.level!]} ${x.n}` : page * PER_PAGE + i + 1}. <MathText text={x.q} mark={term} /></p>
+          <p className="font-bold">{numbers.get(wordKey(x)) ?? x.n ?? page * PER_PAGE + i + 1}. <MathText text={x.q} mark={term} /></p>
           <ul className="grid gap-1">
             {x.o.map((option, n) => { const right = (m: number) => m === x.c && (!hide || open.includes(qkey(x))); return (
               <li key={n} className={cx('rounded-xl border px-3 py-2', right(n) ? 'border-brand bg-brand-soft font-bold' : 'border-line')}>
@@ -569,7 +580,7 @@ function Subject({ bank, userId, guest }: { bank: Bank; userId?: string; guest?:
       <Button variant="secondary" onClick={close}>Rejimlərə qayıt ({MODES[mode][0]})</Button>
       {mode === 'match' ? <Match key={run.n} list={run.list} update={setStats} />
         : mode === 'ticket' ? <QuizTicket key={run.n} list={run.list} update={setStats} store={`ticket:${key}`} />
-        : mode === 'read' ? <Reader list={run.list} />
+        : mode === 'read' ? <Reader list={run.list} bank={bank} />
         : mode === 'real' || mode === 'exam' ? <Exam key={run.n} mode={mode} list={run.list} stats={stats} update={setStats} onRetry={retry} store={store} saved={run.saved} />
         : <Session key={run.n} mode={mode === 'star' || mode === 'wrong' ? (open ? 'cards' : 'learn') : mode} list={run.list} stats={stats} update={setStats} onRetry={retry} store={`session:${key}`} saved={run.session} />}
     </FocusScreen>
