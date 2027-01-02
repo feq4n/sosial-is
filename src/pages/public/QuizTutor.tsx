@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import { Markdown } from '@/components/chat/Markdown';
 import { Button } from '@/components/ui';
 import { readCache, writeCache } from '@/lib/offline';
+import { isBuiltinQuestion } from '@/lib/builtinBank';
 import { sendQuizHelp } from '@/lib/chat';
 import { qkey, type Question } from '@/lib/quiz';
 
@@ -34,6 +35,8 @@ export function QuizTutor({ question: x }: { question: Question }) {
     catch (e) { setReply(e instanceof Error ? e.message : 'AI cavab vermədi.'); }
     finally { setBusy(false); }
   };
+  // AI sualı serverdəki bankdan tapır, daxili fəndə isə o yoxdur
+  if (isBuiltinQuestion(qkey(x))) return null;
   return (
     <div className="grid gap-2">
       <div className="flex flex-wrap gap-2">

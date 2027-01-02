@@ -21,6 +21,8 @@ import { OfflineStatus } from '@/components/OfflineStatus';
 import { useOfflineSync } from '@/hooks/useOfflineSync';
 import { InstallApp } from '@/pages/public/InstallApp';
 import { guestQuizzes } from '@/services/guest';
+import { withMath } from '@/data/mathBank';
+import { BUILTIN_BANK_ID, isBuiltinQuestion } from '@/lib/builtinBank';
 import { QuizReport } from '@/pages/public/QuizReport';
 import { ExamCountdown } from '@/pages/public/ExamCountdown';
 import { QuizTicket } from '@/pages/public/QuizTicket';
@@ -416,7 +418,7 @@ function Reader({ list: source }: { list: Question[] }) {
       {pager}
       {found.slice(page * PER_PAGE, (page + 1) * PER_PAGE).map((x, i) => (
         <Card key={`${qkey(x)}-${page * PER_PAGE + i}`} className="grid gap-2 p-3">
-          <p className="font-bold">{x.level ? `${LEVELS[x.level]} · ` : ''}{x.n ?? page * PER_PAGE + i + 1}. <MathText text={x.q} mark={term} /></p>
+          <p className="font-bold">{isBuiltinQuestion(qkey(x)) ? `${LEVELS[x.level!]} ${x.n}` : page * PER_PAGE + i + 1}. <MathText text={x.q} mark={term} /></p>
           <ul className="grid gap-1">
             {x.o.map((option, n) => { const right = (m: number) => m === x.c && (!hide || open.includes(qkey(x))); return (
               <li key={n} className={cx('rounded-xl border px-3 py-2', right(n) ? 'border-brand bg-brand-soft font-bold' : 'border-line')}>
@@ -515,6 +517,11 @@ function Subject({ bank, userId, guest }: { bank: Bank; userId?: string; guest?:
   const waiting = stats.pending?.length ?? 0;
   useEffect(() => {
     if (!userId && !guest) return;
+    // Daxili fənnin nəticələri yalnız cihazda qalır
+    if (bank.id === BUILTIN_BANK_ID) {
+      if (stats.pending?.length) setStats((s) => ({ ...s, pending: [] }));
+      return;
+    }
     // Qısa gecikmə ardıcıl cavabları bir sorğuda toplayır
     const t = setTimeout(() => {
       const sent = stats.pending ?? [];
@@ -704,5 +711,5 @@ export default function GuestQuiz() {
       <Button type="submit">Testə başla</Button>
     </form>
   );
-  return <div className="mx-auto w-full max-w-3xl px-4 py-8"><InstallApp token={token} /><Practice key={token} guest={{ token, ...who }} load={() => withCache(`guest:${token}`, () => guestQuizzes(token), isNetworkError)} /></div>;
+  return <div className="mx-auto w-full max-w-3xl px-4 py-8"><InstallApp token={token} /><Practice key={token} guest={{ token, ...who }} load={withMath(() => withCache(`guest:${token}`, () => guestQuizzes(token), isNetworkError))} /></div>;
 }
